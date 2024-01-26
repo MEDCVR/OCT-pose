@@ -26,10 +26,10 @@ class OCT_Dataset(Dataset):
         return len(self.samples)
     
     def __getitem__(self, index):
-        scan_path = f"{self.path}/{self.data.iloc[index][0]}"
+        scan_path = f"{self.path}/{self.samples.iloc[index][0]}"
         vol = np.load(scan_path)
 
-        angles = self.data.iloc[index][1:]
+        angles = self.samples.iloc[index][1:]
         angles = np.array(angles, dtype='float32')
 
         return {'volume': torch.tensor(vol, dtype=torch.float32).to(config.DEVICE),
