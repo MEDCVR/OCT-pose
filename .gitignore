@@ -1,1 +1,7 @@
 *.npy
+*.DS_Store
+*.gitignore*
+__pycache__/
+*.py~
+PointClouds/
+*.ply*
