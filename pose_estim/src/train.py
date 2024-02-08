@@ -94,23 +94,22 @@ def train(train_config, model, train_loader, train_data, valid_loader, valid_dat
 
 def main():
     # Path to labels
-    data_dir = 'D:\\UofT\\code libs\\pose\\pose_estim\\TrainData\\2023-10-01\\joint_angles.csv'
-    path = 'D:\\UofT\\code libs\\pose\\pose_estim\\TrainData\\'
+    data_dir = ROOT_PATH + 'TrainData\\2023-10-01\\joint_angles.csv'
+    path = ROOT_PATH + 'TrainData'
 
     # Split samples into training and testing data
     train_samples, test_samples = ds.train_test_split(data_dir, TRAIN_SPLIT)
 
     # Create datasets and loaders
-    train_data = ds.OCT_Dataset(train_samples, path)
-    test_data = ds.OCT_Dataset(test_samples, path)
+    train_data = ds.OCT_Dataset(train_samples, path, resize=None)
+    test_data = ds.OCT_Dataset(test_samples, path, resize=None)
     train_loader = DataLoader(train_data, batch_size=BATCH_SIZE)
     valid_loader = DataLoader(test_data, batch_size=BATCH_SIZE)
 
     # Check data size
-    sample = train_data[0]['volume']
-    print(sample.shape())
-
-
+    sample = train_data[2]['volume']
+    print(sample.shape)
+    
     # Create the model
     model = Zunair()
     model.train()
