@@ -64,20 +64,32 @@ def plot_point_clouds(filepath: str):
     open3d.visualization.draw_geometries([cloud])  # Visualize the point cloud
 
 
-def octVolume_to_pointCloud(oct_volume: np.ndarray,
-                            output_filename: str,
-                            display_point_cloud: bool):
+def octVolume_to_pointCloud(oct_volume: np.ndarray, output_filename: str,
+                            display_point_cloud: bool, scale: bool = True):
 
+    # 1152 (165) axis first, 1936 (277) axis second, and 1096 (157) axis third
+    oct_volume = oct_volume.transpose((2, 1, 0))
+    
+    # Ensure furthest most corner is white so volume retains size
+    oct_volume[-1, -1, -1] = 255
+    
     # Identify coordinates of non-zero voxels from oct_volume
-    non_zero_indices = np.transpose(np.nonzero(oct_volume))
+    non_zero_voxel_coords = np.transpose(np.nonzero(oct_volume))
+
+    # Find the maximum values along each dimension (axis=0)
+    max_values = np.max(non_zero_voxel_coords, axis=0)
+    print("Maximum values along each dimension:", max_values)
 
     # Scale the OCT points to real-world dimensions.
     # The points should be scaled because CAD model points will be to scale.
     # It is expected that GAN will create the realistic unscaled OCT volume.
-    scaled_coords = non_zero_indices * np.array([[15.9, 13.5, 9.4]])
+    if scale:
+        scaled_coords = non_zero_voxel_coords * np.array([[15.9, 13.5, 9.4]])
+        print("Scaling point clouds")
+        createPointCloud(output_filename, scaled_coords)
 
-    # Save the point cloud using createPointCloud function
-    createPointCloud(output_filename, scaled_coords)
+    else:
+        createPointCloud(output_filename, non_zero_voxel_coords)
 
     if display_point_cloud:
         plot_point_clouds(output_filename)
@@ -88,23 +100,28 @@ def process_npy_file(npy_file_path: str, save_pt_path: str,
                      display_point_cloud: bool):
 
     # Load the 3D OCT volume numpy array
-    oct_volume = np.load(npy_file_path)  #[0]
+    oct_volume = np.load(npy_file_path, allow_pickle=True)  # [0]
 
-    oct_volume[:, :, :100//7] = 0  # Remove the noise at the top of the volume
+    # print(oct_volume.shape)
+
+    # Add a corner voxel to mark shape of volume in pt_to_oct.py
+    # oct_volume[-1:-1:-1] = 255
+    oct_volume[:10, :, :] = 0  # Remove the noise at the top of the volume
 
     # Apply black and white level adjustments
     oct_volume = adjust_black_white_levels(oct_volume,
                                            black_threshold=135,
                                            white_threshold=150)
 
-    octVolume_to_pointCloud(oct_volume, save_pt_path, display_point_cloud)
+    octVolume_to_pointCloud(oct_volume, save_pt_path,
+                            display_point_cloud)
 
 
 if __name__ == "__main__":
-    ply_file_path = "/Users/nirmal/Documents/Coding/xSEED/pose/PointClouds/Side1/set1_3_7.ply"
+    ply_file_path = "/Users/nirmal/Documents/Coding/xSEED/pose/test_ply/set3_1_142.ply"
     plot_point_clouds(ply_file_path)
 
-    npy_file_path = "/Users/nirmal/Documents/Coding/xSEED/pose/1.npy"
-    save_pt_path = "/Users/nirmal/Documents/Coding/xSEED/pose/1.ply"
+    # npy_file_path = "/Users/nirmal/Documents/Coding/xSEED/pose/set6_3.npy"
+    # save_pt_path = "/Users/nirmal/Documents/Coding/xSEED/pose/test_ply/real.ply"
 
-    process_npy_file(npy_file_path, save_pt_path, display_point_cloud=True)
+    # process_npy_file(npy_file_path, save_pt_path, display_point_cloud=True)
