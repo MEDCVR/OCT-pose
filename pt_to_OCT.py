@@ -40,7 +40,7 @@ def resize_data(data, target_shape):
     return new_data
 
 
-def resize_and_save_ply_as_npy(ply_file, destination_folder, target_shape):
+def resize_and_save_ply_as_npy(ply_file, target_shape, from_stl):
     """Converts a point cloud to volume
 
     Function assumes point clouds are properly scaled and there are
@@ -62,6 +62,22 @@ def resize_and_save_ply_as_npy(ply_file, destination_folder, target_shape):
     point_cloud = o3d.io.read_point_cloud(ply_file)
     points = np.asarray(point_cloud.points)  # Shape of [points, 3]
 
+    if from_stl:
+        R = np.array([[1,  0, 0],
+                      [0,  0, -1],
+                      [0,  1, 0]])
+
+        # Apply the rotation matrix to the point cloud
+        points = np.dot(points, R.T)
+
+        # Check if there are any negative values in the point cloud
+        if np.any(points < 0):
+            # Find the absolute minimum values along each axis
+            min_values_abs = np.abs(np.min(points, axis=0))
+
+            # Add the absolute minimum values to all coordinates
+            points = points + min_values_abs
+
     # Calculate the norms along each axis
     norms = np.max(points, axis=0)
 
@@ -79,9 +95,9 @@ def resize_and_save_ply_as_npy(ply_file, destination_folder, target_shape):
     # Round off the coordinates to get integer indices
     point_indices = np.round(points).astype(int)
 
-    # print(point_indices)
+    print(point_indices)
     # print(point_indices.shape)
-    # print(np.max(point_indices, axis=0))
+    print(np.max(point_indices, axis=0))
 
     # Set values in the voxel grid to 1 at the indices
     # corresponding to the downsampled point cloud
@@ -91,23 +107,26 @@ def resize_and_save_ply_as_npy(ply_file, destination_folder, target_shape):
                point_indices[:, 2]] = 1
 
     # Save the downsampled voxel array as a numpy file
-    npy_file = ply_file.replace('.ply', '.npy').replace("test_ply",
-                                                        "test_npy")
-    np.save(npy_file, voxel_grid)
+    npy_file = ply_file.replace('.ply', '.npy').replace("PointClouds",
+                                                        "Synthetic_OCT").replace("ply", "fake")
+    np.save(npy_file, voxel_grid.astype(np.uint8))
 
     print(f"Saved {ply_file} to {npy_file} with shape {voxel_grid.shape}")
 
 
 if __name__ == "__main__":
 
-    source_ply_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/test_ply/'
-    destination_npy_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/test_npy/'
+    # source_ply_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/test_ply/'
+    # destination_npy_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/test_npy/'
+
+    source_ply_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/PointClouds/'
+    destination_npy_folder = '/Users/nirmal/Documents/Coding/xSEED/pose/Synthetic_OCT/'
 
     # List all .ply files in the source folder and its subfolders
     ply_files_list = list_ply_files(source_ply_folder)
 
     # Determine the maximum shape
-    max_shape = (157, 277, 165) # Obtained from our real OCT volumes
+    max_shape = (157, 277, 165)  # Obtained from our real OCT volumes
 
     # Copy each .ply file to the corresponding folder in the destination directory
     for source_ply_file in ply_files_list:
@@ -115,12 +134,11 @@ if __name__ == "__main__":
         relative_path = os.path.relpath(source_ply_file, source_ply_folder)
 
         # Construct the destination path
-        destination_ply_file = os.path.join(destination_npy_folder, relative_path)
+        destination_ply_file = os.path.join(destination_npy_folder,
+                                            relative_path)
 
         # Ensure the destination folder exists
         os.makedirs(os.path.dirname(destination_ply_file), exist_ok=True)
 
         # Resize and save the .ply file as .npy
-        resize_and_save_ply_as_npy(source_ply_file,
-                                   destination_npy_folder,
-                                   max_shape)
+        resize_and_save_ply_as_npy(source_ply_file, max_shape, from_stl=True)
