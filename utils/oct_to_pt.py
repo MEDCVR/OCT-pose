@@ -1,6 +1,6 @@
 import open3d
 import numpy as np
-from preprocessing import adjust_black_white_levels
+from .preprocessing import adjust_black_white_levels
 
 
 def createPointCloud(filename: str, arr: np.ndarray):
