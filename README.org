@@ -1,0 +1,34 @@
+* Pose Estimation of Articulated Microgripper using High-Speed OCT
+
+** Data Preparation for Generative Models from Real Data
+
+The purpose of this data is to take real OCT data and create a matching fake data of the gripper in the same pose. The fake data should look similar to what is acquired from CAD model data.
+
+From the CAD model we get a point cloud which is voxelized with black and white voxels. So the fake data here must also only be black and white voxels, which is the main difference from the real OCT data which has grayscale values from 0-255.
+
+Therefore, the GAN's job will be to grayscale a binary volume of the gripper tool. Maybe we should think about how to replicate the noise for the pose estimation data below because the fake volumes will have noise in them by default since it came from the real volume. Maybe we try to generate fake noise from a gaussian distribution and apply the same on the CAD data?
+
+The steps for preparing the data involve taking the real OCT data, converting it to scaled point clouds, and then converting it back to a volume which will only contain binary voxels. Note, this could have just been done by binarizing the real OCT volume. 
+
+- Ensure that there is a folder called =GAN_data=
+- There should be three subfolders called =fake=, =ply=, =real=
+- Each of these three subfolders should have the following folders:
+  + Bot1
+  + Bot2
+  + Side1
+  + Side2
+  + Top1
+  + Top2
+- Note that the =real= folder is simply downloaded from OneDrive and renamed. There may be a file called .DS_Store in the folder so delete it.
+- Once these three folders are present, you have to run =gan_data_generator.py= which will automatically create the .ply files and the fake .npy files in the GAN_data directory.
+
+** Data Preparation for Pose Estimation from Synthetic Data
+
+The CAD model is converted to a STL file which is converted to a point cloud and finally scaled appropriately to a binary volume that matches desired dimensions.
+
+- Ensure that there is a folder called =./PointClouds/= which is where the point clouds of the stl files will be located.
+  + There should be subfolders called Bot1, Bot2, Side1, Side2, Top1, Top2
+  + This will be changed in the future when we don't care about the viewing direction
+  + For now, the =./PointClouds/= can simply be downloaded from Onedrive, but in the future we should just download the STL files and auto create the point clouds here?  
+- Ensure that there is a folder called =./Synthetic_OCT/= which is where the corresponding volumes will be created.
+- Run =pose_data_generator.py= to populate the =./Synthetic_OCT/= folder.
