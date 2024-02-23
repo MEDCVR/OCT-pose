@@ -1,8 +1,8 @@
 import SimpleITK as sitk
 import numpy as np
 from scipy.ndimage import binary_dilation
-from preprocessing import adjust_black_white_levels, signal_loss_depthwise
-from pt_to_OCT import resize_and_save_ply_as_npy
+from .preprocessing import adjust_black_white_levels, signal_loss_depthwise
+from .pt_to_OCT import resize_and_save_ply_as_npy
 import os
 from mayavi import mlab
 import open3d as o3d
