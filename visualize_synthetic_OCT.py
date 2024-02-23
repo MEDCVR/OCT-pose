@@ -4,6 +4,8 @@ from scipy.ndimage import binary_dilation
 from preprocessing import adjust_black_white_levels, signal_loss_depthwise
 from pt_to_OCT import resize_and_save_ply_as_npy
 import os
+from mayavi import mlab
+import open3d as o3d
 
 
 def visualize_volume(file_path: str, fake: bool,
@@ -28,7 +30,6 @@ def visualize_volume(file_path: str, fake: bool,
 
     """
     # Visualize OCT volume in mayavi
-    from mayavi import mlab
 
     if fake:
         vol_np_original = np.load(file_path)
@@ -96,6 +97,15 @@ def visualize_volume(file_path: str, fake: bool,
     mlab.view(azimuth=0, elevation=180)
 
 
+    mlab.show()
+
+
+def visualize_point_cloud(path):
+    point_cloud_o3d = o3d.io.read_point_cloud(path)
+    point_cloud = np.asarray(point_cloud_o3d.points)
+    x, y, z = point_cloud.T
+    figure = mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
+    points = mlab.points3d(x, y, z, color=(0, 0, 1), mode='point')
     mlab.show()
 
 
