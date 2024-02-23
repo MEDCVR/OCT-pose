@@ -1,7 +1,7 @@
 import os
-from oct_to_pt import process_npy_file
-from pt_to_OCT import list_ply_files, resize_and_save_ply_as_npy
-from visualize_synthetic_OCT import visualize_volume
+from utils.oct_to_pt import process_npy_file
+from utils.pt_to_OCT import list_ply_files, resize_and_save_ply_as_npy
+from utils.visualize_synthetic_OCT import visualize_volume
 
 ###############################################################################
 # Ensure /GAN_data/ folder's "fake" and "real" have subfolders called
@@ -44,16 +44,16 @@ def generate_point_clouds(real_folder_path: str):
             process_npy_file(real_data_path, save_ply_data_path, display_point_cloud=False)
 
 
-# generate_point_clouds(real_folder_path)
+generate_point_clouds(real_folder_path)
 
 ###############################################################################
-# Convert /GAN_data/ply/ point clouds into fake OCT volumes in /GAN_data/npy/
+# Convert /GAN_data/ply/ point clouds into fake OCT volumes in /GAN_data/fake/
 ###############################################################################
 
 
 def generate_fake_data():
     source_ply_folder = './GAN_data/ply/'
-    destination_npy_folder = './GAN_data/real/'
+    destination_npy_folder = './GAN_data/fake/'
 
     # Create list all .ply files in the source folder and its subfolders
     ply_files_list = list_ply_files(source_ply_folder)
@@ -68,7 +68,7 @@ def generate_fake_data():
         resize_and_save_ply_as_npy(source_ply_file, max_shape, from_stl=False)
 
 
-# generate_fake_data()
+generate_fake_data()
 
 ###############################################################################
 # Check what the real and its corresponding fake volume look like
