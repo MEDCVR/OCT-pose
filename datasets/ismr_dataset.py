@@ -1,0 +1,82 @@
+import os
+from enum import Enum
+
+from torch.utils.data import Dataset
+
+
+class ISMRSampleType(Enum):
+    Bot1 = "Bot1"
+    Bot2 = "Bot2"
+    Side1 = "Side1"
+    Side2 = "Side2"
+    Top1 = "Top1"
+    Top2 = "Top2"
+
+
+class ISMRDataset(Dataset):
+    """
+    A dataset class for the ISMR dataset
+    Assumes the directory structure is as follows:
+    :param root_dir:
+    ├── Bot1
+    │   ├── filename1
+    │   ├── filename2
+    │   ├── ...
+    ├── Bot2
+    │   ├── ...
+    ├── Side1
+    │   ├── ...
+    ├── Side2
+    │   ├── ...
+    ├── Top1
+    │   ├── ...
+    └── Top2
+        ├── ...
+    The directory structure depends on the sample types (Bot1, Bot2, Side1 ...). The sample types are defined
+    in the ISMRSampleType enum.
+    Loads the data into a dictionary with keys as the sample types and values as lists of file paths.
+    Users can access data by index, or by index and sample type.
+    """
+    def __init__(self, root_dir, transform=None):
+        self.root_dir = root_dir
+        self.transform = transform
+
+        self.data = {
+            sample_type: [] for sample_type in ISMRSampleType
+        }
+
+        self._load_data()
+
+    def __len__(self):
+        total_len = 0
+        for key in self.data:
+            total_len += len(self.data[key])
+        return total_len
+
+    def __getitem__(self, idx):
+        """
+        Given all file paths, return the file path at the given index
+        """
+        for key in self.data:
+            if idx < len(self.data[key]):
+                return self.get_item(key, idx), key
+            else:
+                idx -= len(self.data[key])
+        raise IndexError("Index out of range")
+
+    def get_item(self, type, idx):
+        """
+        Given file paths for a specific type (Bot1, Bot2, Side1 ... @see ISMRSampleType),
+        return the file path at the given index
+        """
+        filepath = self.data[type][idx]
+        if self.transform:
+            return self.transform(filepath, type)
+        return filepath
+
+    def _load_data(self):
+        for sub_dir in self.data:
+            target_dir = os.path.join(self.root_dir, sub_dir.value)
+            for filename in os.listdir(target_dir):
+                filepath = os.path.join(target_dir, filename)
+                self.data[sub_dir].append(filepath)

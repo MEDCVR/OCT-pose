@@ -1,11 +1,10 @@
-import SimpleITK as sitk
 import numpy as np
-from scipy.ndimage import binary_dilation
-from .preprocessing import adjust_black_white_levels, signal_loss_depthwise
-from .pt_to_OCT import resize_and_save_ply_as_npy
-import os
-from mayavi import mlab
 import open3d as o3d
+from mayavi import mlab
+
+from utils.keypoint_model import get_keypoints
+from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
+from utils.util import rotate_3d_points
 
 
 def visualize_volume(file_path: str, fake: bool,
@@ -72,7 +71,6 @@ def visualize_volume(file_path: str, fake: bool,
                      vol_np_original[x, y, z],
                      vol_np_original[x, y, z], 255]
 
-
     fig = mlab.figure(bgcolor=(0, 0, 0), size=(600, 600))
 
     # Plot the points, update its lookup table
@@ -96,29 +94,62 @@ def visualize_volume(file_path: str, fake: bool,
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)
 
-
     mlab.show()
 
 
-def visualize_point_cloud(path):
+def visualize_point_cloud(path, theta1=0, theta2=0, gripper_origin=None):
+    if gripper_origin is None:
+        gripper_origin = [0.0, 0.0, 0.0]  # it's not safe to use mutable default arguments
+
+    keypoints = get_keypoints(theta1, theta2) + np.array(gripper_origin)
+    keypoints = rotate_3d_points(keypoints, [0, 0, 180], gripper_origin)
+    x_key, y_key, z_key = keypoints.T
+
     point_cloud_o3d = o3d.io.read_point_cloud(path)
     point_cloud = np.asarray(point_cloud_o3d.points)
     x, y, z = point_cloud.T
     figure = mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
     points = mlab.points3d(x, y, z, color=(0, 0, 1), mode='point')
+    keypoints = mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=1.0, mode='sphere')
     mlab.show()
 
 
 if __name__ == "__main__":
-    # file_path = './Synthetic_OCT/Side1/set8_2_44.npy'
-    # file_path = './set6_3.npy'
-    visualize_volume('./test_npy/set3_1_142.npy', True)
-    # visualize_volume('./set6_3.npy', False)
+    from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type
 
-    vol_np_original = np.load("./set6_3.npy")
-    print(vol_np_original.dtype)
-    vol_np_original = np.load("./Synthetic_OCT/Bot1/set8_1_110.npy")
-    print(vol_np_original.dtype)
+
+    def transform(file_path, sample_type):
+        theta1 = 0
+        theta2 = 0
+
+        type_str = sample_type if sample_type is str else sample_type.value
+
+        angle = int(file_path.split('_')[-1].split('.')[0])
+        if type_str == Type.Side1.value or type_str == Type.Side2.value:
+            theta2 = angle
+        else:
+            theta1 = angle
+        if type_str == Type.Bot1.value or type_str == Type.Top2.value:
+            theta1 = 180 - theta1
+        if type_str == Type.Bot2.value or type_str == Type.Top1.value:
+            theta1 = -(180 + theta1)
+
+        return file_path, theta1, theta2
+
+
+    # Bot1, Top2, Side1, Side2: [2.0, 2.5, 1.5]
+    # For Bot2, Top1: [15.2, 2.5, 1.5]
+    gripper_origin = [2.0, 2.5, 1.5]
+
+    ds = ISMRDataset(root_dir="C:/Data/OCT/Synthetic Point Clouds", transform=transform)
+    filepath, theta1, theta2 = ds.get_item(Type.Top1, 24)
+    print(filepath, theta1, theta2)
+
+    # visualize_point_cloud(filepath, theta1=theta1, theta2=theta2, gripper_origin=gripper_origin)
+    # visualize_point_cloud('C:/Data/OCT/Synthetic Point Clouds/Bot1/set6_1_116.ply', theta1=180 - 116, theta2=0,
+    #                       gripper_origin=gripper_origin)
+
+    visualize_volume("C:/Data/OCT/Synthetic Point Clouds/Bot1/set9_2_100.npy", fake=True, loss_depthwise=False)
 
     ''' 
     # Loop through files in the directory
