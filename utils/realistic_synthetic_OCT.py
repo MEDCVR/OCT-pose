@@ -1,5 +1,5 @@
 import numpy as np
-import .visualize_synthetic_OCT
+from utils import visualize_synthetic_OCT
 
 filepath = "./Synthetic_OCT/Side1/set8_2_44.npy"
 filepath = "/Volumes/T7/Anton/2023-09-28 - New Gripper/bot_1/set10_2.npy"
