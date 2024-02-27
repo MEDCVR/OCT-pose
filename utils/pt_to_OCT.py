@@ -40,27 +40,20 @@ def resize_data(data, target_shape):
     return new_data
 
 
-def resize_and_save_ply_as_npy(ply_file, target_shape, from_stl):
-    """Converts a point cloud to volume
-
-    Function assumes point clouds are properly scaled and there are
-    corner points identifying the bounding box. It then normalizes the
-    point cloud coordinates to 0-1 along each axis and multiplies them
-    by the target shape dimensions and then voxelizes each point.
-
-    Parameters
-    ----------
-    ply_file : string
-        path to ply file
-    destination_folder : string
-        path to save converted .ply to .npy
-    target_shape : tuple
-        desired 3D volume dimensions (x, y, z)
-
+def resize_ply_as_npy(points, target_shape, from_stl, keypoints=None):
     """
+    Converts a point cloud to volume. @see resize_and_save_ply_as_npy.
+    Additionally, converts keypoints to indices in the voxel grid. Assumes that
+    keypoints and points are in the same coordinate system, and now we want to convert
+    the points to a voxel grid and find the respective indices of the keypoints in this voxel grid.
+    If keypoints is None, the function only returns the voxel grid.
+    If keypoints is not None, the function returns the voxel grid and the
+    indices of the keypoints in the voxel grid.
+    """
+    if keypoints is None:
+        keypoints = np.array([])  # We can't use empty array as the default argument because it's mutable
 
-    point_cloud = o3d.io.read_point_cloud(ply_file)
-    points = np.asarray(point_cloud.points)  # Shape of [points, 3]
+    points = np.concatenate([keypoints, points])
 
     if from_stl:
         R = np.array([[1,  0, 0],
@@ -93,11 +86,16 @@ def resize_and_save_ply_as_npy(ply_file, target_shape, from_stl):
     points = points * scaling_vector
 
     # Round off the coordinates to get integer indices
-    point_indices = np.round(points).astype(int)
+    point_indices = np.clip(np.round(points).astype(int), 0, scaling_vector)
 
-    print(point_indices)
+    # print(point_indices)
     # print(point_indices.shape)
-    print(np.max(point_indices, axis=0))
+    # print(np.max(point_indices, axis=0))
+
+    # Separate the keypoints from the point indices because we don't want
+    # keypoints to be used during the voxel_grid creation
+    keypoints_indices = point_indices[:keypoints.shape[0]]
+    point_indices = point_indices[keypoints.shape[0]:]
 
     # Set values in the voxel grid to 1 at the indices
     # corresponding to the downsampled point cloud
@@ -105,6 +103,33 @@ def resize_and_save_ply_as_npy(ply_file, target_shape, from_stl):
     voxel_grid[point_indices[:, 0],
                point_indices[:, 1],
                point_indices[:, 2]] = 1
+
+    if len(keypoints_indices) > 0:
+        return voxel_grid, keypoints_indices
+    return voxel_grid
+
+
+def resize_and_save_ply_as_npy(ply_file, target_shape, from_stl):
+    """Converts a point cloud to volume
+
+    Function assumes point clouds are properly scaled and there are
+    corner points identifying the bounding box. It then normalizes the
+    point cloud coordinates to 0-1 along each axis and multiplies them
+    by the target shape dimensions and then voxelizes each point.
+
+    Parameters
+    ----------
+    ply_file : string
+        path to ply file
+    from_stl : bool
+        whether the ply file is from an stl file
+    target_shape : tuple
+        desired 3D volume dimensions (x, y, z)
+    """
+    point_cloud = o3d.io.read_point_cloud(ply_file)
+    points = np.asarray(point_cloud.points)  # Shape of [points, 3]
+
+    voxel_grid = resize_ply_as_npy(points, target_shape, from_stl)
 
     # Save the downsampled voxel array as a numpy file
     npy_file = ply_file.replace('.ply', '.npy').replace("PointClouds",

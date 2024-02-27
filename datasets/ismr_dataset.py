@@ -37,8 +37,9 @@ class ISMRDataset(Dataset):
     Loads the data into a dictionary with keys as the sample types and values as lists of file paths.
     Users can access data by index, or by index and sample type.
     """
-    def __init__(self, root_dir, transform=None):
+    def __init__(self, root_dir, filter_f=None, transform=None):
         self.root_dir = root_dir
+        self.filter_f = filter_f
         self.transform = transform
 
         self.data = {
@@ -74,9 +75,23 @@ class ISMRDataset(Dataset):
             return self.transform(filepath, type)
         return filepath
 
+    def get_item_by_name(self, type, filename):
+        """
+        Given file paths for a specific type (Bot1, Bot2, Side1 ... @see ISMRSampleType),
+        return the file path with the given filename
+        """
+        for filepath in self.data[type]:
+            if filename in filepath:
+                if self.transform:
+                    return self.transform(filepath, type)
+                return filepath
+        return None
+
     def _load_data(self):
         for sub_dir in self.data:
             target_dir = os.path.join(self.root_dir, sub_dir.value)
             for filename in os.listdir(target_dir):
+                if self.filter_f and not self.filter_f(filename):
+                    continue
                 filepath = os.path.join(target_dir, filename)
                 self.data[sub_dir].append(filepath)
