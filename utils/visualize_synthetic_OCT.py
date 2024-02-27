@@ -7,7 +7,7 @@ from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 
 def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                      loss_depthwise: bool = True,
-                     keypoints_coordinates: np.ndarray = None,
+                     keypoint_coordinates: np.ndarray = None,
                      text: str = None):
     """Visualizes the 3D numpy OCT volume
 
@@ -26,7 +26,7 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     loss_depthwise : bool
         Do you want the synthetic volume to have pixels below another
         turned off to make it look more realistic?
-    keypoints_coordinates : np.ndarray
+    keypoint_coordinates : np.ndarray
         3D coordinates of the keypoints to visualize
     text : str
         Text to display in the mayavi window (e.g. filepath of the volume)
@@ -84,10 +84,10 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     p3d.module_manager.scalar_lut_manager.lut.table = lut
 
     # Plot the keypoints
-    if keypoints_coordinates is not None:
-        mlab.points3d(keypoints_coordinates[:, 0],
-                      keypoints_coordinates[:, 1],
-                      keypoints_coordinates[:, 2],
+    if keypoint_coordinates is not None:
+        mlab.points3d(keypoint_coordinates[:, 0],
+                      keypoint_coordinates[:, 1],
+                      keypoint_coordinates[:, 2],
                       color=(0, 1, 0), scale_factor=10.0, mode='sphere')
 
     # Create an outline around the entire array
@@ -100,6 +100,7 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     # Use annotation to label the box
     if text is not None:
         mlab.text(0.5, 0.5, text, width=0.5, line_width=0.1, color=(1, 0, 0))
+
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)
 

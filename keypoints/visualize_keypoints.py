@@ -38,15 +38,14 @@ def filter_f(x):
 
 
 if __name__ == "__main__":
-    # Bot1, Top2, Side1, Side2: [2.0, 2.5, 1.5] for Synthetic Point Clouds WITHOUT corner points
-    gripper_origin = [0.0, 0.0, 0.0]  # for Synthetic Point Clouds WITH corner points
-
     ds = ISMRDataset(root_dir="C:/Data/OCT/Synthetic Point Clouds", transform=transform, filter_f=filter_f)
     filepath, theta1, theta2 = ds.get_item(Type.Bot1, 24)
     print(f"Filepath: {filepath}, theta1: {theta1}, theta2: {theta2}")
 
-    from_stl = True
-    shape = (157, 277, 165)
+    # Bot1, Top2, Side1, Side2: [2.0, 2.5, 1.5] for Synthetic Point Clouds WITHOUT corner points
+    gripper_origin = [0.0, 0.0, 0.0]  # for Synthetic Point Clouds WITH corner points
+    shape = (268, 145, 319)
+
     points = np.asarray(o3d.io.read_point_cloud(filepath).points)
 
     keypoints = get_keypoints(theta1, theta2) + np.array(gripper_origin)
@@ -54,6 +53,6 @@ if __name__ == "__main__":
 
     visualize_point_cloud(points, keypoint_coordinates=keypoints)
 
-    new_volume, keypoint_coordinates = resize_ply_as_npy(points, shape, from_stl=from_stl, keypoints=keypoints)
+    new_volume, keypoint_coordinates = resize_ply_as_npy(points, shape, keypoints=keypoints)
 
-    visualize_volume(new_volume, fake=True, loss_depthwise=False, keypoints_coordinates=keypoint_coordinates)
+    visualize_volume(new_volume, fake=True, loss_depthwise=False, keypoint_coordinates=keypoint_coordinates)
