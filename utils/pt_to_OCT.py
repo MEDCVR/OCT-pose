@@ -40,7 +40,7 @@ def resize_data(data, target_shape):
     return new_data
 
 
-def resize_ply_as_npy(points, target_shape, from_stl, keypoints=None):
+def resize_ply_as_npy(points, target_shape, from_stl=False, keypoints=None):
     """
     Converts a point cloud to volume. @see resize_and_save_ply_as_npy.
     Additionally, converts keypoints to indices in the voxel grid. Assumes that
@@ -55,21 +55,24 @@ def resize_ply_as_npy(points, target_shape, from_stl, keypoints=None):
 
     points = np.concatenate([keypoints, points])
 
-    if from_stl:
-        R = np.array([[1,  0, 0],
-                      [0,  0, -1],
-                      [0,  1, 0]])
+    # TODO: I'm not sure if we need to do this. I tried converting ptc to volumes and even though the ptc were created
+    #  from the CAD model, performing this rotation makes the resulting volumes a bit distorted. The volumes look
+    #  different from the ones we have at "OCT/OCT ML Estimation/Synthetic_ptc_and_OCT/Synthetic_OCT_Data"
+    # if from_stl:
+    #     R = np.array([[1,  0, 0],
+    #                   [0,  0, -1],
+    #                   [0,  1, 0]])
+    #
+    #     # Apply the rotation matrix to the point cloud
+    #     points = np.dot(points, R.T)
 
-        # Apply the rotation matrix to the point cloud
-        points = np.dot(points, R.T)
+    # Check if there are any negative values in the point cloud
+    if np.any(points < 0):
+        # Find the absolute minimum values along each axis
+        min_values_abs = np.abs(np.min(points, axis=0))
 
-        # Check if there are any negative values in the point cloud
-        if np.any(points < 0):
-            # Find the absolute minimum values along each axis
-            min_values_abs = np.abs(np.min(points, axis=0))
-
-            # Add the absolute minimum values to all coordinates
-            points = points + min_values_abs
+        # Add the absolute minimum values to all coordinates
+        points = points + min_values_abs
 
     # Calculate the norms along each axis
     norms = np.max(points, axis=0)
