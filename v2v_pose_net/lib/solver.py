@@ -1,6 +1,5 @@
 import torch
 import torch.optim as optim
-from lib.progressbar import progress_bar
 from tqdm import tqdm
 
 
