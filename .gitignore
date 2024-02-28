@@ -6,3 +6,6 @@ PointClouds/
 *.ply*
 *zip
 .idea
+checkpoint/
+*.out
+wandb/

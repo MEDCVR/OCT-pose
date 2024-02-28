@@ -112,9 +112,9 @@ class Config:
     checkpoint_dir = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
 
     start_epoch = resume_after_epoch if resume_train else 0
-    epochs_num = 10
+    epochs_num = 100
 
-    batch_size = 12
+    batch_size = 25
 
     loader_num_workers = 6 if platform.system() != 'Windows' else 0
 
@@ -125,7 +125,7 @@ config = Config()
 
 run = wandb.init(
     project="Pose Estimation using OCT ICRA 2025",
-    name="Keypoints",
+    name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'}",
     config=asdict(config),
     tags=["synthetic-dataset", "V2V Pose Net"],
     # mode="disabled",
@@ -176,7 +176,7 @@ def transform_regression(volume, keypoints, extras):
 # Dataset and loader
 print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-train_set = ISMRKeypointsDataset(root_dir="C:/Data/OCT/Synthetic OCT",
+train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT",
                                  transform=transform_keypoints if config.keypoints else transform_regression)
 train_loader = DataLoader(train_set, batch_size=config.batch_size, shuffle=False, num_workers=config.loader_num_workers)
 
