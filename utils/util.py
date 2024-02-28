@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.ndimage import zoom
 from scipy.spatial.transform import Rotation
 
 
@@ -24,3 +25,35 @@ def rotate_3d_points(points, angles_degrees, center):
     rotated_points += center
 
     return rotated_points
+
+
+def angle_between_vectors(v1, v2):
+    """
+    Calculate the angle between two vectors
+    """
+    dot_product = np.dot(v1, v2)
+    norm_v1 = np.linalg.norm(v1)
+    norm_v2 = np.linalg.norm(v2)
+
+    # Avoid division by zero
+    if norm_v1 == 0 or norm_v2 == 0:
+        return 0
+        # raise ValueError("One or both vectors have zero length.")
+
+    cosine_theta = dot_product / (norm_v1 * norm_v2)
+    angle_rad = np.arccos(np.clip(cosine_theta, -1.0, 1.0))
+
+    angle_deg = np.degrees(angle_rad)
+
+    return angle_deg
+
+
+def resize_volume_and_keypoints(volume, keypoints, new_shape):
+    # Resize volume
+    resized_volume = zoom(volume, new_shape / np.array(volume.shape), order=3)  # higher order -> better quality, slower
+
+    # Resize keypoints
+    scaling_factors = np.array(new_shape) / np.array(volume.shape)
+    resized_keypoints = (np.array(keypoints) * scaling_factors).astype(int)
+
+    return resized_volume, resized_keypoints
