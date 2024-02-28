@@ -37,6 +37,7 @@ class ISMRDataset(Dataset):
     Loads the data into a dictionary with keys as the sample types and values as lists of file paths.
     Users can access data by index, or by index and sample type.
     """
+
     def __init__(self, root_dir, filter_f=None, transform=None):
         self.root_dir = root_dir
         self.filter_f = filter_f
@@ -95,3 +96,21 @@ class ISMRDataset(Dataset):
                     continue
                 filepath = os.path.join(target_dir, filename)
                 self.data[sub_dir].append(filepath)
+
+
+def transform_ismr_angles(file_path: str, sample_type: ISMRSampleType | str):
+    theta1, theta2 = 0, 0
+
+    type_str = sample_type if sample_type is str else sample_type.value
+
+    angle = int(file_path.split('_')[-1].split('.')[0])
+    if type_str == ISMRSampleType.Side1.value or type_str == ISMRSampleType.Side2.value:
+        theta2 = angle
+    else:
+        theta1 = angle
+    if type_str == ISMRSampleType.Bot1.value or type_str == ISMRSampleType.Top2.value:
+        theta1 = 180 - theta1
+    if type_str == ISMRSampleType.Bot2.value or type_str == ISMRSampleType.Top1.value:
+        theta1 = -(180 + theta1)
+
+    return file_path, theta1, theta2

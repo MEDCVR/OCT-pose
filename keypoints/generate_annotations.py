@@ -12,32 +12,12 @@ import numpy as np
 import open3d as o3d
 from tqdm import tqdm
 
-from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type
+from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type, transform_ismr_angles
 from keypoints.keypoint_model import get_keypoints
 from utils.pt_to_OCT import resize_ply_as_npy
 from utils.util import rotate_3d_points
 from utils.visualize_synthetic_OCT import visualize_point_cloud
 from utils.visualize_synthetic_OCT import visualize_volume
-
-
-def transform(file_path, sample_type):
-    theta1 = 0
-    theta2 = 0
-
-    type_str = sample_type if sample_type is str else sample_type.value
-
-    angle = int(file_path.split('_')[-1].split('.')[0])
-    if type_str == Type.Side1.value or type_str == Type.Side2.value:
-        theta2 = angle
-    else:
-        theta1 = angle
-    if type_str == Type.Bot1.value or type_str == Type.Top2.value:
-        theta1 = 180 - theta1
-    if type_str == Type.Bot2.value or type_str == Type.Top1.value:
-        theta1 = -(180 + theta1)
-
-    return file_path, theta1, theta2
-
 
 path_point_clouds = "C:/Data/OCT/Synthetic Point Clouds"
 path_oct_volumes = "C:/Data/OCT/Synthetic OCT"
@@ -47,7 +27,7 @@ shape = (268, 145, 319)
 
 
 def generate_metadata_files():
-    ds = ISMRDataset(root_dir=path_point_clouds, transform=transform, filter_f=lambda x: x.endswith('.ply'))
+    ds = ISMRDataset(root_dir=path_point_clouds, transform=transform_ismr_angles, filter_f=lambda x: x.endswith('.ply'))
     for i in tqdm(range(len(ds))):
         (filepath, theta1, theta2), _ = ds[i]
 
@@ -75,7 +55,7 @@ def generate_metadata_files():
 
 
 def visualize_pt(sample_type, idx):
-    ds = ISMRDataset(root_dir=path_point_clouds, transform=transform, filter_f=lambda x: x.endswith('.ply'))
+    ds = ISMRDataset(root_dir=path_point_clouds, transform=transform_ismr_angles, filter_f=lambda x: x.endswith('.ply'))
     filepath, theta1, theta2 = ds.get_item(sample_type, idx)
     print(f"Filepath: {filepath}, theta1: {theta1}, theta2: {theta2}")
 
@@ -89,7 +69,7 @@ def visualize_pt(sample_type, idx):
 
 
 def visualize_vol(sample_type, idx):
-    ds = ISMRDataset(root_dir=path_oct_volumes, transform=transform, filter_f=lambda x: x.endswith('.npy'))
+    ds = ISMRDataset(root_dir=path_oct_volumes, transform=transform_ismr_angles, filter_f=lambda x: x.endswith('.npy'))
     filepath, theta1, theta2 = ds.get_item(sample_type, idx)
     print(f"Filepath: {filepath}, theta1: {theta1}, theta2: {theta2}")
 

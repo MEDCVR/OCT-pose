@@ -1,7 +1,7 @@
 import numpy as np
 import open3d as o3d
 
-from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type
+from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type, transform_ismr_angles
 from keypoints.keypoint_model import get_keypoints
 from utils.pt_to_OCT import resize_ply_as_npy
 from utils.util import rotate_3d_points
@@ -14,31 +14,9 @@ from utils.visualize_synthetic_OCT import visualize_volume
 ##########################################################
 
 
-def transform(file_path, sample_type):
-    theta1 = 0
-    theta2 = 0
-
-    type_str = sample_type if sample_type is str else sample_type.value
-
-    angle = int(file_path.split('_')[-1].split('.')[0])
-    if type_str == Type.Side1.value or type_str == Type.Side2.value:
-        theta2 = angle
-    else:
-        theta1 = angle
-    if type_str == Type.Bot1.value or type_str == Type.Top2.value:
-        theta1 = 180 - theta1
-    if type_str == Type.Bot2.value or type_str == Type.Top1.value:
-        theta1 = -(180 + theta1)
-
-    return file_path, theta1, theta2
-
-
-def filter_f(x):
-    return x.endswith('.ply')
-
-
 if __name__ == "__main__":
-    ds = ISMRDataset(root_dir="C:/Data/OCT/Synthetic Point Clouds", transform=transform, filter_f=filter_f)
+    ds = ISMRDataset(root_dir="C:/Data/OCT/Synthetic Point Clouds", transform=transform_ismr_angles,
+                     filter_f=lambda x: x.endswith('.ply'))
     filepath, theta1, theta2 = ds.get_item(Type.Bot1, 24)
     print(f"Filepath: {filepath}, theta1: {theta1}, theta2: {theta2}")
 

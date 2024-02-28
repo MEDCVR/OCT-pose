@@ -90,6 +90,9 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                       keypoint_coordinates[:, 2],
                       color=(0, 1, 0), scale_factor=10.0, mode='sphere')
 
+        for i, coord in enumerate(keypoint_coordinates):
+            mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=(8, 8, 8), color=(1, 0, 0))
+
     # Create an outline around the entire array
     mlab.outline(extent=[0, vol_np_original.shape[0],
                          0, vol_np_original.shape[1],

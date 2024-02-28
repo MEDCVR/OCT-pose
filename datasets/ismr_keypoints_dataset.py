@@ -1,0 +1,127 @@
+import json
+
+import numpy as np
+
+from datasets.ismr_dataset import ISMRDataset, ISMRSampleType, transform_ismr_angles
+from utils.util import angle_between_vectors, resize_volume_and_keypoints
+
+
+class ISMRKeypointsDataset(ISMRDataset):
+    def __init__(self, root_dir, transform=None):
+        super(ISMRKeypointsDataset, self).__init__(root_dir, filter_f=lambda x: x.endswith('.npy'),
+                                                   transform=transform_ismr_angles)
+        # Forgive the long name, but calling 'transform' is not possible because
+        # super class already has a transform attribute
+        self.ismr_keypoints_transform = transform
+
+    def __getitem__(self, idx):
+        (filepath, theta1, theta2), sample_type = super(ISMRKeypointsDataset, self).__getitem__(idx)
+
+        volume = np.load(filepath)
+
+        with open(filepath.replace('.npy', '.json')) as f:
+            metadata = json.load(f)
+        keypoints = np.array(metadata["keypoints"])
+
+        # Add an extra dimension (batch) to keypoints to perform position, orientation, theta1, and theta2 calculations
+        keypoints = np.expand_dims(keypoints, axis=0)
+
+        extras = {
+            "position": ISMRKeypointsDataset.calc_position(keypoints)[0],
+            "orientation": ISMRKeypointsDataset.calc_orientation(keypoints)[0],
+            "theta1": theta1,
+            "theta2": theta2,
+        }
+
+        # TODO: I don't really get why, but the calculated and the annotated angles have an average error of 5 degrees
+        theta1_calculated = ISMRKeypointsDataset.calc_theta1(keypoints)[0]
+        if sample_type == ISMRSampleType.Bot2 or sample_type == ISMRSampleType.Top1:
+            theta1 = -theta1
+        theta2_calculated = ISMRKeypointsDataset.calc_theta2(keypoints)[0]
+        if not np.isclose(theta1, theta1_calculated, atol=7.0):
+            print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calculated}")
+        if not np.isclose(theta2, theta2_calculated, atol=7.0):
+            print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calculated}")
+
+        # Remove the extra dimension from keypoints before returning
+        keypoints = np.squeeze(keypoints, axis=0)
+
+        if self.ismr_keypoints_transform:
+            return self.ismr_keypoints_transform(volume, keypoints, extras)
+        return volume, keypoints, extras
+
+    @staticmethod
+    def calc_position(keypoints):
+        return keypoints[:, 0]  # return the gripper base coordinate
+
+    @staticmethod
+    def calc_orientation(keypoints):
+        base0 = keypoints[:, 0]
+        base1 = keypoints[:, 1]
+
+        vector = base1 - base0
+        vector = vector / np.linalg.norm(vector, axis=1, keepdims=True)
+        return vector
+
+    @staticmethod
+    def calc_theta1(keypoints):
+        base0 = keypoints[:, 0]
+        base1 = keypoints[:, 1]
+
+        base_vector = base1 - base0
+        base_vector = base_vector / np.linalg.norm(base_vector, axis=1, keepdims=True)
+
+        part2 = keypoints[:, 2]
+        part3 = keypoints[:, 3]
+
+        part = part3 - part2
+        part = part / np.linalg.norm(part, axis=1, keepdims=True)
+
+        angles = []
+        for i in range(len(base_vector)):
+            angle = angle_between_vectors(base_vector[i], part[i])
+            angles.append(angle)
+
+        return np.array(angles)
+
+    @staticmethod
+    def calc_theta2(keypoints):
+        part2 = keypoints[:, 2]
+        part3 = keypoints[:, 3]
+
+        part = part3 - part2
+        part = part / np.linalg.norm(part, axis=1, keepdims=True)
+
+        tip4 = keypoints[:, 4]
+        tip5 = keypoints[:, 5]
+
+        tip = tip5 - tip4
+        tip = tip / np.linalg.norm(tip, axis=1, keepdims=True)
+
+        angles = []
+        for i in range(len(part)):
+            angle = angle_between_vectors(part[i], tip[i])
+            angles.append(angle)
+
+        return np.array(angles)
+
+
+if __name__ == '__main__':
+    from utils.visualize_synthetic_OCT import visualize_volume
+
+    ds = ISMRKeypointsDataset("C:/Data/OCT/Synthetic OCT")
+    print(f"Len: {len(ds)}")
+
+    volume, keypoints, extras = ds[80]
+    print(extras)
+
+    volume = volume.astype(np.float64) * 255.0
+    volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (88, 88, 88))
+    volume = np.clip(volume, 0.0, 255.0)
+    volume = volume / 255.0
+
+    visualize_volume(volume, fake=True, loss_depthwise=False, keypoint_coordinates=keypoints)
+
+    # # Test the calculation assertions
+    # for i in range(len(ds)):
+    #     _ = ds[i]
