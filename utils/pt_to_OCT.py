@@ -50,21 +50,19 @@ def resize_ply_as_npy(points, target_shape, from_stl=False, keypoints=None):
     If keypoints is not None, the function returns the voxel grid and the
     indices of the keypoints in the voxel grid.
     """
-    if keypoints is None:
-        keypoints = np.array([])  # We can't use empty array as the default argument because it's mutable
+    have_keypoints = keypoints is not None
+    if not have_keypoints:
+        keypoints = np.array([[0.0, 0.0, 0.0]])  # We can't use empty array as the default argument because it's mutable
 
     points = np.concatenate([keypoints, points])
 
-    # TODO: I'm not sure if we need to do this. I tried converting ptc to volumes and even though the ptc were created
-    #  from the CAD model, performing this rotation makes the resulting volumes a bit distorted. The volumes look
-    #  different from the ones we have at "OCT/OCT ML Estimation/Synthetic_ptc_and_OCT/Synthetic_OCT_Data"
-    # if from_stl:
-    #     R = np.array([[1,  0, 0],
-    #                   [0,  0, -1],
-    #                   [0,  1, 0]])
-    #
-    #     # Apply the rotation matrix to the point cloud
-    #     points = np.dot(points, R.T)
+    if from_stl:
+        R = np.array([[1,  0, 0],
+                      [0,  0, -1],
+                      [0,  1, 0]])
+
+        # Apply the rotation matrix to the point cloud
+        points = np.dot(points, R.T)
 
     # Check if there are any negative values in the point cloud
     if np.any(points < 0):
@@ -107,7 +105,7 @@ def resize_ply_as_npy(points, target_shape, from_stl=False, keypoints=None):
                point_indices[:, 1],
                point_indices[:, 2]] = 1
 
-    if len(keypoints_indices) > 0:
+    if have_keypoints:
         return voxel_grid, keypoints_indices
     return voxel_grid
 
