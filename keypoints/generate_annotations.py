@@ -13,6 +13,7 @@ import open3d as o3d
 from tqdm import tqdm
 
 from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type, transform_ismr_angles
+from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from keypoints.keypoint_model import get_keypoints
 from utils.pt_to_OCT import resize_ply_as_npy
 from utils.util import rotate_3d_points
@@ -38,8 +39,18 @@ def generate_metadata_files():
 
         volume, keypoint_volume = resize_ply_as_npy(points, shape, keypoints=keypoints_pt)
 
-        # Save volume
-        np.save(filepath.replace(path_point_clouds, path_oct_volumes).replace('.ply', '.npy'), volume)
+        # TODO: non-uniform scaling does not preserve geometric properties (in our case, angles) which results in
+        #  differences between the calculated (after scaling) and the ground-truth angles. During inference, we will
+        #  downscale the volume and predict the angles. But those angles will not entirely correspond to the actual
+        #  angles in the original volume. Thus, we need to track transformations (downscaling) and reverse them to
+        #  go from predicted angles to the angles in the original volume.
+        # theta1_calculated = ISMRKeypointsDataset.calc_theta1(np.expand_dims(keypoint_volume, axis=0))[0]
+        # theta2_calculated = ISMRKeypointsDataset.calc_theta2(np.expand_dims(keypoint_volume, axis=0))[0]
+        #
+        # if not np.isclose(theta1, theta1_calculated, atol=0.01):
+        #     print(f"[WARN] After resize theta1: {theta1}, theta1_calculated: {theta1_calculated}")
+        # if not np.isclose(theta2, theta2_calculated, atol=0.01):
+        #     print(f"[WARN] After resize theta2: {theta2}, theta2_calculated: {theta2_calculated}")
 
         # Save metadata for point cloud
         with open(filepath.replace('.ply', '.json'), 'w') as f:
