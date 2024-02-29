@@ -31,6 +31,7 @@ class ISMRKeypointsDataset(ISMRDataset):
             "orientation": ISMRKeypointsDataset.calc_orientation(keypoints)[0],
             "theta1": ISMRKeypointsDataset.calc_theta1(keypoints)[0],
             "theta2": ISMRKeypointsDataset.calc_theta2(keypoints)[0],
+            "keypoints": np.squeeze(keypoints, axis=0),
         }
 
         # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
@@ -84,7 +85,7 @@ class ISMRKeypointsDataset(ISMRDataset):
             # Check if the cross product is positive or negative to determine the bending direction
             # If the gripper is bending left, the angle should be negative
             # [!] Make sure cross_product[1] actually represents the y-axis (height axis)
-            # TODO: I'm not sure this will work in the gripper is upside down
+            # TODO: how do we know if this is the top or the bottom view of the gripper?
             cross_product = np.cross(base_vector[i], part[i])
             if cross_product[1] < 0:
                 angle = -angle

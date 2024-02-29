@@ -3,6 +3,7 @@ import os
 import platform
 from dataclasses import dataclass, asdict
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.backends.cudnn as cudnn
@@ -13,7 +14,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
-from utils.util import resize_volume_and_keypoints
+from utils.util import resize_volume_and_keypoints, compute_dist_acc
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
@@ -98,7 +99,7 @@ def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
 # Configurations
 @dataclass
 class Config:
-    keypoints = False
+    keypoints = True
 
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype = torch.float
@@ -193,7 +194,7 @@ print('cudnn.enabled: ', torch.backends.cudnn.enabled)
 
 criterion = nn.MSELoss()
 
-optimizer = optim.Adam(net.parameters())  # TODO LR decay
+optimizer = optim.Adam(net.parameters(), lr=1e-4)  # TODO LR decay
 
 #######################################################################################
 # Resume
@@ -217,8 +218,17 @@ print('==> Training ..')
 
 
 class MetricsCalcKeypoints:
-    def __init__(self):
-        pass
+    def __init__(self, wandb_run):
+        self.wandb_run = wandb_run
+        self.epoch = 0
+
+        self.position_errors = []
+        self.orientation_errors = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+        self.distances = np.linspace(0, 500, 100)
+        self.accuracies = None
 
     def __call__(self, outputs, targets, extras):
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -237,11 +247,22 @@ class MetricsCalcKeypoints:
         theta1 = ISMRKeypointsDataset.calc_theta1(keypoints)
         theta2 = ISMRKeypointsDataset.calc_theta2(keypoints)
 
-        # Calculate avg distance error between translation (position) and target_translation (target position)
         position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
         orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
         theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
         theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
+
+        self.position_errors.append(position_avg_dist_error)
+        self.orientation_errors.append(orientation_avg_error)
+        self.theta1_errors.append(theta1_avg_error)
+        self.theta2_errors.append(theta2_avg_error)
+
+        target_keypoints = extras["keypoints"].detach().cpu().numpy()
+        accuracies = compute_dist_acc(keypoints, target_keypoints, self.distances)
+        if self.accuracies is None:
+            self.accuracies = accuracies
+        else:
+            self.accuracies = np.mean(np.array([self.accuracies, accuracies]), axis=0)
 
         return {
             "position_avg_dist_error": position_avg_dist_error,
@@ -249,6 +270,33 @@ class MetricsCalcKeypoints:
             "theta1_avg_error": theta1_avg_error,
             "theta2_avg_error": theta2_avg_error,
         }
+
+    def log_epoch(self):
+        self.epoch += 1
+        if self.epoch % 5 != 0:
+            return
+
+        wandb.log({
+            "position_avg_dist_error": np.mean(self.position_errors),
+            "orientation_avg_error": np.mean(self.orientation_errors),
+            "theta1_avg_error": np.mean(self.theta1_errors),
+            "theta2_avg_error": np.mean(self.theta2_errors),
+        })
+
+        self.position_errors = []
+        self.orientation_errors = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+        _, ax = plt.subplots()
+        for i in range(len(self.accuracies)):
+            ax.plot(self.distances, self.accuracies[i], label=f"{i}")
+        ax.legend()
+        ax.set_xlabel('Maximum allowed distance to GT (mm)')
+        ax.set_ylabel('Fraction of samples within distance')
+        wandb.log({f"Distance Accuracies Epoch {self.epoch}": ax})
+
+        self.accuracies = None
 
 
 class MetricsCalcRegression:
@@ -269,7 +317,6 @@ class MetricsCalcRegression:
         theta1 = outputs[:, 6]
         theta2 = outputs[:, 7]
 
-        # Calculate avg distance error between translation (position) and target_translation (target position)
         position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
         orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
         theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
@@ -282,11 +329,16 @@ class MetricsCalcRegression:
             "theta2_avg_error": theta2_avg_error,
         }
 
+    def log_epoch(self):
+        pass
 
-metrics_calc = MetricsCalcKeypoints() if config.keypoints else MetricsCalcRegression()
+
+metrics_calc = MetricsCalcKeypoints(run) if config.keypoints else MetricsCalcRegression()
 for epoch in tqdm(range(config.start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
     train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                 wandb_run=run, metrics_calc=metrics_calc)
+
+    metrics_calc.log_epoch()
 
     if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
         checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
