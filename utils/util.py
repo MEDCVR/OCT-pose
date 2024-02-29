@@ -29,7 +29,10 @@ def rotate_3d_points(points, angles_degrees, center):
 
 def angle_between_vectors(v1, v2):
     """
-    Calculate the angle between two vectors
+    Calculates the smallest angle between the two vectors.
+    v1 and v2 are assumed to be normalized.
+    Does NOT take into account directions of the vectors.
+    Always returns a positive angle. Returns 0 if one or both vectors have zero length.
     """
     dot_product = np.dot(v1, v2)
     norm_v1 = np.linalg.norm(v1)
@@ -41,8 +44,9 @@ def angle_between_vectors(v1, v2):
         # raise ValueError("One or both vectors have zero length.")
 
     cosine_theta = dot_product / (norm_v1 * norm_v2)
-    angle_rad = np.arccos(np.clip(cosine_theta, -1.0, 1.0))
+    cosine_theta = np.clip(cosine_theta, -1.0, 1.0)
 
+    angle_rad = np.arccos(cosine_theta)
     angle_deg = np.degrees(angle_rad)
 
     return angle_deg
