@@ -29,14 +29,14 @@ class ISMRKeypointsDataset(ISMRDataset):
         extras = {
             "position": ISMRKeypointsDataset.calc_position(keypoints)[0],
             "orientation": ISMRKeypointsDataset.calc_orientation(keypoints)[0],
-            "theta1": theta1,
-            "theta2": theta2,
+            "theta1": ISMRKeypointsDataset.calc_theta1(keypoints)[0],
+            "theta2": ISMRKeypointsDataset.calc_theta2(keypoints)[0],
         }
 
-        # TODO: I don't really get why, but the calculated and the annotated angles have an average error of 5 degrees
+        # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
+        #  and the ground-truth angles. Due to this error, we should use the calculated angles as the ground-truth
+        #  for the model training.
         theta1_calculated = ISMRKeypointsDataset.calc_theta1(keypoints)[0]
-        if sample_type == ISMRSampleType.Bot2 or sample_type == ISMRSampleType.Top1:
-            theta1 = -theta1
         theta2_calculated = ISMRKeypointsDataset.calc_theta2(keypoints)[0]
         if not np.isclose(theta1, theta1_calculated, atol=7.0):
             print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calculated}")
