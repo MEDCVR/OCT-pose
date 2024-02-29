@@ -151,7 +151,7 @@ class V2VModel(nn.Module):
         if not self.keypoints:
             position = F.sigmoid(x[:, :3]) * self.volume_size  # position must be within the volume
             orientation = F.normalize(x[:, 3:6], p=2, dim=-1)  # orientation is a normalized vector
-            theta1 = F.sigmoid(x[:, 6]) * 90.0  # angle must be within range [0, 90]
+            theta1 = F.tanh(x[:, 6]) * 90.0  # angle must be within range [-90, 90]
             theta2 = F.sigmoid(x[:, 7]) * 90.0  # angle must be within range [0, 90]
             x = torch.cat([position, orientation, theta1.unsqueeze(1), theta2.unsqueeze(1)], dim=1)
         return x

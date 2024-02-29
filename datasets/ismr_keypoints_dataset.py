@@ -40,7 +40,7 @@ class ISMRKeypointsDataset(ISMRDataset):
         theta2_calculated = ISMRKeypointsDataset.calc_theta2(keypoints)[0]
         if not np.isclose(theta1, theta1_calculated, atol=7.0):
             print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calculated}")
-        if not np.isclose(theta2, theta2_calculated, atol=7.0):
+        if not np.isclose(theta2, theta2_calculated, atol=3.0):
             print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calculated}")
 
         # Remove the extra dimension from keypoints before returning
@@ -80,6 +80,15 @@ class ISMRKeypointsDataset(ISMRDataset):
         angles = []
         for i in range(len(base_vector)):
             angle = angle_between_vectors(base_vector[i], part[i])
+
+            # Check if the cross product is positive or negative to determine the bending direction
+            # If the gripper is bending left, the angle should be negative
+            # [!] Make sure cross_product[1] actually represents the y-axis (height axis)
+            # TODO: I'm not sure this will work in the gripper is upside down
+            cross_product = np.cross(base_vector[i], part[i])
+            if cross_product[1] < 0:
+                angle = -angle
+
             angles.append(angle)
 
         return np.array(angles)
@@ -108,6 +117,8 @@ class ISMRKeypointsDataset(ISMRDataset):
 
 if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_volume
+    from keypoints.keypoint_model import get_keypoints
+    from utils.util import rotate_3d_points
 
     ds = ISMRKeypointsDataset("C:/Data/OCT/Synthetic OCT")
     print(f"Len: {len(ds)}")
@@ -125,3 +136,16 @@ if __name__ == '__main__':
     # # Test the calculation assertions
     # for i in range(len(ds)):
     #     _ = ds[i]
+
+    # # Test that the angle calculation for different bending directions are working correctly
+    # keypoints = get_keypoints(-45, 0)
+    # keypoints = rotate_3d_points(keypoints, [0, 0, 180], np.array([0.0, 0.0, 0.0]))
+    # theta1_calculated = ISMRKeypointsDataset.calc_theta1(np.expand_dims(keypoints, axis=0))[0]
+    # if not np.isclose(-45, theta1_calculated, atol=0.01):
+    #     print(f"[WARN] theta1: {-45}, theta1_calculated: {theta1_calculated}")
+    #
+    # keypoints = get_keypoints(45, 0)
+    # keypoints = rotate_3d_points(keypoints, [0, 0, 180], np.array([0.0, 0.0, 0.0]))
+    # theta1_calculated = ISMRKeypointsDataset.calc_theta1(np.expand_dims(keypoints, axis=0))[0]
+    # if not np.isclose(45, theta1_calculated, atol=0.01):
+    #     print(f"[WARN] theta1: {45}, theta1_calculated: {theta1_calculated}")
