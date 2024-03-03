@@ -144,10 +144,6 @@ if not os.path.exists(config.checkpoint_dir):
 
 # Transform
 def transform_keypoints(volume, keypoints, extras):
-    volume = volume.astype(np.float64) * 255.0
-    volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (88, 88, 88))
-    volume = np.clip(volume, 0.0, 255.0)
-    volume = volume / 255.0
     volume = volume[np.newaxis, :]
 
     target = generate_heatmap(keypoints.astype(np.float64), pool_factor=2, output_size=44, std=1.7)
@@ -156,10 +152,6 @@ def transform_keypoints(volume, keypoints, extras):
 
 
 def transform_regression(volume, keypoints, extras):
-    volume = volume.astype(np.float64) * 255.0
-    volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (88, 88, 88))
-    volume = np.clip(volume, 0.0, 255.0)
-    volume = volume / 255.0
     volume = volume[np.newaxis, :]
 
     position, orientation, theta1, theta2 = \
@@ -177,7 +169,7 @@ def transform_regression(volume, keypoints, extras):
 # Dataset and loader
 print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT",
+train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT", size=88,
                                  transform=transform_keypoints if config.keypoints else transform_regression)
 train_loader = DataLoader(train_set, batch_size=config.batch_size, shuffle=False, num_workers=config.loader_num_workers)
 
@@ -277,10 +269,10 @@ class MetricsCalcKeypoints:
             return
 
         wandb.log({
-            "position_avg_dist_error": np.mean(self.position_errors),
-            "orientation_avg_error": np.mean(self.orientation_errors),
-            "theta1_avg_error": np.mean(self.theta1_errors),
-            "theta2_avg_error": np.mean(self.theta2_errors),
+            "position_avg_dist_error_epoch": np.mean(self.position_errors),
+            "orientation_avg_error_epoch": np.mean(self.orientation_errors),
+            "theta1_avg_error_epoch": np.mean(self.theta1_errors),
+            "theta2_avg_error_epoch": np.mean(self.theta2_errors),
         })
 
         self.position_errors = []
