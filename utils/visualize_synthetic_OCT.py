@@ -78,7 +78,8 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     p3d = mlab.points3d(white_voxel_coords[:, 0],
                         white_voxel_coords[:, 1],
                         white_voxel_coords[:, 2],
-                        s, mode="point")
+                        # s,
+                        mode="cube")
 
     p3d.module_manager.scalar_lut_manager.lut.number_of_colors = len(s)
     p3d.module_manager.scalar_lut_manager.lut.table = lut
