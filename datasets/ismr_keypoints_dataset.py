@@ -7,9 +7,10 @@ from utils.util import angle_between_vectors, resize_volume_and_keypoints
 
 
 class ISMRKeypointsDataset(ISMRDataset):
-    def __init__(self, root_dir, transform=None):
+    def __init__(self, root_dir, size=None, transform=None):
         super(ISMRKeypointsDataset, self).__init__(root_dir, filter_f=lambda x: x.endswith('.npy'),
                                                    transform=transform_ismr_angles)
+        self.size = size
         # Forgive the long name, but calling 'transform' is not possible because
         # super class already has a transform attribute
         self.ismr_keypoints_transform = transform
@@ -17,11 +18,14 @@ class ISMRKeypointsDataset(ISMRDataset):
     def __getitem__(self, idx):
         (filepath, theta1, theta2), sample_type = super(ISMRKeypointsDataset, self).__getitem__(idx)
 
-        volume = np.load(filepath)
+        volume = np.load(filepath).astype(np.float64)
 
         with open(filepath.replace('.npy', '.json')) as f:
             metadata = json.load(f)
         keypoints = np.array(metadata["keypoints"])
+
+        if self.size is not None:
+            volume, keypoints = ISMRKeypointsDataset._resize(volume, keypoints, self.size)
 
         # Add an extra dimension (batch) to keypoints to perform position, orientation, theta1, and theta2 calculations
         keypoints = np.expand_dims(keypoints, axis=0)
@@ -115,22 +119,25 @@ class ISMRKeypointsDataset(ISMRDataset):
 
         return np.array(angles)
 
+    @staticmethod
+    def _resize(volume, keypoints, size):
+        volume = volume * 255.0
+        volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (size, size, size))
+        volume = np.clip(volume, 0.0, 255.0)
+        volume = volume / 255.0
+        return volume, keypoints
+
 
 if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_volume
     from keypoints.keypoint_model import get_keypoints
     from utils.util import rotate_3d_points
 
-    ds = ISMRKeypointsDataset("C:/Data/OCT/Synthetic OCT")
+    ds = ISMRKeypointsDataset("C:/Data/OCT/Synthetic OCT", size=88)
     print(f"Len: {len(ds)}")
 
     volume, keypoints, extras = ds[80]
     print(extras)
-
-    volume = volume.astype(np.float64) * 255.0
-    volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (88, 88, 88))
-    volume = np.clip(volume, 0.0, 255.0)
-    volume = volume / 255.0
 
     visualize_volume(volume, fake=True, loss_depthwise=False, keypoint_coordinates=keypoints)
 

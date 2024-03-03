@@ -8,7 +8,8 @@ from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                      loss_depthwise: bool = True,
                      keypoint_coordinates: np.ndarray = None,
-                     text: str = None):
+                     text: str = None,
+                     point_3d_mode: str = "point"):
     """Visualizes the 3D numpy OCT volume
 
     Volumes created from STL will have pixels below it turned off to simulate
@@ -30,6 +31,8 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
         3D coordinates of the keypoints to visualize
     text : str
         Text to display in the mayavi window (e.g. filepath of the volume)
+    point_3d_mode : str
+        points3d's mode of the glyphs. Options: "point", "cube", "sphere" etc
     """
     # Visualize OCT volume in mayavi
     if fake:
@@ -79,20 +82,22 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                         white_voxel_coords[:, 1],
                         white_voxel_coords[:, 2],
                         # s,
-                        mode="cube")
+                        mode=point_3d_mode)
 
     p3d.module_manager.scalar_lut_manager.lut.number_of_colors = len(s)
     p3d.module_manager.scalar_lut_manager.lut.table = lut
 
     # Plot the keypoints
     if keypoint_coordinates is not None:
+        scale = max(vol_np_original.shape) / 20
+
         mlab.points3d(keypoint_coordinates[:, 0],
                       keypoint_coordinates[:, 1],
                       keypoint_coordinates[:, 2],
-                      color=(0, 1, 0), scale_factor=10.0, mode='sphere')
+                      color=(0, 1, 0), scale_factor=scale, mode='sphere')
 
         for i, coord in enumerate(keypoint_coordinates):
-            mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=(8, 8, 8), color=(1, 0, 0))
+            mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=scale, color=(1, 0, 0))
 
     # Create an outline around the entire array
     mlab.outline(extent=[0, vol_np_original.shape[0],
