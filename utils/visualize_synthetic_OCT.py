@@ -1,6 +1,6 @@
 import numpy as np
-import open3d as o3d
 from mayavi import mlab
+from stl import mesh
 
 from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 
@@ -123,6 +123,38 @@ def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray =
     if keypoint_coordinates is not None:
         x_key, y_key, z_key = keypoint_coordinates.T
         mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=1.0, mode='sphere')
+    mlab.show()
+
+
+def visualize_stl(filepath, keypoints=None):
+    stl_mesh_data = mesh.Mesh.from_file(filepath)
+    vertices = stl_mesh_data.vectors.reshape((-1, 3))
+    faces = np.arange(len(vertices)).reshape((-1, 3))
+
+    figure = mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
+
+    # Define the origin and base vectors
+    origin = np.array([0, 0, 0])
+    x_axis = np.array([1, 0, 0])
+    y_axis = np.array([0, 1, 0])
+    z_axis = np.array([0, 0, 1])
+
+    # Scale factor for the base vectors
+    scale_factor = 1.0
+
+    # Display base vectors using quiver3d
+    mlab.quiver3d(origin[0], origin[1], origin[2], x_axis[0], x_axis[1], x_axis[2], scale_factor=scale_factor,
+                  color=(1, 0, 0), mode='arrow')
+    mlab.quiver3d(origin[0], origin[1], origin[2], y_axis[0], y_axis[1], y_axis[2], scale_factor=scale_factor,
+                  color=(0, 1, 0), mode='arrow')
+    mlab.quiver3d(origin[0], origin[1], origin[2], z_axis[0], z_axis[1], z_axis[2], scale_factor=scale_factor,
+                  color=(0, 0, 1), mode='arrow')
+
+    mlab.triangular_mesh(vertices[:, 0], vertices[:, 1], vertices[:, 2], faces)
+
+    if keypoints is not None:
+        mlab.points3d(keypoints[:, 0], keypoints[:, 1], keypoints[:, 2], color=(1, 0, 0), scale_factor=1)
+
     mlab.show()
 
 
