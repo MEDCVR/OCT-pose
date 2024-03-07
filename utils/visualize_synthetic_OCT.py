@@ -7,7 +7,7 @@ from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 
 def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                      loss_depthwise: bool = True,
-                     keypoint_coordinates: np.ndarray = None,
+                     keypoints: np.ndarray | list = None,
                      text: str = None,
                      point_3d_mode: str = "point"):
     """Visualizes the 3D numpy OCT volume
@@ -27,8 +27,9 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     loss_depthwise : bool
         Do you want the synthetic volume to have pixels below another
         turned off to make it look more realistic?
-    keypoint_coordinates : np.ndarray
-        3D coordinates of the keypoints to visualize
+    keypoints : np.ndarray | list
+        3D coordinates of the keypoints to visualize.
+        Supports a list of tuple(keypoints, color) (e.g. for GT and predicted keypoints visualization)
     text : str
         Text to display in the mayavi window (e.g. filepath of the volume)
     point_3d_mode : str
@@ -88,16 +89,20 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     p3d.module_manager.scalar_lut_manager.lut.table = lut
 
     # Plot the keypoints
-    if keypoint_coordinates is not None:
-        scale = max(vol_np_original.shape) / 20
+    if keypoints is not None:
+        if not isinstance(keypoints, list):
+            keypoints = [(keypoints, (0, 1, 0))]
 
-        mlab.points3d(keypoint_coordinates[:, 0],
-                      keypoint_coordinates[:, 1],
-                      keypoint_coordinates[:, 2],
-                      color=(0, 1, 0), scale_factor=scale, mode='sphere')
+        scale = max(vol_np_original.shape) / 30
 
-        for i, coord in enumerate(keypoint_coordinates):
-            mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=scale, color=(1, 0, 0))
+        for coordinates, color in keypoints:
+            mlab.points3d(coordinates[:, 0],
+                          coordinates[:, 1],
+                          coordinates[:, 2],
+                          color=color, scale_factor=scale, mode='sphere')
+
+            for i, coord in enumerate(coordinates):
+                mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=scale, color=color)
 
     # Create an outline around the entire array
     mlab.outline(extent=[0, vol_np_original.shape[0],
@@ -108,7 +113,7 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
 
     # Use annotation to label the box
     if text is not None:
-        mlab.text(0.5, 0.5, text, width=0.5, line_width=0.1, color=(1, 0, 0))
+        mlab.text(0.01, 0.01, text, width=0.3, line_width=0.1, color=(0, 0, 1))
 
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)

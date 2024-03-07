@@ -17,7 +17,9 @@ class ISMRKeypointsDataset(ISMRDataset):
 
     def __getitem__(self, idx):
         (filepath, theta1, theta2), sample_type = super(ISMRKeypointsDataset, self).__getitem__(idx)
+        return self.prepare_item(filepath, theta1, theta2)
 
+    def prepare_item(self, filepath, theta1, theta2):
         volume = np.load(filepath).astype(np.float64)
 
         with open(filepath.replace('.npy', '.json')) as f:
@@ -139,7 +141,7 @@ if __name__ == '__main__':
     volume, keypoints, extras = ds[80]
     print(extras)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoint_coordinates=keypoints)
+    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints)
 
     # # Test the calculation assertions
     # for i in range(len(ds)):

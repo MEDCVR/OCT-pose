@@ -119,6 +119,9 @@ def transform_regression(volume, keypoints, extras):
 # Configurations
 @dataclass
 class Config:
+    # data_root = "/gpfs/space/home/zaliznyi/data/Synthetic OCT"
+    data_root = "C:/Data/OCT/Synthetic OCT"
+
     keypoints = True
 
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
@@ -170,15 +173,17 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT", size=88,
+    train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=88,
                                      transform=transform_keypoints if config.keypoints else transform_regression)
-    train_loader = DataLoader(train_set, batch_size=config.batch_size, shuffle=False, num_workers=config.loader_num_workers)
+    train_loader = DataLoader(train_set, batch_size=config.batch_size,
+                              shuffle=False, num_workers=config.loader_num_workers)
 
     #######################################################################################
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
-    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints, volume_size=88.0)
+    net = V2VModel(input_channels=1, output_channels=config.output_channels,
+                   keypoints=config.keypoints, volume_size=88.0)
     net = net.to(config.device, config.dtype)
 
     criterion = nn.MSELoss()

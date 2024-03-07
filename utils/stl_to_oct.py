@@ -84,4 +84,4 @@ if __name__ == "__main__":
     keypoints = convert_keypoints_from_stl_to_volume(filepath, keypoints, resolution=100)
     volume = convert_stl_to_volume(filepath, resolution=100)
 
-    visualize_volume(volume, keypoint_coordinates=keypoints, fake=True, loss_depthwise=False, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, fake=True, loss_depthwise=False, point_3d_mode="point")
