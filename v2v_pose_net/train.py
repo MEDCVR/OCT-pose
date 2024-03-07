@@ -3,7 +3,6 @@ import os
 import platform
 from dataclasses import dataclass, asdict
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.backends.cudnn as cudnn
@@ -14,10 +13,9 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
-from utils.util import resize_volume_and_keypoints, compute_dist_acc
+from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
-from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 # TODO: support different input sizes (currently only 88x88x88 with an output of 44x44x44 is supported)
@@ -115,122 +113,6 @@ def transform_regression(volume, keypoints, extras):
     target[7] = theta2
 
     return torch.from_numpy(volume), torch.from_numpy(target), extras
-
-
-class MetricsCalcKeypoints:
-    def __init__(self, wandb_run):
-        self.wandb_run = wandb_run
-        self.epoch = 0
-
-        self.position_errors = []
-        self.orientation_errors = []
-        self.theta1_errors = []
-        self.theta2_errors = []
-
-        self.distances = np.linspace(0, 500, 100)
-        self.accuracies = None
-
-    def __call__(self, outputs, targets, extras):
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            target_position.detach().cpu().numpy(), target_orientation.detach().cpu().numpy(), \
-            target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
-
-        outputs = outputs.detach().cpu().numpy()
-
-        keypoints = extract_coord_from_output(outputs)
-        keypoints *= 2  # pool factor
-
-        position = ISMRKeypointsDataset.calc_position(keypoints)
-        orientation = ISMRKeypointsDataset.calc_orientation(keypoints)
-        theta1 = ISMRKeypointsDataset.calc_theta1(keypoints)
-        theta2 = ISMRKeypointsDataset.calc_theta2(keypoints)
-
-        position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
-        orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
-        theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
-        theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
-
-        self.position_errors.append(position_avg_dist_error)
-        self.orientation_errors.append(orientation_avg_error)
-        self.theta1_errors.append(theta1_avg_error)
-        self.theta2_errors.append(theta2_avg_error)
-
-        target_keypoints = extras["keypoints"].detach().cpu().numpy()
-        accuracies = compute_dist_acc(keypoints, target_keypoints, self.distances)
-        if self.accuracies is None:
-            self.accuracies = accuracies
-        else:
-            self.accuracies = np.mean(np.array([self.accuracies, accuracies]), axis=0)
-
-        return {
-            "position_avg_dist_error": position_avg_dist_error,
-            "orientation_avg_error": orientation_avg_error,
-            "theta1_avg_error": theta1_avg_error,
-            "theta2_avg_error": theta2_avg_error,
-        }
-
-    def log_epoch(self):
-        self.epoch += 1
-        if self.epoch % 5 != 0:
-            return
-
-        wandb.log({
-            "position_avg_dist_error_epoch": np.mean(self.position_errors),
-            "orientation_avg_error_epoch": np.mean(self.orientation_errors),
-            "theta1_avg_error_epoch": np.mean(self.theta1_errors),
-            "theta2_avg_error_epoch": np.mean(self.theta2_errors),
-        })
-
-        self.position_errors = []
-        self.orientation_errors = []
-        self.theta1_errors = []
-        self.theta2_errors = []
-
-        _, ax = plt.subplots()
-        for i in range(len(self.accuracies)):
-            ax.plot(self.distances, self.accuracies[i], label=f"{i}")
-        ax.legend()
-        ax.set_xlabel('Maximum allowed distance to GT (mm)')
-        ax.set_ylabel('Fraction of samples within distance')
-        wandb.log({f"Distance Accuracies Epoch {self.epoch}": ax})
-
-        self.accuracies = None
-
-
-class MetricsCalcRegression:
-    def __init__(self):
-        pass
-
-    def __call__(self, outputs, targets, extras):
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            target_position.detach().cpu().numpy(), target_orientation.detach().cpu().numpy(), \
-            target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
-
-        outputs = outputs.detach().cpu().numpy()
-
-        position = outputs[:, :3]
-        orientation = outputs[:, 3:6]
-        theta1 = outputs[:, 6]
-        theta2 = outputs[:, 7]
-
-        position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
-        orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
-        theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
-        theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
-
-        return {
-            "position_avg_dist_error": position_avg_dist_error,
-            "orientation_avg_error": orientation_avg_error,
-            "theta1_avg_error": theta1_avg_error,
-            "theta2_avg_error": theta2_avg_error,
-        }
-
-    def log_epoch(self):
-        pass
 
 
 #######################################################################################
