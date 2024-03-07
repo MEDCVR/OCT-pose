@@ -2,6 +2,7 @@ import os
 import platform
 from dataclasses import dataclass, asdict
 
+import numpy as np
 import torch
 import torch.backends.cudnn as cudnn
 import wandb
@@ -98,32 +99,45 @@ if __name__ == '__main__':
         run.log({"Execution Time Average": time_accum / len(test_loader)})
 
     #######################################################################################
-    # # Inference and Visualization
-    #
-    # # Prepare data
-    # filepath = "set9_2_52.npy"
-    # sample_type = ISMRSampleType.Side1
-    # # inputs, targets, extra = test_set.prepare_item(*transform_ismr_angles(filepath, sample_type))
-    # inputs, targets, extra = test_set.prepare_item(*test_set.get_item_by_name(sample_type, filepath))
-    #
-    # # Inference
-    # inputs = inputs.unsqueeze(0)  # Add batch dimension
-    # with torch.no_grad():
-    #     inputs = inputs.to(config.device, config.dtype)
-    #     outputs = net(inputs)
-    #
-    # # Visualization
-    # volume = inputs.squeeze().detach().cpu().numpy()
-    #
-    # keypoints_gt = extra["keypoints"]
-    #
-    # outputs = outputs.detach().cpu().numpy()
-    # keypoints_pred = extract_coord_from_output(outputs)
-    # keypoints_pred *= 2  # pool factor
-    # keypoints_pred = keypoints_pred[0]  # remove batch dimension
-    #
-    # text = f"""{sample_type.name} - {filepath}
-    # """  # TODO add metrics
-    #
-    # visualize_volume(volume, fake=True, loss_depthwise=False,
-    #                  keypoints=keypoints_gt, text=text)
+    # Inference and Visualization
+
+    # Prepare data
+    filepath = "set9_2_52.npy"
+    sample_type = ISMRSampleType.Side1
+    # inputs, targets, extra = test_set.prepare_item(*transform_ismr_angles(filepath, sample_type))
+    inputs, targets, extra = test_set.prepare_item(*test_set.get_item_by_name(sample_type, filepath))
+
+    # Inference
+    with torch.no_grad():
+        inputs = inputs.unsqueeze(0)  # Add batch dimension
+        inputs = inputs.to(config.device, config.dtype)
+        outputs = net(inputs)
+
+    # Visualization
+    volume = inputs.squeeze().detach().cpu().numpy()
+
+    keypoints_gt = extra["keypoints"]
+
+    outputs = outputs.detach().cpu().numpy()
+    keypoints_pred = extract_coord_from_output(outputs)
+    keypoints_pred *= 2  # pool factor
+    keypoints_pred = keypoints_pred[0]  # remove batch dimension
+
+    position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints_pred)
+    target_position, target_orientation, target_theta1, target_theta2 = \
+        extra["position"], extra["orientation"], extra["theta1"], extra["theta2"]
+
+    position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=0))
+    orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=0))
+    theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
+    theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
+
+    text = f"""Errors for {sample_type.name} - {filepath}
+Pos: {position_avg_dist_error}
+Ornt: {orientation_avg_error}
+T1: {theta1_avg_error}
+T2: {theta2_avg_error}
+"""
+
+    visualize_volume(volume, fake=True, loss_depthwise=False,
+                     keypoints=[(keypoints_gt, (0, 1, 0)), (keypoints_pred, (1, 0, 0))], text=text)

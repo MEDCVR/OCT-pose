@@ -113,7 +113,7 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
 
     # Use annotation to label the box
     if text is not None:
-        mlab.text(0.01, 0.01, text, width=0.3, line_width=0.1, color=(0, 0, 1))
+        mlab.text(0.01, 0.01, text, width=0.5, line_width=0.1, color=(0, 0, 1))
 
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)

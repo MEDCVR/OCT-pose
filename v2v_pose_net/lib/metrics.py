@@ -30,10 +30,7 @@ class MetricsCalcKeypoints:
         keypoints = extract_coord_from_output(outputs)
         keypoints *= 2  # pool factor
 
-        position = ISMRKeypointsDataset.calc_position(keypoints)
-        orientation = ISMRKeypointsDataset.calc_orientation(keypoints)
-        theta1 = ISMRKeypointsDataset.calc_theta1(keypoints)
-        theta2 = ISMRKeypointsDataset.calc_theta2(keypoints)
+        position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints)
 
         position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
         orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
