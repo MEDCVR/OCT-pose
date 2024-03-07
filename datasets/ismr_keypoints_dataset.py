@@ -29,33 +29,44 @@ class ISMRKeypointsDataset(ISMRDataset):
         if self.size is not None:
             volume, keypoints = ISMRKeypointsDataset._resize(volume, keypoints, self.size)
 
-        # Add an extra dimension (batch) to keypoints to perform position, orientation, theta1, and theta2 calculations
-        keypoints = np.expand_dims(keypoints, axis=0)
-
-        extras = {
-            "position": ISMRKeypointsDataset.calc_position(keypoints)[0],
-            "orientation": ISMRKeypointsDataset.calc_orientation(keypoints)[0],
-            "theta1": ISMRKeypointsDataset.calc_theta1(keypoints)[0],
-            "theta2": ISMRKeypointsDataset.calc_theta2(keypoints)[0],
-            "keypoints": np.squeeze(keypoints, axis=0),
-        }
+        position_calc, orientation_calc, theta1_calc, theta2_calc = ISMRKeypointsDataset.calc_targets(keypoints)
 
         # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
         #  and the ground-truth angles. Due to this error, we should use the calculated angles as the ground-truth
         #  for the model training.
-        theta1_calculated = ISMRKeypointsDataset.calc_theta1(keypoints)[0]
-        theta2_calculated = ISMRKeypointsDataset.calc_theta2(keypoints)[0]
-        if not np.isclose(theta1, theta1_calculated, atol=7.0):
-            print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calculated}")
-        if not np.isclose(theta2, theta2_calculated, atol=3.0):
-            print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calculated}")
+        if not np.isclose(theta1, theta1_calc, atol=7.0):
+            print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calc}")
+        if not np.isclose(theta2, theta2_calc, atol=3.0):
+            print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calc}")
 
-        # Remove the extra dimension from keypoints before returning
-        keypoints = np.squeeze(keypoints, axis=0)
+        extras = {
+            "position": position_calc,
+            "orientation": orientation_calc,
+            "theta1": theta1_calc,
+            "theta2": theta2_calc,
+            "keypoints": keypoints,
+        }
 
         if self.ismr_keypoints_transform:
             return self.ismr_keypoints_transform(volume, keypoints, extras)
         return volume, keypoints, extras
+
+    @staticmethod
+    def calc_targets(keypoints):
+        dim_expanded = False  # calc functions below expect a batched input, so we need to expand the dimension
+        if keypoints.ndim == 2:  # if no batch dimension, add one and remove later
+            keypoints = np.expand_dims(keypoints, axis=0)
+            dim_expanded = True
+
+        position = ISMRKeypointsDataset.calc_position(keypoints)
+        orientation = ISMRKeypointsDataset.calc_orientation(keypoints)
+        theta1 = ISMRKeypointsDataset.calc_theta1(keypoints)
+        theta2 = ISMRKeypointsDataset.calc_theta2(keypoints)
+
+        if dim_expanded:
+            position, orientation, theta1, theta2 = position[0], orientation[0], theta1[0], theta2[0]
+
+        return position, orientation, theta1, theta2
 
     @staticmethod
     def calc_position(keypoints):
