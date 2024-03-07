@@ -61,28 +61,3 @@ def resize_volume_and_keypoints(volume, keypoints, new_shape):
     resized_keypoints = (np.array(keypoints) * scaling_factors).astype(int)
 
     return resized_volume, resized_keypoints
-
-
-def compute_dist_acc(pred, gt, dist):
-    """
-    Computes Percentage of Correct Keypoints within a Tolerance (PCK) metric
-
-    pred: (N, K, 3)
-    gt: (N, K, 3)
-    dist: (M, )
-
-    return acc: (K, M)
-    """
-    assert pred.shape == gt.shape
-    assert len(pred.shape) == 3
-
-    N, K = pred.shape[0], pred.shape[1]
-    err_dist = np.sqrt(np.sum((pred - gt) ** 2, axis=2))  # (N, K)
-
-    acc = np.zeros((K, dist.shape[0]))
-
-    for i, d in enumerate(dist):
-        acc_d = (err_dist < d).sum(axis=0) / N
-        acc[:, i] = acc_d
-
-    return acc
