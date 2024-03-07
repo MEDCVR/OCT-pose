@@ -90,7 +90,7 @@ def visualize_vol(sample_type, idx):
     volume = np.load(filepath)
     keypoints = np.array(metadata["keypoints"])
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoint_coordinates=keypoints, text=filepath)
+    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, text=filepath)
 
 
 if __name__ == "__main__":
