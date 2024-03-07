@@ -21,7 +21,6 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 # TODO: support different input sizes (currently only 88x88x88 with an output of 44x44x44 is supported)
-# TODO: after resizing, the volume is quite sparse, dilation?
 # TODO: add weights monitoring to mitigate exploding/vanishing gradients
 
 #######################################################################################
@@ -95,54 +94,6 @@ def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
     return heatmap
 
 
-#######################################################################################
-# Configurations
-@dataclass
-class Config:
-    keypoints = True
-
-    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype = torch.float
-
-    args = parse_args()
-    resume_train = args.resume >= 0
-    resume_after_epoch = args.resume
-
-    save_checkpoint = True
-    checkpoint_per_epochs = 5
-    checkpoint_dir = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
-
-    start_epoch = resume_after_epoch if resume_train else 0
-    epochs_num = 100
-
-    batch_size = 25
-
-    loader_num_workers = 6 if platform.system() != 'Windows' else 0
-
-    output_channels = 6 if keypoints else 8
-
-
-config = Config()
-
-run = wandb.init(
-    project="Pose Estimation using OCT ICRA 2025",
-    name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'}",
-    config=asdict(config),
-    tags=["synthetic-dataset", "V2V Pose Net"],
-    # mode="disabled",
-)
-
-#######################################################################################
-# Data, transform, dataset and loader
-
-# Data
-print('==> Preparing data ..')
-
-if not os.path.exists(config.checkpoint_dir):
-    os.makedirs(config.checkpoint_dir)
-
-
-# Transform
 def transform_keypoints(volume, keypoints, extras):
     volume = volume[np.newaxis, :]
 
@@ -164,49 +115,6 @@ def transform_regression(volume, keypoints, extras):
     target[7] = theta2
 
     return torch.from_numpy(volume), torch.from_numpy(target), extras
-
-
-# Dataset and loader
-print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
-
-train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT", size=88,
-                                 transform=transform_keypoints if config.keypoints else transform_regression)
-train_loader = DataLoader(train_set, batch_size=config.batch_size, shuffle=False, num_workers=config.loader_num_workers)
-
-#######################################################################################
-# Model, criterion and optimizer
-print('==> Constructing model ..')
-
-net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints, volume_size=88.0)
-net = net.to(config.device, config.dtype)
-if config.device == torch.device('cuda'):
-    torch.backends.cudnn.enabled = True
-    cudnn.benchmark = True
-print('cudnn.enabled: ', torch.backends.cudnn.enabled)
-
-criterion = nn.MSELoss()
-
-optimizer = optim.Adam(net.parameters(), lr=1e-4)  # TODO LR decay
-
-#######################################################################################
-# Resume
-if config.resume_train:
-    # Load checkpoint
-    epoch = config.resume_after_epoch
-    checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
-
-    print('==> Resuming from checkpoint after epoch {} ..'.format(epoch))
-    assert os.path.isdir(config.checkpoint_dir), 'Error: no checkpoint directory found!'
-    assert os.path.isfile(checkpoint_file), 'Error: no checkpoint file of epoch {}'.format(epoch)
-
-    checkpoint = torch.load(os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth'))
-    net.load_state_dict(checkpoint['model_state_dict'])
-    optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-    config.start_epoch = checkpoint['epoch'] + 1
-
-#######################################################################################
-# Train and Validate
-print('==> Training ..')
 
 
 class MetricsCalcKeypoints:
@@ -325,18 +233,108 @@ class MetricsCalcRegression:
         pass
 
 
-metrics_calc = MetricsCalcKeypoints(run) if config.keypoints else MetricsCalcRegression()
-for epoch in tqdm(range(config.start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
-    train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
-                wandb_run=run, metrics_calc=metrics_calc)
+#######################################################################################
+# Configurations
+@dataclass
+class Config:
+    keypoints = True
 
-    metrics_calc.log_epoch()
+    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+    dtype = torch.float
 
-    if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
+    args = parse_args()
+    resume_train = args.resume >= 0
+    resume_after_epoch = args.resume
+
+    save_checkpoint = True
+    checkpoint_per_epochs = 5
+    checkpoint_dir = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
+
+    start_epoch = resume_after_epoch if resume_train else 0
+    epochs_num = 100
+
+    batch_size = 25
+
+    loader_num_workers = 6 if platform.system() != 'Windows' else 0
+
+    output_channels = 6 if keypoints else 8
+
+
+if __name__ == '__main__':
+    config = Config()
+
+    run = wandb.init(
+        project="Pose Estimation using OCT ICRA 2025",
+        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'}",
+        config=asdict(config),
+        tags=["synthetic-dataset", "V2V Pose Net"],
+        # mode="disabled",
+    )
+
+    if config.device == torch.device('cuda'):
+        torch.backends.cudnn.enabled = True
+        cudnn.benchmark = True
+    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
+
+    #######################################################################################
+    # Data, transform, dataset and loader
+
+    # Data
+    print('==> Preparing data ..')
+
+    if not os.path.exists(config.checkpoint_dir):
+        os.makedirs(config.checkpoint_dir)
+
+    # Dataset and loader
+    print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
+
+    train_set = ISMRKeypointsDataset(root_dir="/gpfs/space/home/zaliznyi/data/Synthetic OCT", size=88,
+                                     transform=transform_keypoints if config.keypoints else transform_regression)
+    train_loader = DataLoader(train_set, batch_size=config.batch_size, shuffle=False, num_workers=config.loader_num_workers)
+
+    #######################################################################################
+    # Model, criterion and optimizer
+    print('==> Constructing model ..')
+
+    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints, volume_size=88.0)
+    net = net.to(config.device, config.dtype)
+
+    criterion = nn.MSELoss()
+
+    optimizer = optim.Adam(net.parameters(), lr=1e-4)  # TODO LR decay
+
+    #######################################################################################
+    # Resume
+    if config.resume_train:
+        # Load checkpoint
+        epoch = config.resume_after_epoch
         checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
-        checkpoint = {
-            'model_state_dict': net.state_dict(),
-            'optimizer_state_dict': optimizer.state_dict(),
-            'epoch': epoch
-        }
-        torch.save(checkpoint, checkpoint_file)
+
+        print('==> Resuming from checkpoint after epoch {} ..'.format(epoch))
+        assert os.path.isdir(config.checkpoint_dir), 'Error: no checkpoint directory found!'
+        assert os.path.isfile(checkpoint_file), 'Error: no checkpoint file of epoch {}'.format(epoch)
+
+        checkpoint = torch.load(os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth'))
+        net.load_state_dict(checkpoint['model_state_dict'])
+        optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+        config.start_epoch = checkpoint['epoch'] + 1
+
+    #######################################################################################
+    # Train and Validate
+    print('==> Training ..')
+
+    metrics_calc = MetricsCalcKeypoints(run) if config.keypoints else MetricsCalcRegression()
+    for epoch in tqdm(range(config.start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
+        train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
+                    wandb_run=run, metrics_calc=metrics_calc)
+
+        metrics_calc.log_epoch()
+
+        if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
+            checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
+            checkpoint = {
+                'model_state_dict': net.state_dict(),
+                'optimizer_state_dict': optimizer.state_dict(),
+                'epoch': epoch
+            }
+            torch.save(checkpoint, checkpoint_file)
