@@ -1,6 +1,7 @@
 import os
 import platform
 from dataclasses import dataclass, asdict
+from functools import partial
 
 import numpy as np
 import torch
@@ -39,6 +40,11 @@ class Config:
 
     output_channels = 6 if keypoints else 8
 
+    pool_factor = 2
+
+    input_size = 88
+    output_size = input_size // pool_factor
+
 
 if __name__ == '__main__':
     config = Config()
@@ -62,8 +68,9 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=88,
-                                    transform=transform_keypoints if config.keypoints else transform_regression)
+    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size)
+    test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
+                                    transform=transform_kps_partial if config.keypoints else transform_regression)
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
                              shuffle=False, num_workers=config.loader_num_workers)
 
@@ -71,7 +78,7 @@ if __name__ == '__main__':
     # Model
     print('==> Constructing model ..')
     net = V2VModel(input_channels=1, output_channels=config.output_channels,
-                   keypoints=config.keypoints, volume_size=88.0)
+                   keypoints=config.keypoints, volume_size=config.input_size)
     net = net.to(config.device, config.dtype)
     net.eval()
 

@@ -105,7 +105,7 @@ class EncoderDecorder(nn.Module):
 
 
 class V2VModel(nn.Module):
-    def __init__(self, input_channels, output_channels, keypoints=True, volume_size=88.0):
+    def __init__(self, input_channels, output_channels, keypoints=True, volume_size=88):
         super(V2VModel, self).__init__()
         self.keypoints = keypoints
         self.volume_size = volume_size

@@ -2,6 +2,7 @@ import argparse
 import os
 import platform
 from dataclasses import dataclass, asdict
+from functools import partial
 
 import numpy as np
 import torch
@@ -17,9 +18,6 @@ from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
 
-
-# TODO: support different input sizes (currently only 88x88x88 with an output of 44x44x44 is supported)
-# TODO: add weights monitoring to mitigate exploding/vanishing gradients
 
 #######################################################################################
 # Some helpers
@@ -84,18 +82,18 @@ def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
     for i in range(keypoint_coordinates.shape[0]):
         xi, yi, zi = keypoint_coordinates[i]
         heatmap[i] = np.exp(-(
-            np.power((d3output_x + center_offset - xi) / std, 2) / 2 +
-            np.power((d3output_y + center_offset - yi) / std, 2) / 2 +
-            np.power((d3output_z + center_offset - zi) / std, 2) / 2
+                np.power((d3output_x + center_offset - xi) / std, 2) / 2 +
+                np.power((d3output_y + center_offset - yi) / std, 2) / 2 +
+                np.power((d3output_z + center_offset - zi) / std, 2) / 2
         ))
 
     return heatmap
 
 
-def transform_keypoints(volume, keypoints, extras):
+def transform_keypoints(volume, keypoints, extras, pool_factor, output_size):
     volume = volume[np.newaxis, :]
 
-    target = generate_heatmap(keypoints.astype(np.float64), pool_factor=2, output_size=44, std=1.7)
+    target = generate_heatmap(keypoints.astype(np.float64), pool_factor=pool_factor, output_size=output_size, std=1.7)
 
     return torch.from_numpy(volume), torch.from_numpy(target), extras
 
@@ -140,9 +138,16 @@ class Config:
 
     batch_size = 25
 
+    lr = 1e-4
+
     loader_num_workers = 6 if platform.system() != 'Windows' else 0
 
     output_channels = 6 if keypoints else 8
+
+    pool_factor = 2
+
+    input_size = 88
+    output_size = input_size // pool_factor
 
 
 if __name__ == '__main__':
@@ -173,8 +178,9 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=88,
-                                     transform=transform_keypoints if config.keypoints else transform_regression)
+    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size)
+    train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
+                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers)
 
@@ -183,12 +189,12 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     net = V2VModel(input_channels=1, output_channels=config.output_channels,
-                   keypoints=config.keypoints, volume_size=88.0)
+                   keypoints=config.keypoints, volume_size=config.input_size)
     net = net.to(config.device, config.dtype)
 
     criterion = nn.MSELoss()
 
-    optimizer = optim.Adam(net.parameters(), lr=1e-4)  # TODO LR decay
+    optimizer = optim.Adam(net.parameters(), lr=config.lr)  # TODO LR decay
 
     #######################################################################################
     # Resume
