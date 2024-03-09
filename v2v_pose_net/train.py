@@ -1,6 +1,4 @@
-import argparse
 import os
-import platform
 from dataclasses import dataclass, asdict
 from functools import partial
 
@@ -13,21 +11,12 @@ import wandb
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap
-
-
-#######################################################################################
-# Some helpers
-def parse_args():
-    parser = argparse.ArgumentParser(description='PyTorch Hand Keypoints Estimation Training')
-    # parser.add_argument('--resume', 'r', action='store_true', help='resume from checkpoint')
-    parser.add_argument('--resume', '-r', default=-1, type=int, help='resume after epoch')
-    args = parser.parse_args()
-    return args
 
 
 # class CombinedToyDataLoss(nn.Module):
@@ -85,39 +74,9 @@ def transform_regression(volume, keypoints, extras):
 
 #######################################################################################
 # Configurations
-@dataclass
-class Config:
-    # data_root = "/gpfs/space/home/zaliznyi/data/Synthetic OCT"
-    data_root = "C:/Data/OCT/Synthetic OCT"
-
-    keypoints = True
-
-    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype = torch.float
-
-    args = parse_args()
-    resume_train = args.resume >= 0
-    resume_after_epoch = args.resume
-
-    save_checkpoint = True
-    checkpoint_per_epochs = 5
-    checkpoint_dir = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
-
-    start_epoch = resume_after_epoch if resume_train else 0
-    epochs_num = 100
-
-    batch_size = 25
-
-    lr = 1e-4
-
-    loader_num_workers = 6 if platform.system() != 'Windows' else 0
-
-    output_channels = 6 if keypoints else 8
-
-    pool_factor = 2
-
-    input_size = 88
-    output_size = input_size // pool_factor
+@dataclass(frozen=True)
+class Config(BaseConfig):
+    pass
 
 
 if __name__ == '__main__':
@@ -168,6 +127,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Resume
+    start_epoch = config.start_epoch
     if config.resume_train:
         # Load checkpoint
         epoch = config.resume_after_epoch
@@ -180,14 +140,14 @@ if __name__ == '__main__':
         checkpoint = torch.load(os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth'))
         net.load_state_dict(checkpoint['model_state_dict'])
         optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-        config.start_epoch = checkpoint['epoch'] + 1
+        start_epoch = checkpoint['epoch'] + 1
 
     #######################################################################################
     # Train and Validate
     print('==> Training ..')
 
     metrics_calc = MetricsCalcKeypoints(run, config.pool_factor) if config.keypoints else MetricsCalcRegression()
-    for epoch in tqdm(range(config.start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
+    for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc)
 

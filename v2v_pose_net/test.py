@@ -1,5 +1,5 @@
 import os
-import platform
+import time
 from dataclasses import dataclass, asdict
 from functools import partial
 
@@ -10,6 +10,7 @@ import wandb
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from config import BaseConfig
 from datasets.ismr_dataset import ISMRSampleType
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from train import transform_keypoints, transform_regression
@@ -17,33 +18,14 @@ from utils.visualize_synthetic_OCT import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
-import time
 
 
 #######################################################################################
 # Configurations
-@dataclass
-class Config:
-    # data_root = "/gpfs/space/home/zaliznyi/data/Synthetic OCT"
-    data_root = "C:/Data/OCT/Synthetic OCT"
-
-    keypoints = True
-
-    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype = torch.float
-
+@dataclass(frozen=True)
+class Config(BaseConfig):
     checkpoint_path = 'checkpoint/keypoints/epoch85.pth'
-
     batch_size = 1
-
-    loader_num_workers = 6 if platform.system() != 'Windows' else 0
-
-    output_channels = 6 if keypoints else 8
-
-    pool_factor = 2
-
-    input_size = 88
-    output_size = input_size // pool_factor
 
 
 if __name__ == '__main__':
