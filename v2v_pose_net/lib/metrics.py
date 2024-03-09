@@ -6,8 +6,10 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 class MetricsCalcKeypoints:
-    def __init__(self, wandb_run):
+    def __init__(self, wandb_run, pool_factor):
         self.wandb_run = wandb_run
+        self.pool_factor = pool_factor
+
         self.epoch = 0
 
         self.position_errors = []
@@ -27,8 +29,7 @@ class MetricsCalcKeypoints:
 
         outputs = outputs.detach().cpu().numpy()
 
-        keypoints = extract_coord_from_output(outputs)
-        keypoints *= 2  # pool factor
+        keypoints = extract_coord_from_output(outputs, self.pool_factor)
 
         position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints)
 

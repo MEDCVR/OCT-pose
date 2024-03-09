@@ -17,6 +17,7 @@ from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
+from v2v_pose_net.src.v2v_util import generate_heatmap
 
 
 #######################################################################################
@@ -57,37 +58,6 @@ def parse_args():
 #         angle_loss = self.mse(angle, target_angle)
 #
 #         return keypoint_loss + translation_loss + orientation_loss + angle_loss
-
-
-def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
-    """
-    Generate heatmap from keypoint coordinates
-    :param keypoint_coordinates: [N, 3] array of keypoint coordinates
-    :param pool_factor: int determines how output heatmap size is different from the input volume size
-    (e.g. if volume is 88x88x88 and heatmap is 44x44x44, then pool_factor is 2)
-    :param output_size: the size of the output heatmap
-    :param std: used in the Gaussian function to control the spread of the heatmap around each keypoint.
-    A smaller std value will result in a more concentrated heatmap around the keypoints, while
-    a larger std value will spread the heatmap more widely.
-    :return:
-    """
-    keypoint_coordinates /= pool_factor
-
-    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size, output_size, output_size))
-
-    d3output_x, d3output_y, d3output_z = np.meshgrid(
-        np.arange(output_size), np.arange(output_size), np.arange(output_size), indexing='ij')
-
-    center_offset = 0.5  # use center of cell
-    for i in range(keypoint_coordinates.shape[0]):
-        xi, yi, zi = keypoint_coordinates[i]
-        heatmap[i] = np.exp(-(
-                np.power((d3output_x + center_offset - xi) / std, 2) / 2 +
-                np.power((d3output_y + center_offset - yi) / std, 2) / 2 +
-                np.power((d3output_z + center_offset - zi) / std, 2) / 2
-        ))
-
-    return heatmap
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size):
@@ -216,7 +186,7 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc = MetricsCalcKeypoints(run) if config.keypoints else MetricsCalcRegression()
+    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor) if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(config.start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc)
