@@ -89,7 +89,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Testing
-    metrics_calc = MetricsCalcKeypoints(run) if config.keypoints else MetricsCalcRegression()
+    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor) if config.keypoints else MetricsCalcRegression()
     time_accum = 0
 
     with torch.no_grad():
@@ -126,8 +126,7 @@ if __name__ == '__main__':
     keypoints_gt = extra["keypoints"]
 
     outputs = outputs.detach().cpu().numpy()
-    keypoints_pred = extract_coord_from_output(outputs)
-    keypoints_pred *= 2  # pool factor
+    keypoints_pred = extract_coord_from_output(outputs, config.pool_factor)
     keypoints_pred = keypoints_pred[0]  # remove batch dimension
 
     position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints_pred)
