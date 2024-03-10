@@ -5,7 +5,6 @@ from functools import partial
 
 import numpy as np
 import torch
-import torch.backends.cudnn as cudnn
 import wandb
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -27,6 +26,8 @@ class Config(BaseConfig):
     checkpoint_path = 'checkpoint/keypoints/epoch85.pth'
     batch_size = 1
 
+    mixed_loss = False
+
 
 if __name__ == '__main__':
     config = Config()
@@ -39,18 +40,13 @@ if __name__ == '__main__':
         mode="disabled",
     )
 
-    if config.device == torch.device('cuda'):
-        torch.backends.cudnn.enabled = True
-        cudnn.benchmark = True
-    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
-    print('cudnn.benchmark: ', cudnn.benchmark)
-
     #######################################################################################
     # Data, transform, dataset and loader
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size)
+    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
+                                    output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
     test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
@@ -71,7 +67,8 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Testing
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor) if config.keypoints else MetricsCalcRegression()
+    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+        if config.keypoints else MetricsCalcRegression()
     time_accum = 0
 
     with torch.no_grad():

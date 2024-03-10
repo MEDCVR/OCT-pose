@@ -4,7 +4,6 @@ from functools import partial
 
 import numpy as np
 import torch
-import torch.backends.cudnn as cudnn
 import torch.nn as nn
 import torch.optim as optim
 import wandb
@@ -16,45 +15,26 @@ from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.v2v_model import V2VModel
-from v2v_pose_net.src.v2v_util import generate_heatmap
+from v2v_pose_net.src.v2v_util import generate_heatmap, TensorDict
+from v2v_pose_net.src.volumetric_softmax import VolumetricSoftmaxWrapper
+from v2v_pose_net.src.loss import MixedLoss
 
 
-# class CombinedToyDataLoss(nn.Module):
-#     def __init__(self, pool_factor=2, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         self.mse = nn.MSELoss()
-#         self.l1 = nn.L1Loss()
-#         self.cosine = nn.CosineSimilarity()
-#
-#         self.pool_factor = pool_factor
-#
-#     # TODO: a lot of this has to be modified to support gradient flow.
-#     #  For one, voxel coordinates calculation should be done using differentiable_argmax
-#     def forward(self, outputs, targets):
-#         keypoints = extract_coord_from_output(outputs)
-#         keypoints *= self.pool_factor
-#
-#         target_heatmap, target_translation, target_orientation, target_angle = \
-#             targets['heatmap'], targets['translation'], targets['orientation'], targets['angle']
-#
-#         translation = AngleDataset.calculate_parallelepipeds_translation(keypoints)
-#         orientation = AngleDataset.calculate_parallelepipeds_orientation(keypoints)
-#         angle = AngleDataset.calculate_parallelepipeds_angle(keypoints)
-#
-#         keypoint_loss = self.mse(outputs, target_heatmap)
-#         translation_loss = self.l1(translation, target_translation)
-#         orientation_loss = self.cosine(orientation, target_orientation)
-#         angle_loss = self.mse(angle, target_angle)
-#
-#         return keypoint_loss + translation_loss + orientation_loss + angle_loss
-
-
-def transform_keypoints(volume, keypoints, extras, pool_factor, output_size):
+def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled):
     volume = volume[np.newaxis, :]
 
-    target = generate_heatmap(keypoints.astype(np.float64), pool_factor=pool_factor, output_size=output_size, std=1.7)
+    heatmap = generate_heatmap(keypoints.astype(np.float64), pool_factor=pool_factor, output_size=output_size, std=1.7)
 
-    return torch.from_numpy(volume), torch.from_numpy(target), extras
+    if mixed_loss_enabled:
+        # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
+        target = TensorDict({
+            "heatmap": torch.from_numpy(heatmap),
+            "coord": torch.from_numpy(keypoints)
+        })
+    else:
+        target = torch.from_numpy(heatmap)
+
+    return torch.from_numpy(volume), target, extras
 
 
 def transform_regression(volume, keypoints, extras):
@@ -84,16 +64,11 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
-        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'}",
+        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
         config=asdict(config),
         tags=["synthetic-dataset", "V2V Pose Net"],
         # mode="disabled",
     )
-
-    if config.device == torch.device('cuda'):
-        torch.backends.cudnn.enabled = True
-        cudnn.benchmark = True
-    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
 
     #######################################################################################
     # Data, transform, dataset and loader
@@ -107,7 +82,8 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size)
+    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
+                                    output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
     train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
                                      transform=transform_kps_partial if config.keypoints else transform_regression)
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
@@ -119,9 +95,14 @@ if __name__ == '__main__':
 
     net = V2VModel(input_channels=1, output_channels=config.output_channels,
                    keypoints=config.keypoints, volume_size=config.input_size)
+    if config.mixed_loss:
+        net = VolumetricSoftmaxWrapper(net, config.output_channels, config.output_size)
     net = net.to(config.device, config.dtype)
 
-    criterion = nn.MSELoss()
+    if config.mixed_loss:
+        criterion = MixedLoss(one_hot_heatmap=False, heatmap_weight=0.5)
+    else:
+        criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr)  # TODO LR decay
 
@@ -146,7 +127,8 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor) if config.keypoints else MetricsCalcRegression()
+    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+        if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc)

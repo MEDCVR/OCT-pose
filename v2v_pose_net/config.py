@@ -48,6 +48,11 @@ class BaseConfig:
     output_size = input_size // pool_factor
     output_channels = 6 if keypoints else 8
 
+    # Mixed Loss is only supported for the keypoints model.
+    # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
+    # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
+    mixed_loss = False and keypoints
+
     def __post_init__(self):
         if self.device == torch.device('cuda'):
             torch.backends.cudnn.enabled = True
