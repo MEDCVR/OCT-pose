@@ -1,7 +1,9 @@
 import numpy as np
+import torch
 
 
 # TODO: do we really need center offset in generate_heatmap and extract_coord_from_output?
+#  Update: Yes, we need it. In fact, we should consider discretizing keypoints when converting from STL
 def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
     """
     Generate heatmap from keypoint coordinates
@@ -60,3 +62,13 @@ def extract_coord_from_output(output, pool_factor, center=True):
     xyz_output *= pool_factor
 
     return xyz_output
+
+
+class TensorDict(dict):
+    def to(self, device, dtype):
+        for key, value in self.items():
+            if isinstance(value, torch.Tensor):
+                self[key] = value.to(device, dtype)
+            else:
+                raise ValueError(f"Value of key {key} is not a tensor")
+        return self
