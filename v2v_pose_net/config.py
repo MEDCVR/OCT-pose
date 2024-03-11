@@ -51,7 +51,7 @@ class BaseConfig:
     # Mixed Loss is only supported for the keypoints model.
     # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss = False and keypoints
+    mixed_loss = True and keypoints
     one_hot_heatmap = False
     heatmap_weight = 0.3
     keypoint_weight = 0.3
