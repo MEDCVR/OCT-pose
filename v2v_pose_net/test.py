@@ -24,10 +24,10 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 # Configurations
 @dataclass(frozen=True)
 class Config(BaseConfig):
-    checkpoint_path = 'checkpoint/keypoints/epoch85.pth'
-    batch_size = 1
+    checkpoint_path: str = 'checkpoint/keypoints/epoch85.pth'
+    batch_size: int = 1
 
-    mixed_loss = False
+    mixed_loss: bool = False
 
 
 if __name__ == '__main__':
