@@ -1,0 +1,147 @@
+############################################################################################
+# The file contains utility functions to calculate targets from keypoints.
+# The targets are position, orientation, theta1, and theta2.
+# The input keypoints are expected to be PyTorch tensors and have a batch dimension.
+# All functions are differentiable.
+############################################################################################
+
+import numpy as np
+import torch
+
+
+def calc_angle_between_vectors(v1, v2):
+    """
+    Calculates the smallest angle between the two vectors.
+    Accepts batched inputs only.
+    v1 and v2 are assumed to be normalized.
+    Does NOT take into account directions of the vectors.
+    Always returns a positive angle. Returns 0 if one or both vectors have zero length.
+    """
+    angle_deg = torch.zeros((v1.shape[0]), dtype=v1.dtype, device=v1.device)
+
+    dot_product = torch.sum(v1 * v2, dim=-1)
+    norm_v1 = torch.norm(v1, dim=-1)
+    norm_v2 = torch.norm(v2, dim=-1)
+
+    # Avoid division by zero
+    mask = (norm_v1 == 0) | (norm_v2 == 0)
+
+    cosine_theta = dot_product / (norm_v1 * norm_v2)
+    cosine_theta = torch.clamp(cosine_theta, -1.0, 1.0)
+
+    angle_rad = torch.acos(cosine_theta)
+    angle_deg[~mask] = torch.rad2deg(angle_rad[~mask])
+
+    return angle_deg
+
+
+def calc_targets_np(keypoints_np):
+    """
+    A wrapper function to convert the input keypoints from numpy to PyTorch tensors, perform the calculations, and then
+    convert the results back to numpy. Accepts a batch of keypoints but can also work with a single set of keypoints.
+    """
+    dim_expanded = False  # calc functions below expect a batched input, so we need to expand the dimension
+    if keypoints_np.ndim == 2:  # if no batch dimension, add one and remove later
+        keypoints_np = np.expand_dims(keypoints_np, axis=0)
+        dim_expanded = True
+
+    keypoints = torch.from_numpy(keypoints_np).to(dtype=torch.float64)
+    position, orientation, theta1, theta2 = calc_targets(keypoints)
+    position, orientation, theta1, theta2 = position.numpy(), orientation.numpy(), theta1.numpy(), theta2.numpy()
+
+    if dim_expanded:
+        position, orientation, theta1, theta2 = position[0], orientation[0], theta1[0], theta2[0]
+
+    return position, orientation, theta1, theta2
+
+
+def calc_targets(keypoints):
+    position = calc_position(keypoints)
+    orientation = calc_orientation(keypoints)
+    theta1 = calc_theta1(keypoints)
+    theta2 = calc_theta2(keypoints)
+
+    return position, orientation, theta1, theta2
+
+
+def calc_position(keypoints):
+    return keypoints[:, 0]  # return the gripper base coordinate
+
+
+def calc_orientation(keypoints):
+    base0 = keypoints[:, 0]
+    base1 = keypoints[:, 1]
+
+    vector = base1 - base0
+    vector = vector / torch.norm(vector, dim=1, keepdim=True)
+    return vector
+
+
+def calc_theta1(keypoints):
+    base0 = keypoints[:, 0]
+    base1 = keypoints[:, 1]
+
+    base_vector = base1 - base0
+    base_vector = base_vector / torch.norm(base_vector, dim=1, keepdim=True)
+
+    part2 = keypoints[:, 2]
+    part3 = keypoints[:, 3]
+
+    part = part3 - part2
+    part = part / torch.norm(part, dim=1, keepdim=True)
+
+    angles = calc_angle_between_vectors(base_vector, part)
+
+    # Check if the cross product is positive or negative to determine the bending direction
+    # If the gripper is bending left, the angle should be negative
+    # [!] Make sure cross_product[1] actually represents the y-axis (height axis)
+    # TODO: how do we know if this is the top or the bottom view of the gripper?
+    cross_product = torch.linalg.cross(base_vector, part)
+    angles = torch.where(cross_product[:, 1] < 0, -angles, angles)
+
+    return angles
+
+
+def calc_theta2(keypoints):
+    part2 = keypoints[:, 2]
+    part3 = keypoints[:, 3]
+
+    part = part3 - part2
+    part = part / torch.norm(part, dim=1, keepdim=True)
+
+    tip4 = keypoints[:, 4]
+    tip5 = keypoints[:, 5]
+
+    tip = tip5 - tip4
+    tip = tip / torch.norm(tip, dim=1, keepdim=True)
+
+    return calc_angle_between_vectors(part, tip)
+
+
+if __name__ == '__main__':
+    from keypoints.keypoint_model import get_keypoints
+
+    # Test the differentiable property for calc_targets
+    keypoints = np.array([
+        get_keypoints(10, 10), get_keypoints(30, 30), get_keypoints(50, 50)
+    ])
+    keypoints = torch.from_numpy(keypoints)
+    keypoints.requires_grad = True
+
+    position, orientation, theta1, theta2 = calc_targets(keypoints)
+
+    loss = torch.sum(position + orientation + theta1 + theta2)
+    loss.backward()
+    print(keypoints.grad)
+
+    # Test the differentiable property for calc_angle_between_vectors
+    # TODO: passing an equal vector results into NaN gradients.
+    #  This is an issue because in get_keypoints(0, 0), vectors used for theta2 calculation are equal.
+    v1 = torch.tensor([[0, 1, 0], [1, 0, 0]], dtype=torch.float32)
+    v2 = torch.tensor([[0, 1, 0], [1, 0, 0]], dtype=torch.float32)
+    v1.requires_grad = True
+    v2.requires_grad = True
+    loss = torch.sum(calc_angle_between_vectors(v1, v2))
+    loss.backward()
+    print(v1.grad)
+    print(v2.grad)

@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
+from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
@@ -35,7 +35,7 @@ class MetricsCalcKeypoints:
 
         keypoints = extract_coord_from_output(outputs, self.pool_factor)
 
-        position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints)
+        position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
         position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
         orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
