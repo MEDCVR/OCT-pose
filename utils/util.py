@@ -27,31 +27,6 @@ def rotate_3d_points(points, angles_degrees, center):
     return rotated_points
 
 
-def angle_between_vectors(v1, v2):
-    """
-    Calculates the smallest angle between the two vectors.
-    v1 and v2 are assumed to be normalized.
-    Does NOT take into account directions of the vectors.
-    Always returns a positive angle. Returns 0 if one or both vectors have zero length.
-    """
-    dot_product = np.dot(v1, v2)
-    norm_v1 = np.linalg.norm(v1)
-    norm_v2 = np.linalg.norm(v2)
-
-    # Avoid division by zero
-    if norm_v1 == 0 or norm_v2 == 0:
-        return 0
-        # raise ValueError("One or both vectors have zero length.")
-
-    cosine_theta = dot_product / (norm_v1 * norm_v2)
-    cosine_theta = np.clip(cosine_theta, -1.0, 1.0)
-
-    angle_rad = np.arccos(cosine_theta)
-    angle_deg = np.degrees(angle_rad)
-
-    return angle_deg
-
-
 def resize_volume_and_keypoints(volume, keypoints, new_shape):
     # Resize volume
     resized_volume = zoom(volume, new_shape / np.array(volume.shape), order=3)  # higher order -> better quality, slower

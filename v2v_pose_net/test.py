@@ -12,6 +12,7 @@ from tqdm import tqdm
 from config import BaseConfig
 from datasets.ismr_dataset import ISMRSampleType
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
+from keypoints.keypoint_calculations import calc_targets_np
 from train import transform_keypoints, transform_regression
 from utils.visualize_synthetic_OCT import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
@@ -108,7 +109,7 @@ if __name__ == '__main__':
     keypoints_pred = extract_coord_from_output(outputs, config.pool_factor)
     keypoints_pred = keypoints_pred[0]  # remove batch dimension
 
-    position, orientation, theta1, theta2 = ISMRKeypointsDataset.calc_targets(keypoints_pred)
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints_pred)
     target_position, target_orientation, target_theta1, target_theta2 = \
         extra["position"], extra["orientation"], extra["theta1"], extra["theta2"]
 

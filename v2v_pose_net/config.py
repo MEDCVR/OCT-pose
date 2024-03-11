@@ -52,6 +52,13 @@ class BaseConfig:
     # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
     mixed_loss = False and keypoints
+    one_hot_heatmap = False
+    heatmap_weight = 0.3
+    keypoint_weight = 0.3
+    position_weight = 0.1
+    orientation_weight = 0.1
+    theta1_weight = 0.1
+    theta2_weight = 0.1
 
     def __post_init__(self):
         if self.device == torch.device('cuda'):

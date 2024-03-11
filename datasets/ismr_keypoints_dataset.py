@@ -2,8 +2,9 @@ import json
 
 import numpy as np
 
-from datasets.ismr_dataset import ISMRDataset, ISMRSampleType, transform_ismr_angles
-from utils.util import angle_between_vectors, resize_volume_and_keypoints
+from datasets.ismr_dataset import ISMRDataset, transform_ismr_angles
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.util import resize_volume_and_keypoints
 
 
 class ISMRKeypointsDataset(ISMRDataset):
@@ -29,7 +30,7 @@ class ISMRKeypointsDataset(ISMRDataset):
         if self.size is not None:
             volume, keypoints = ISMRKeypointsDataset._resize(volume, keypoints, self.size)
 
-        position_calc, orientation_calc, theta1_calc, theta2_calc = ISMRKeypointsDataset.calc_targets(keypoints)
+        position_calc, orientation_calc, theta1_calc, theta2_calc = calc_targets_np(keypoints)
 
         # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
         #  and the ground-truth angles. Due to this error, we should use the calculated angles as the ground-truth
@@ -50,87 +51,6 @@ class ISMRKeypointsDataset(ISMRDataset):
         if self.ismr_keypoints_transform:
             return self.ismr_keypoints_transform(volume, keypoints, extras)
         return volume, keypoints, extras
-
-    @staticmethod
-    def calc_targets(keypoints):
-        dim_expanded = False  # calc functions below expect a batched input, so we need to expand the dimension
-        if keypoints.ndim == 2:  # if no batch dimension, add one and remove later
-            keypoints = np.expand_dims(keypoints, axis=0)
-            dim_expanded = True
-
-        position = ISMRKeypointsDataset.calc_position(keypoints)
-        orientation = ISMRKeypointsDataset.calc_orientation(keypoints)
-        theta1 = ISMRKeypointsDataset.calc_theta1(keypoints)
-        theta2 = ISMRKeypointsDataset.calc_theta2(keypoints)
-
-        if dim_expanded:
-            position, orientation, theta1, theta2 = position[0], orientation[0], theta1[0], theta2[0]
-
-        return position, orientation, theta1, theta2
-
-    @staticmethod
-    def calc_position(keypoints):
-        return keypoints[:, 0]  # return the gripper base coordinate
-
-    @staticmethod
-    def calc_orientation(keypoints):
-        base0 = keypoints[:, 0]
-        base1 = keypoints[:, 1]
-
-        vector = base1 - base0
-        vector = vector / np.linalg.norm(vector, axis=1, keepdims=True)
-        return vector
-
-    @staticmethod
-    def calc_theta1(keypoints):
-        base0 = keypoints[:, 0]
-        base1 = keypoints[:, 1]
-
-        base_vector = base1 - base0
-        base_vector = base_vector / np.linalg.norm(base_vector, axis=1, keepdims=True)
-
-        part2 = keypoints[:, 2]
-        part3 = keypoints[:, 3]
-
-        part = part3 - part2
-        part = part / np.linalg.norm(part, axis=1, keepdims=True)
-
-        angles = []
-        for i in range(len(base_vector)):
-            angle = angle_between_vectors(base_vector[i], part[i])
-
-            # Check if the cross product is positive or negative to determine the bending direction
-            # If the gripper is bending left, the angle should be negative
-            # [!] Make sure cross_product[1] actually represents the y-axis (height axis)
-            # TODO: how do we know if this is the top or the bottom view of the gripper?
-            cross_product = np.cross(base_vector[i], part[i])
-            if cross_product[1] < 0:
-                angle = -angle
-
-            angles.append(angle)
-
-        return np.array(angles)
-
-    @staticmethod
-    def calc_theta2(keypoints):
-        part2 = keypoints[:, 2]
-        part3 = keypoints[:, 3]
-
-        part = part3 - part2
-        part = part / np.linalg.norm(part, axis=1, keepdims=True)
-
-        tip4 = keypoints[:, 4]
-        tip5 = keypoints[:, 5]
-
-        tip = tip5 - tip4
-        tip = tip / np.linalg.norm(tip, axis=1, keepdims=True)
-
-        angles = []
-        for i in range(len(part)):
-            angle = angle_between_vectors(part[i], tip[i])
-            angles.append(angle)
-
-        return np.array(angles)
 
     @staticmethod
     def _resize(volume, keypoints, size):

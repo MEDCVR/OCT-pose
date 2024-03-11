@@ -29,7 +29,11 @@ def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mix
         # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
         target = TensorDict({
             "heatmap": torch.from_numpy(heatmap),
-            "coord": torch.from_numpy(keypoints)
+            "keypoints": torch.from_numpy(keypoints),
+            "position": torch.from_numpy(extras["position"]),
+            "orientation:": torch.from_numpy(extras["orientation"]),
+            "theta1": torch.from_numpy(extras["theta1"]),
+            "theta2": torch.from_numpy(extras["theta2"]),
         })
     else:
         target = torch.from_numpy(heatmap)
@@ -100,7 +104,9 @@ if __name__ == '__main__':
     net = net.to(config.device, config.dtype)
 
     if config.mixed_loss:
-        criterion = MixedLoss(one_hot_heatmap=False, heatmap_weight=0.5)
+        criterion = MixedLoss(config.one_hot_heatmap, config.heatmap_weight, config.keypoint_weight,
+                              config.position_weight, config.orientation_weight,
+                              config.theta1_weight, config.theta2_weight)
     else:
         criterion = nn.MSELoss()
 

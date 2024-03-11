@@ -31,66 +31,69 @@ class MixedLoss(nn.Module):
 
     input: {
         'heatmap': (N, C, X, Y, Z), unnormalized
-        'coord': (N, C, 3)
+        'coord': (N, C, 3),
+        'position': (N, 3),
+        'orientation': (N, 3),
+        'theta1': (N, 1),
+        'theta2': (N, 1)
     }
     target: {
         'heatmap': (N, C, X, Y, Z), normalized
-        'coord': (N, C, 3)
+        'coord': (N, C, 3),
+        'position': (N, 3),
+        'orientation': (N, 3),
+        'theta1': (N, 1),
+        'theta2': (N, 1)
     }
     """
 
-    def __init__(self, one_hot_heatmap: bool, heatmap_weight=0.5):
+    def __init__(self, one_hot_heatmap: bool, heatmap_weight: float, keypoint_weight: float,
+                 position_weight: float, orientation_weight: float, theta1_weight: float, theta2_weight: float):
         super(MixedLoss, self).__init__()
 
         if one_hot_heatmap:
             self.heatmap_loss = SoftmaxCrossEntropyWithLogits()
         else:
             self.heatmap_loss = nn.MSELoss()
-        self.coord_loss = nn.L1Loss()
+        self.l1_loss = nn.L1Loss()
+        self.mse_loss = nn.MSELoss()
+        self.cosine_loss = nn.CosineSimilarity()
 
-        self.w1 = heatmap_weight
-        self.w2 = 1 - self.w1
+        self.hm_w = heatmap_weight
+        self.kp_w = keypoint_weight
+        self.pos_w = position_weight
+        self.ornt_w = orientation_weight
+        self.t1_w = theta1_weight
+        self.t2_w = theta2_weight
 
-    def forward(self, input, target):
-        pred_heatmap, pred_coord = input['heatmap'], input['coord']
-        gt_heatmap, gt_coord = target['heatmap'], target['coord']
+        if sum([self.hm_w, self.kp_w, self.pos_w, self.ornt_w, self.t1_w, self.t2_w]) != 1.0:
+            raise ValueError("The sum of the weights should be 1.0")
 
-        # Heatmap loss
-        N, C = pred_heatmap.shape[0:2]
-        pred_heatmap = pred_heatmap.view(N * C, -1)
-        gt_heatmap = gt_heatmap.view(N * C, -1)
+    def forward(self, output, target):
+        heatmap_pred, keypoints_pred, position_pred, orientation_pred, theta1_pred, theta2_pred = output['heatmap'], \
+            output['keypoints'], output['position'], output['orientation'], output['theta1'], output['theta2']
+        heatmap_gt, keypoints_gt, position_gt, orientation_gt, theta1_gt, theta2_gt = target['heatmap'], \
+            target['keypoints'], target['position'], target['orientation'], target['theta1'], target['theta2']
 
-        hm_loss = self.heatmap_loss(pred_heatmap, gt_heatmap)
+        # Heatmap Loss
+        N, C = heatmap_pred.shape[0:2]
+        heatmap_pred = heatmap_pred.view(N * C, -1)
+        heatmap_gt = heatmap_gt.view(N * C, -1)
 
-        # Coord L1 loss
-        l1_loss = self.coord_loss(pred_coord, gt_coord)
+        hm_l = self.heatmap_loss(heatmap_pred, heatmap_gt)
 
-        return self.w1 * hm_loss + self.w2 * l1_loss
+        # Keypoint Loss
+        kp_l = self.l1_loss(keypoints_pred, keypoints_gt)
 
-# class CombinedToyDataLoss(nn.Module):
-#     def __init__(self, pool_factor=2, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         self.mse = nn.MSELoss()
-#         self.l1 = nn.L1Loss()
-#         self.cosine = nn.CosineSimilarity()
-#
-#         self.pool_factor = pool_factor
-#
-#     # TODO: a lot of this has to be modified to support gradient flow.
-#     #  For one, voxel coordinates calculation should be done using differentiable_argmax
-#     def forward(self, outputs, targets):
-#         keypoints = extract_coord_from_output(outputs, self.pool_factor)
-#
-#         target_heatmap, target_translation, target_orientation, target_angle = \
-#             targets['heatmap'], targets['translation'], targets['orientation'], targets['angle']
-#
-#         translation = AngleDataset.calculate_parallelepipeds_translation(keypoints)
-#         orientation = AngleDataset.calculate_parallelepipeds_orientation(keypoints)
-#         angle = AngleDataset.calculate_parallelepipeds_angle(keypoints)
-#
-#         keypoint_loss = self.mse(outputs, target_heatmap)
-#         translation_loss = self.l1(translation, target_translation)
-#         orientation_loss = self.cosine(orientation, target_orientation)
-#         angle_loss = self.mse(angle, target_angle)
-#
-#         return keypoint_loss + translation_loss + orientation_loss + angle_loss
+        # Position Loss
+        pos_l = self.l1_loss(position_pred, position_gt)
+
+        # Orientation Loss
+        ornt_l = self.cosine_loss(orientation_pred, orientation_gt)
+
+        # Theta1 and Theta2 Losses
+        t1_l = self.mse_loss(theta1_pred, theta1_gt)
+        t2_l = self.mse_loss(theta2_pred, theta2_gt)
+
+        return self.hm_w * hm_l + self.kp_w * kp_l + self.pos_w * pos_l + \
+            self.ornt_w * ornt_l + self.t1_w * t1_l + self.t2_w * t2_l

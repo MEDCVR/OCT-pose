@@ -3,6 +3,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from keypoints.keypoint_calculations import calc_targets
+
 
 class VolumetricSoftmax(nn.Module):
     """
@@ -52,11 +54,16 @@ class VolumetricSoftmaxWrapper(nn.Module):
 
     def forward(self, x):
         heatmap = self.model(x)
-        coord = self.spatial_softmax(heatmap)
+        keypoints = self.spatial_softmax(heatmap)
+        position, orientation, theta1, theta2 = calc_targets(keypoints)
 
         output = {
             'heatmap': heatmap,
-            'coord': coord
+            'keypoints': keypoints,
+            'position': position,
+            'orientation': orientation,
+            'theta1': theta1,
+            'theta2': theta2,
         }
 
         return output
