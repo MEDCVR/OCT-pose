@@ -57,7 +57,7 @@ class MixedLoss(nn.Module):
             self.heatmap_loss = nn.MSELoss()
         self.l1_loss = nn.L1Loss()
         self.mse_loss = nn.MSELoss()
-        self.cosine_loss = nn.CosineSimilarity()
+        self.cosine_loss = nn.CosineSimilarity(dim=1)
 
         self.hm_w = heatmap_weight
         self.kp_w = keypoint_weight
@@ -66,7 +66,7 @@ class MixedLoss(nn.Module):
         self.t1_w = theta1_weight
         self.t2_w = theta2_weight
 
-        if sum([self.hm_w, self.kp_w, self.pos_w, self.ornt_w, self.t1_w, self.t2_w]) != 1.0:
+        if abs(sum([self.hm_w, self.kp_w, self.pos_w, self.ornt_w, self.t1_w, self.t2_w]) - 1.0) > 1e-3:
             raise ValueError("The sum of the weights should be 1.0")
 
     def forward(self, output, target):
@@ -89,7 +89,8 @@ class MixedLoss(nn.Module):
         pos_l = self.l1_loss(position_pred, position_gt)
 
         # Orientation Loss
-        ornt_l = self.cosine_loss(orientation_pred, orientation_gt)
+        # Cosine Similarity: 1 - same direction, -1 - opposite direction, 0 - orthogonal
+        ornt_l = 1 - self.cosine_loss(orientation_pred, orientation_gt).mean()
 
         # Theta1 and Theta2 Losses
         t1_l = self.mse_loss(theta1_pred, theta1_gt)

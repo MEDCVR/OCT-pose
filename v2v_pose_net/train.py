@@ -31,9 +31,9 @@ def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mix
             "heatmap": torch.from_numpy(heatmap),
             "keypoints": torch.from_numpy(keypoints),
             "position": torch.from_numpy(extras["position"]),
-            "orientation:": torch.from_numpy(extras["orientation"]),
-            "theta1": torch.from_numpy(extras["theta1"]),
-            "theta2": torch.from_numpy(extras["theta2"]),
+            "orientation": torch.from_numpy(extras["orientation"]),
+            "theta1": torch.from_numpy(np.array(extras["theta1"])),
+            "theta2": torch.from_numpy(np.array(extras["theta2"])),
         })
     else:
         target = torch.from_numpy(heatmap)
