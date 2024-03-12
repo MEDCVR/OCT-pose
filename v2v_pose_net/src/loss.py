@@ -96,5 +96,6 @@ class MixedLoss(nn.Module):
         t1_l = self.mse_loss(theta1_pred, theta1_gt)
         t2_l = self.mse_loss(theta2_pred, theta2_gt)
 
+        # TODO: make sure losses are at equal scale
         return self.hm_w * hm_l + self.kp_w * kp_l + self.pos_w * pos_l + \
             self.ornt_w * ornt_l + self.t1_w * t1_l + self.t2_w * t2_l

@@ -63,30 +63,13 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     # vol = sitk.GetImageFromArray(vol_np_original)
     # sitk.Show(vol)
 
-    s = np.arange(white_voxel_coords.shape[0])
-    # Create and populate lookup table (the integer index in s corresponding
-    # to the point will be used as the row in the lookup table
-    lut = np.zeros((len(s), 4))
-
-    for i in s:
-        x = white_voxel_coords[i, 0]
-        y = white_voxel_coords[i, 1]
-        z = white_voxel_coords[i, 2]
-        lut[i, :] = [vol_np_original[x, y, z],
-                     vol_np_original[x, y, z],
-                     vol_np_original[x, y, z], 255]
-
     fig = mlab.figure(bgcolor=(0, 0, 0), size=(600, 600))
 
     # Plot the points, update its lookup table
     p3d = mlab.points3d(white_voxel_coords[:, 0],
                         white_voxel_coords[:, 1],
                         white_voxel_coords[:, 2],
-                        # s,
                         mode=point_3d_mode)
-
-    p3d.module_manager.scalar_lut_manager.lut.number_of_colors = len(s)
-    p3d.module_manager.scalar_lut_manager.lut.table = lut
 
     # Plot the keypoints
     if keypoints is not None:
@@ -114,6 +97,11 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     # Use annotation to label the box
     if text is not None:
         mlab.text(0.01, 0.01, text, width=0.5, line_width=0.1, color=(0, 0, 1))
+
+    # Unit vectors
+    mlab.quiver3d(0, 0, 0, 1, 0, 0, scale_factor=10, color=(1, 0, 0), mode='arrow')
+    mlab.quiver3d(0, 0, 0, 0, 1, 0, scale_factor=10, color=(0, 1, 0), mode='arrow')
+    mlab.quiver3d(0, 0, 0, 0, 0, 1, scale_factor=10, color=(0, 0, 1), mode='arrow')
 
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)
