@@ -63,7 +63,7 @@ class MetricsCalcKeypoints:
 
     def log_epoch(self):
         self.epoch += 1
-        if self.epoch % 5 != 0:
+        if self.epoch % 25 != 0:
             return
 
         self.wandb_run.log({

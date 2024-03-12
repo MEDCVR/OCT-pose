@@ -15,11 +15,13 @@ class VolumetricSoftmax(nn.Module):
     out: (N, C, 3)
     """
 
-    def __init__(self, channels: int, sizes: tuple[int, int, int]):
+    def __init__(self, channels: int, sizes: tuple[int, int, int], temperature_init: float = 1.0):
         super(VolumetricSoftmax, self).__init__()
         self.channel = channels
         self.x_size, self.y_size, self.z_size = sizes[0], sizes[1], sizes[2]
         self.volume_size = self.x_size * self.y_size * self.z_size
+
+        self.temperature = nn.Parameter(torch.tensor(temperature_init))
 
         pos_x, pos_y, pos_z = np.meshgrid(
             np.arange(self.x_size), np.arange(self.y_size), np.arange(self.z_size), indexing='ij')
@@ -34,7 +36,7 @@ class VolumetricSoftmax(nn.Module):
 
     def forward(self, x):
         x = x.view(-1, self.volume_size)
-        p = F.softmax(x, dim=1)
+        p = F.softmax(x * self.temperature, dim=1)
 
         expected_x = torch.sum(self.pos_x * p, dim=1, keepdim=True)
         expected_y = torch.sum(self.pos_y * p, dim=1, keepdim=True)
@@ -47,15 +49,21 @@ class VolumetricSoftmax(nn.Module):
 
 
 class VolumetricSoftmaxWrapper(nn.Module):
-    def __init__(self, model: nn.Module, out_channels: int, output_size: int):
+    def __init__(self, model: nn.Module, out_channels: int, output_size: int,
+                 pool_factor: int, softmax_temperature_init: float):
         super(VolumetricSoftmaxWrapper, self).__init__()
         self.model = model
-        self.spatial_softmax = VolumetricSoftmax(out_channels, (output_size, output_size, output_size))
+        self.spatial_softmax = VolumetricSoftmax(out_channels, (output_size, output_size, output_size),
+                                                 softmax_temperature_init)
+        self.pool_factor = pool_factor
 
     def forward(self, x):
         heatmap = self.model(x)
-        keypoints = self.spatial_softmax(heatmap)
+        keypoints = self.spatial_softmax(heatmap) * self.pool_factor
         position, orientation, theta1, theta2 = calc_targets(keypoints)
+
+        # from v2v_pose_net.src.v2v_util import extract_coord_from_output
+        # coord_expected = extract_coord_from_output(heatmap.detach().cpu().numpy(), self.pool_factor)
 
         output = {
             'heatmap': heatmap,
@@ -67,3 +75,38 @@ class VolumetricSoftmaxWrapper(nn.Module):
         }
 
         return output
+
+
+if __name__ == "__main__":
+    from v2v_pose_net.src.v2v_util import generate_heatmap
+
+    kps1 = np.array([[10.0, 10.0, 10.0]])
+    hm1 = generate_heatmap(kps1, pool_factor=1, output_size=44, std=1.7)
+
+    kps2 = np.array([[20.0, 20.0, 20.0]])
+    hm2 = generate_heatmap(kps2, pool_factor=1, output_size=44, std=1.7)
+
+    kps3 = np.array([[30.0, 30.0, 30.0]])
+    hm3 = generate_heatmap(kps3, pool_factor=1, output_size=44, std=1.7)
+
+    kps4 = np.array([[40.0, 40.0, 40.0]])
+    hm4 = generate_heatmap(kps4, pool_factor=1, output_size=44, std=1.7)
+
+    kps5 = np.array([[10.0, 25.0, 40.0]])
+    hm5 = generate_heatmap(kps5, pool_factor=1, output_size=44, std=1.7)
+
+    kps6 = np.array([[40.0, 1.0, 23.0]])
+    hm6 = generate_heatmap(kps6, pool_factor=1, output_size=44, std=1.7)
+
+    x = torch.from_numpy(np.concatenate([hm1, hm2, hm3, hm4, hm5, hm6], axis=0))
+    x = x.unsqueeze(0).float()
+
+    model = VolumetricSoftmax(x.shape[1], (44, 44, 44), temperature_init=100.0)
+    print(model(x))
+
+    # from utils.visualize_synthetic_OCT import visualize_volume
+    # volume = np.zeros((44, 44, 44), dtype=np.int32)
+    # volume[0, 0, 0] = 255
+    # visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=np.array([
+    #     [10.0, 10.0, 10.0], [20.0, 20.0, 20.0], [30.0, 30.0, 30.0], [40.0, 40.0, 40.0], [0.0, 20.0, 0.0]
+    # ]))

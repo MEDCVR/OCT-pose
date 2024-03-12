@@ -100,7 +100,8 @@ if __name__ == '__main__':
     net = V2VModel(input_channels=1, output_channels=config.output_channels,
                    keypoints=config.keypoints, volume_size=config.input_size)
     if config.mixed_loss:
-        net = VolumetricSoftmaxWrapper(net, config.output_channels, config.output_size)
+        net = VolumetricSoftmaxWrapper(net, config.output_channels, config.output_size,
+                                       config.pool_factor, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 
     if config.mixed_loss:

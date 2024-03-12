@@ -3,3 +3,4 @@ conda install matplotlib
 conda install -c conda-forge wandb
 conda install -c conda-forge tqdm
 conda install scipy
+conda install -c plotly plotly=5.19.0
