@@ -27,6 +27,22 @@ def rotate_3d_points(points, angles_degrees, center):
     return rotated_points
 
 
+def flip_keypoints(keypoints, volume_shape, axis):
+    # Flipping a volume can be easily done by np.flip(volume, axis)
+    mirrored_keypoints = keypoints.copy()
+
+    # Find the middle of the volume along the axis
+    middle = volume_shape[axis] // 2
+
+    # Calculate displacement from the middle along the axis
+    displacement = keypoints[:, axis] - middle
+
+    # Flip coordinate relative to the middle of the volume
+    mirrored_keypoints[:, axis] = middle - displacement
+
+    return mirrored_keypoints
+
+
 def resize_volume_and_keypoints(volume, keypoints, new_shape):
     # Resize volume
     resized_volume = zoom(volume, new_shape / np.array(volume.shape), order=3)  # higher order -> better quality, slower
