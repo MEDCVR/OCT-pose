@@ -12,12 +12,13 @@ from tqdm import tqdm
 
 from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
+from datasets.stl_keypoints_dataset import STLKeypointsDataset
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
+from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, TensorDict
 from v2v_pose_net.src.volumetric_softmax import VolumetricSoftmaxWrapper
-from v2v_pose_net.src.loss import MixedLoss
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled):
@@ -88,8 +89,10 @@ if __name__ == '__main__':
 
     transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
                                     output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
-    train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
-                                     transform=transform_kps_partial if config.keypoints else transform_regression)
+    # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
+    #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
+    train_set = STLKeypointsDataset(root_dir=config.data_root, size=config.input_size,
+                                    transform=transform_kps_partial if config.keypoints else transform_regression)
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers)
 

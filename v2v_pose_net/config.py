@@ -22,6 +22,7 @@ class BaseConfig:
 
     data_root: str = "/gpfs/space/home/zaliznyi/data/Synthetic OCT"
     # data_root: str = "C:/Data/OCT/Synthetic OCT"
+    # data_root: str = "C:/Data/SolidWorks/OCT Bounding Box Model/STLs"
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
@@ -51,7 +52,7 @@ class BaseConfig:
     # Mixed Loss is only supported for the keypoints model.
     # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss: bool = True and keypoints
+    mixed_loss: bool = False and keypoints
     softargmax_softmax_temperature_init: float = 1000.0
     one_hot_heatmap: bool = False
     heatmap_weight: float = 0.3
