@@ -63,7 +63,7 @@ class VolumetricSoftmaxWrapper(nn.Module):
     def forward(self, x):
         heatmap = self.model(x)
         keypoints = self.spatial_softmax(heatmap) * self.pool_factor
-        # position, orientation, theta1, theta2 = calc_targets(keypoints)
+        position, orientation, theta1, theta2 = calc_targets(keypoints)
 
         # from v2v_pose_net.src.v2v_util import extract_coord_from_output
         # coord_expected = extract_coord_from_output(heatmap.detach().cpu().numpy(), self.pool_factor)
@@ -71,10 +71,10 @@ class VolumetricSoftmaxWrapper(nn.Module):
         output = {
             'heatmap': heatmap,
             'keypoints': keypoints,
-            # 'position': position,
-            # 'orientation': orientation,
-            # 'theta1': theta1,
-            # 'theta2': theta2,
+            'position': position,
+            'orientation': orientation,
+            'theta1': theta1,
+            'theta2': theta2,
         }
 
         return output
@@ -103,6 +103,7 @@ if __name__ == "__main__":
 
     x = torch.from_numpy(np.concatenate([hm1, hm2, hm3, hm4, hm5, hm6], axis=0))
     x = x.unsqueeze(0).float()
+    # x = x.to('cuda:0')
 
     model = VolumetricSoftmax(x.shape[1], (44, 44, 44), temperature_init=100.0)
     print(model(x))
