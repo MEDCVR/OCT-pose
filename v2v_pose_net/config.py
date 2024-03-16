@@ -53,7 +53,7 @@ class BaseConfig:
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
     mixed_loss: bool = True and keypoints
     softargmax_softmax_temperature_init: float = 1000.0
-    one_hot_heatmap: bool = False
+    one_hot_heatmap: bool = True and mixed_loss
     heatmap_weight: float = 1.0
     keypoint_weight: float = 0.0
     position_weight: float = 0.0

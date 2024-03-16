@@ -17,14 +17,19 @@ from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.v2v_model import V2VModel
-from v2v_pose_net.src.v2v_util import generate_heatmap, TensorDict
+from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 from v2v_pose_net.src.volumetric_softmax import VolumetricSoftmaxWrapper
 
 
-def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled):
+def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
     volume = volume[np.newaxis, :]
 
-    heatmap = generate_heatmap(keypoints.astype(np.float64), pool_factor=pool_factor, output_size=output_size, std=1.7)
+    if one_hot_heatmap:
+        heatmap = generate_heatmap_onehot(keypoints.astype(np.float64),
+                                          pool_factor=pool_factor, output_size=output_size)
+    else:
+        heatmap = generate_heatmap(keypoints.astype(np.float64),
+                                   pool_factor=pool_factor, output_size=output_size, std=1.7)
 
     if mixed_loss_enabled:
         # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
@@ -87,8 +92,8 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
-                                    output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
+    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size,
+                                    mixed_loss_enabled=config.mixed_loss, one_hot_heatmap=config.one_hot_heatmap)
     # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
     #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
     train_set = STLKeypointsDataset(root_dir=config.data_root, size=config.input_size,
