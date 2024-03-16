@@ -71,24 +71,17 @@ def calc_position(keypoints):
 def calc_orientation(keypoints):
     base0 = keypoints[:, 0]
     base1 = keypoints[:, 1]
-
-    vector = base1 - base0
-    vector = vector / torch.norm(vector, dim=1, keepdim=True)
-    return vector
+    return norm_vector(base0, base1)
 
 
 def calc_theta1(keypoints):
     base0 = keypoints[:, 0]
     base1 = keypoints[:, 1]
-
-    base_vector = base1 - base0
-    base_vector = base_vector / torch.norm(base_vector, dim=1, keepdim=True)
+    base_vector = norm_vector(base0, base1)
 
     part2 = keypoints[:, 2]
     part3 = keypoints[:, 3]
-
-    part = part3 - part2
-    part = part / torch.norm(part, dim=1, keepdim=True)
+    part = norm_vector(part2, part3)
 
     angles = calc_angle_between_vectors(base_vector, part)
 
@@ -105,17 +98,20 @@ def calc_theta1(keypoints):
 def calc_theta2(keypoints):
     part2 = keypoints[:, 2]
     part3 = keypoints[:, 3]
-
-    part = part3 - part2
-    part = part / torch.norm(part, dim=1, keepdim=True)
+    part = norm_vector(part2, part3)
 
     tip4 = keypoints[:, 4]
     tip5 = keypoints[:, 5]
-
-    tip = tip5 - tip4
-    tip = tip / torch.norm(tip, dim=1, keepdim=True)
+    tip = norm_vector(tip4, tip5)
 
     return calc_angle_between_vectors(part, tip)
+
+
+def norm_vector(p1, p2, epsilon=1e-8):
+    v = p2 - p1
+    v_norm = torch.norm(v, dim=1, keepdim=True)
+    v_normalized = v / (v_norm + epsilon)
+    return v_normalized
 
 
 if __name__ == '__main__':

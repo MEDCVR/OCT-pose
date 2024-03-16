@@ -94,7 +94,7 @@ class MixedLoss(nn.Module):
 
         # Orientation Loss
         # Cosine Similarity: 1 - same direction, -1 - opposite direction, 0 - orthogonal
-        ornt_l = 1 - self.cosine_loss(orientation_pred, orientation_gt).mean()
+        ornt_l = (1 - self.cosine_loss(orientation_pred, orientation_gt)).mean()
 
         # Theta1 and Theta2 Losses
         t1_l = self.mse_loss(theta1_pred, theta1_gt)
