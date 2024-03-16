@@ -35,6 +35,61 @@ def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
     return heatmap
 
 
+def point_to_box_coords(point):
+    """
+    Given a point, creates a box (cube) of size 1x1x1 that starts at the point (has the point as its origin)
+    point: (K, 3)
+    return: (K, 8, 3), eight box vertices coords
+    """
+    box_grid = np.meshgrid([0, 1], [0, 1], [0, 1], indexing='ij')
+    box_grid = np.array(box_grid).reshape((3, 8)).transpose()
+
+    box_coords = np.floor(point).reshape((-1, 1, 3)) + box_grid
+
+    return box_coords
+
+
+def probabilities_for_box_coords(point, box_coords):
+    """
+    During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. This function creates a
+    probability distribution over the 8 vertices of the box, where the probability is higher for the vertices
+    that are closer to the original point.
+    point: (K, 3)
+    box_coord: (K, 8, 3)
+    return: (K, 8) probabilities for each vertex
+    """
+    box_diff = box_coords - point.reshape((-1, 1, 3))
+    weight = np.maximum(0, 1 - np.abs(box_diff))
+    prob = weight[:, :, 0] * weight[:, :, 1] * weight[:, :, 2]
+
+    norm = np.sum(prob, axis=1, keepdims=True)
+    norm[norm <= 0] = 1.0  # avoid zero
+    prob = prob / norm
+
+    return prob
+
+
+def generate_heatmap_onehot(keypoint_coordinates, pool_factor, output_size):
+    """
+    During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. To mitigate this issue,
+    the function creates a heatmap where the voxels closest to the original point have a probability distribution.
+    Oversimplified 1D Example: 3.9 -> [0, 0, 0, 0.1, 0.9, 0]
+    coord: (K, 3)
+    return: (output_size, output_size, output_size)
+    """
+    keypoint_coordinates /= pool_factor
+
+    box_coords = point_to_box_coords(keypoint_coordinates)  # (K, 8, 3)
+    box_probabilities = probabilities_for_box_coords(keypoint_coordinates, box_coords)  # (K, 8)
+    box_coords = box_coords.astype(np.int32)
+
+    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size, output_size, output_size))
+    for i in range(keypoint_coordinates.shape[0]):
+        heatmap[i][box_coords[i, :, 0], box_coords[i, :, 1], box_coords[i, :, 2]] = box_probabilities[i]
+
+    return heatmap
+
+
 def extract_coord_from_output(output, pool_factor, center=True):
     """
     Extracts discrete coordinates from the output of the network by taking the maximum
