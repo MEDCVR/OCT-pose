@@ -29,11 +29,12 @@ class MetricsCalcKeypoints:
             target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
 
         if self.mixed_loss_enabled:
-            outputs = outputs["heatmap"].detach().cpu().numpy()
+            # outputs = outputs["heatmap"].detach().cpu().numpy()
+            # keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            keypoints = outputs["keypoints"].detach().cpu().numpy()
         else:
             outputs = outputs.detach().cpu().numpy()
-
-        keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            keypoints = extract_coord_from_output(outputs, self.pool_factor)
 
         position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
