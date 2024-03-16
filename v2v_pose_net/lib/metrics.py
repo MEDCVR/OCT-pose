@@ -64,8 +64,8 @@ class MetricsCalcKeypoints:
 
     def log_epoch(self):
         self.epoch += 1
-        if self.epoch % 25 != 0:
-            return
+        # if self.epoch % 25 != 0:
+        #     return
 
         self.wandb_run.log({
             "position_avg_dist_error_epoch": np.mean(self.position_errors),
