@@ -52,15 +52,15 @@ class BaseConfig:
     # Mixed Loss is only supported for the keypoints model.
     # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss: bool = False and keypoints
-    softargmax_softmax_temperature_init: float = 1000.0
+    mixed_loss: bool = True and keypoints
+    softargmax_softmax_temperature_init: float = 1.0
     one_hot_heatmap: bool = False
-    heatmap_weight: float = 0.3
-    keypoint_weight: float = 0.3
-    position_weight: float = 0.1
-    orientation_weight: float = 0.1
-    theta1_weight: float = 0.1
-    theta2_weight: float = 0.1
+    heatmap_weight: float = 0.0
+    keypoint_weight: float = 1.0
+    position_weight: float = 0.0
+    orientation_weight: float = 0.0
+    theta1_weight: float = 0.0
+    theta2_weight: float = 0.0
 
     def __post_init__(self):
         if self.device == torch.device('cuda'):

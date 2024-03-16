@@ -99,12 +99,13 @@ class STLKeypointsDataset(Dataset):
 if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_volume
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
+    # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200)
     print(f"Len: {len(ds)}")
 
     volume, keypoints, extras = ds[300 + 700]
 
     # theta1, theta2 = 30, 70
-    # volume, keypoints, extras = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2)
+    # volume, keypoints, extras = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
 
     visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="cube")

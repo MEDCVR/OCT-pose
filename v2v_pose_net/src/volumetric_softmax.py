@@ -36,6 +36,9 @@ class VolumetricSoftmax(nn.Module):
 
     def forward(self, x):
         x = x.view(-1, self.volume_size)
+        # TODO: this can contribute to the vanishing gradients problem. If the temperature is very high, the predictions
+        #  will be very 'confident'. Thus, even if the input changes a bit, the output of softmax would remain the same.
+        #  This results in close to zero derivative and vanishing gradients.
         p = F.softmax(x * self.temperature, dim=1)
 
         expected_x = torch.sum(self.pos_x * p, dim=1, keepdim=True)
@@ -60,7 +63,7 @@ class VolumetricSoftmaxWrapper(nn.Module):
     def forward(self, x):
         heatmap = self.model(x)
         keypoints = self.spatial_softmax(heatmap) * self.pool_factor
-        position, orientation, theta1, theta2 = calc_targets(keypoints)
+        # position, orientation, theta1, theta2 = calc_targets(keypoints)
 
         # from v2v_pose_net.src.v2v_util import extract_coord_from_output
         # coord_expected = extract_coord_from_output(heatmap.detach().cpu().numpy(), self.pool_factor)
@@ -68,10 +71,10 @@ class VolumetricSoftmaxWrapper(nn.Module):
         output = {
             'heatmap': heatmap,
             'keypoints': keypoints,
-            'position': position,
-            'orientation': orientation,
-            'theta1': theta1,
-            'theta2': theta2,
+            # 'position': position,
+            # 'orientation': orientation,
+            # 'theta1': theta1,
+            # 'theta2': theta2,
         }
 
         return output
