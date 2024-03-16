@@ -53,7 +53,7 @@ class STLKeypointsDataset(Dataset):
         keypoints = convert_keypoints_stl_to_volume(keypoints, filepath, volume.shape)
 
         if mirror:
-            volume = np.flip(volume, axis=0)
+            volume = np.flip(volume, axis=0).copy()  # copy to mitigate negative strides produced by flip
             keypoints = flip_keypoints(keypoints, volume.shape, axis=0)
             theta1 = -theta1
 

@@ -94,7 +94,7 @@ if __name__ == '__main__':
     train_set = STLKeypointsDataset(root_dir=config.data_root, size=config.input_size,
                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
-                              shuffle=False, num_workers=config.loader_num_workers)
+                              shuffle=True, num_workers=config.loader_num_workers)
 
     #######################################################################################
     # Model, criterion and optimizer

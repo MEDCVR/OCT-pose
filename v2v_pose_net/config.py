@@ -20,7 +20,7 @@ class BaseConfig:
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
-    data_root: str = "/gpfs/space/home/zaliznyi/data/Synthetic OCT"
+    data_root: str = "/gpfs/space/home/zaliznyi/data/STLs"
     # data_root: str = "C:/Data/OCT/Synthetic OCT"
     # data_root: str = "C:/Data/SolidWorks/OCT Bounding Box Model/STLs"
 
@@ -40,7 +40,7 @@ class BaseConfig:
     checkpoint_per_epochs: int = 5
     checkpoint_dir: str = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
 
-    epochs_num: int = 100
+    epochs_num: int = 3
     batch_size: int = 25
     lr: float = 1e-4
 
