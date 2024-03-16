@@ -19,10 +19,14 @@ def convert_stl_to_volume(input_file_path, resolution=100, voxel_size=None, para
     return vol.astype(np.uint8)
 
 
+def rescale_keypoints(keypoints, keypoints_min, keypoints_max, target_shape):
+    keypoints = (keypoints - keypoints_min) / (keypoints_max - keypoints_min)  # normalize keypoints to range [0, 1]
+    return keypoints * target_shape  # scale keypoints to the target shape
+
+
 def convert_keypoints_stl_to_volume(keypoints, stl_file_path, target_shape):
     stl_mesh = mesh.Mesh.from_file(stl_file_path)
-    keypoints = (keypoints - stl_mesh.min_) / (stl_mesh.max_ - stl_mesh.min_)  # normalize keypoints to range [0, 1]
-    return keypoints * target_shape  # scale keypoints to the target shape
+    return rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, target_shape)
 
 
 def remove_corner_cubes(volume, cube_size=8):
