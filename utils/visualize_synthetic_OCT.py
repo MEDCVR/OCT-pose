@@ -8,6 +8,7 @@ from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 def visualize_volume(vol_np_original: np.ndarray, fake: bool,
                      loss_depthwise: bool = True,
                      keypoints: np.ndarray | list = None,
+                     heatmaps: np.ndarray = None,
                      text: str = None,
                      point_3d_mode: str = "point"):
     """Visualizes the 3D numpy OCT volume
@@ -30,6 +31,8 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
     keypoints : np.ndarray | list
         3D coordinates of the keypoints to visualize.
         Supports a list of tuple(keypoints, color) (e.g. for GT and predicted keypoints visualization)
+    heatmaps : np.ndarray
+        3D numpy array of the heatmaps to visualize
     text : str
         Text to display in the mayavi window (e.g. filepath of the volume)
     point_3d_mode : str
@@ -76,7 +79,7 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
         if not isinstance(keypoints, list):
             keypoints = [(keypoints, (0, 1, 0))]
 
-        scale = max(vol_np_original.shape) / 30
+        scale = max(vol_np_original.shape) / 60
 
         for coordinates, color in keypoints:
             mlab.points3d(coordinates[:, 0],
@@ -86,6 +89,24 @@ def visualize_volume(vol_np_original: np.ndarray, fake: bool,
 
             for i, coord in enumerate(coordinates):
                 mlab.text3d(coord[0], coord[1], coord[2], f"{i}", scale=scale, color=color)
+
+    # Plot the heatmaps
+    if heatmaps is not None:
+        for i in range(heatmaps.shape[0]):
+            def colors(heatmap, x, y, z):
+                colors = np.zeros((len(x), 4), dtype=np.uint8)
+                colors[:, 0] = (heatmap[x, y, z] * 255.0).astype(np.uint8)
+                colors[:, 1] = 0
+                colors[:, 2] = 0
+                colors[:, 3] = 255  # alpha
+                return colors
+
+            heatmap = heatmaps[i]
+            x, y, z = np.where(heatmap > 0.1)
+            pts = mlab.points3d(x, y, z, np.arange(len(x)), scale_factor=1.0, mode='cube')
+            pts.glyph.color_mode = 'color_by_scalar'  # scalars (4th argument) will be used to index lut table below
+            pts.glyph.scale_mode = 'data_scaling_off'  # Disable scaling by scalar
+            pts.module_manager.scalar_lut_manager.lut.table = colors(heatmap, x, y, z)
 
     # Create an outline around the entire array
     mlab.outline(extent=[0, vol_np_original.shape[0],
