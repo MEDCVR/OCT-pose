@@ -9,28 +9,25 @@ import numpy as np
 import torch
 
 
-def calc_angle_between_vectors(v1, v2):
+def calc_angle_between_vectors(v1, v2, eps=1e-6):
     """
     Calculates the smallest angle between the two vectors.
     Accepts batched inputs only.
     v1 and v2 are assumed to be normalized.
     Does NOT take into account directions of the vectors.
     Always returns a positive angle. Returns 0 if one or both vectors have zero length.
+    eps: the derivative of the arccosine function is undefined at -1 and 1, which can lead to NaN gradients. To avoid
+    this, add small constant
     """
-    angle_deg = torch.zeros((v1.shape[0]), dtype=v1.dtype, device=v1.device)
-
     dot_product = torch.sum(v1 * v2, dim=-1)
     norm_v1 = torch.norm(v1, dim=-1)
     norm_v2 = torch.norm(v2, dim=-1)
 
-    # Avoid division by zero
-    mask = (norm_v1 == 0) | (norm_v2 == 0)
-
-    cosine_theta = dot_product / (norm_v1 * norm_v2)
-    cosine_theta = torch.clamp(cosine_theta, -1.0, 1.0)
+    cosine_theta = dot_product / (norm_v1 * norm_v2 + eps)
+    cosine_theta = torch.clamp(cosine_theta, -1.0 + eps, 1.0 - eps)
 
     angle_rad = torch.acos(cosine_theta)
-    angle_deg[~mask] = torch.rad2deg(angle_rad[~mask])
+    angle_deg = torch.rad2deg(angle_rad)
 
     return angle_deg
 
@@ -131,8 +128,6 @@ if __name__ == '__main__':
     print(keypoints.grad)
 
     # Test the differentiable property for calc_angle_between_vectors
-    # TODO: passing an equal vector results into NaN gradients.
-    #  This is an issue because in get_keypoints(0, 0), vectors used for theta2 calculation are equal.
     v1 = torch.tensor([[0, 1, 0], [1, 0, 0]], dtype=torch.float32)
     v2 = torch.tensor([[0, 1, 0], [1, 0, 0]], dtype=torch.float32)
     v1.requires_grad = True
