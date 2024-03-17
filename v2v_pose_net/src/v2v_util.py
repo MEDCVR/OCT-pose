@@ -14,7 +14,7 @@ def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
     :param std: used in the Gaussian function to control the spread of the heatmap around each keypoint.
     A smaller std value will result in a more concentrated heatmap around the keypoints, while
     a larger std value will spread the heatmap more widely.
-    :return:
+    :return: heatmap normalized in range [0, 1].
     """
     keypoint_coordinates /= pool_factor
 
@@ -74,7 +74,8 @@ def generate_heatmap_onehot(keypoint_coordinates, pool_factor, output_size):
     """
     During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. To mitigate this issue,
     the function creates a heatmap where the voxels closest to the original point have a probability distribution.
-    Oversimplified 1D Example: 3.9 -> [0, 0, 0, 0.1, 0.9, 0]
+    Oversimplified 1D Example: 3.9 -> [0, 0, 0, 0.1, 0.9, 0].
+    The returned heatmap is normalized in range [0, 1].
     coord: (K, 3)
     return: (output_size, output_size, output_size)
     """
@@ -128,3 +129,21 @@ class TensorDict(dict):
             else:
                 raise ValueError(f"Value of key {key} is not a tensor")
         return self
+
+
+if __name__ == '__main__':
+    from utils.visualize_synthetic_OCT import visualize_volume
+    from datasets.stl_keypoints_dataset import STLKeypointsDataset
+
+    output_size = 88
+
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=output_size)
+    volume, keypoints, extra = ds[0]
+
+    # heatmap = generate_heatmap(keypoints.astype(np.float64),
+    #                            pool_factor=1, output_size=output_size, std=1.7)
+    heatmap = generate_heatmap_onehot(keypoints.astype(np.float64),
+                                      pool_factor=1, output_size=output_size)
+
+    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, heatmaps=heatmap,
+                     point_3d_mode="point")
