@@ -53,7 +53,8 @@ def probabilities_for_box_coords(point, box_coords):
     """
     During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. This function creates a
     probability distribution over the 8 vertices of the box, where the probability is higher for the vertices
-    that are closer to the original point.
+    that are closer to the original point. The box_coords were created by applying floor and ceiling to the
+    point coords. And then, the box_coords are filled with probabilities by using linear interpolation.
     point: (K, 3)
     box_coord: (K, 8, 3)
     return: (K, 8) probabilities for each vertex
