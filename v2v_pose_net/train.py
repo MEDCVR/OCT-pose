@@ -13,6 +13,7 @@ from tqdm import tqdm
 from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from datasets.stl_keypoints_dataset import STLKeypointsDataset
+from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.loss import MixedLoss
@@ -22,14 +23,15 @@ from v2v_pose_net.src.volumetric_softmax import SoftArgMaxHead
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
 
+    volume_size = volume.shape[-3:]
     if one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints.astype(np.float64),
-                                          pool_factor=pool_factor, output_size=output_size)
+        heatmap = generate_heatmap_onehot(keypoints, volume_size, pool_factor)
     else:
-        heatmap = generate_heatmap(keypoints.astype(np.float64),
-                                   pool_factor=pool_factor, output_size=output_size, std=1.7)
+        heatmap = generate_heatmap(keypoints, volume_size, pool_factor, std=1.7)
 
     if mixed_loss_enabled:
         # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
@@ -96,7 +98,7 @@ if __name__ == '__main__':
                                     mixed_loss_enabled=config.mixed_loss, one_hot_heatmap=config.one_hot_heatmap)
     # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
     #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
-    train_set = STLKeypointsDataset(root_dir=config.data_root, size=config.input_size,
+    train_set = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers)
@@ -105,8 +107,7 @@ if __name__ == '__main__':
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
-    net = V2VModel(input_channels=1, output_channels=config.output_channels,
-                   keypoints=config.keypoints, volume_size=config.input_size)
+    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     if config.mixed_loss:
         net = SoftArgMaxHead(net, config.output_channels, config.output_size,
                              config.pool_factor, config.softargmax_softmax_temperature_init)

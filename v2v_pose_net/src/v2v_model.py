@@ -53,8 +53,8 @@ class Pool3DBlock(nn.Module):
 class Upsample3DBlock(nn.Module):
     def __init__(self, in_planes, out_planes, kernel_size, stride):
         super(Upsample3DBlock, self).__init__()
-        assert(kernel_size == 2)
-        assert(stride == 2)
+        assert kernel_size == 2
+        assert stride == 2
         self.block = nn.Sequential(
             nn.ConvTranspose3d(in_planes, out_planes, kernel_size=kernel_size, stride=stride, padding=0, output_padding=0),
             nn.BatchNorm3d(out_planes),
@@ -105,10 +105,9 @@ class EncoderDecorder(nn.Module):
 
 
 class V2VModel(nn.Module):
-    def __init__(self, input_channels, output_channels, keypoints=True, volume_size=88):
+    def __init__(self, input_channels, output_channels, keypoints=True):
         super(V2VModel, self).__init__()
         self.keypoints = keypoints
-        self.volume_size = volume_size
 
         self.front_layers = nn.Sequential(
             Basic3DBlock(input_channels, 16, 7),
@@ -144,12 +143,16 @@ class V2VModel(nn.Module):
         self._initialize_weights()
 
     def forward(self, x):
+        volume_size = torch.tensor(x.shape[-3:], dtype=x.dtype, device=x.device)
+        assert volume_size[0] % 8 == 0 and volume_size[1] % 8 == 0 and volume_size[2] % 8 == 0, \
+            "V2V Network requires the input volume size to be divisible by 8"
+
         x = self.front_layers(x)
         x = self.encoder_decoder(x)
         x = self.back_layers(x)
         x = self.output_layer(x)
         if not self.keypoints:
-            position = F.sigmoid(x[:, :3]) * self.volume_size  # position must be within the volume
+            position = F.sigmoid(x[:, :3]) * volume_size  # position must be within the volume
             orientation = F.normalize(x[:, 3:6], p=2, dim=-1)  # orientation is a normalized vector
             theta1 = F.tanh(x[:, 6]) * 90.0  # angle must be within range [-90, 90]
             theta2 = F.sigmoid(x[:, 7]) * 90.0  # angle must be within range [0, 90]

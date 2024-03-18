@@ -44,6 +44,7 @@ class BaseConfig:
     lr: float = 1e-4
 
     input_size: int = 88
+    resize_to_cube: bool = False if keypoints else True
     pool_factor: int = 2
     output_size: int = input_size // pool_factor
     output_channels: int = 6 if keypoints else 8
@@ -51,9 +52,9 @@ class BaseConfig:
     # Mixed Loss is only supported for the keypoints model.
     # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
     # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss: bool = True and keypoints
+    mixed_loss: bool = False and keypoints
     softargmax_softmax_temperature_init: float = 1000.0
-    one_hot_heatmap: bool = True and mixed_loss
+    one_hot_heatmap: bool = False and mixed_loss
     heatmap_weight: float = 1.0
     keypoint_weight: float = 0.0
     position_weight: float = 0.0

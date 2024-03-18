@@ -11,9 +11,10 @@ from utils.util import rotate_3d_points, flip_keypoints
 
 
 class STLKeypointsDataset(Dataset):
-    def __init__(self, root_dir, size=None, transform=None):
+    def __init__(self, root_dir, size=None, resize_to_cube=True, transform=None):
         self.root_dir = root_dir
         self.size = size
+        self.resize_to_cube = resize_to_cube
         self.transform = transform
 
         self.data = []
@@ -44,7 +45,8 @@ class STLKeypointsDataset(Dataset):
     def prepare_item(self, filepath, theta1, theta2, mirror=False):
         volume = convert_stl_to_volume(filepath, resolution=self.size)
         volume = remove_corner_cubes(volume)
-        volume = STLKeypointsDataset._resize(volume, self.size)
+        if self.resize_to_cube:
+            volume = STLKeypointsDataset._resize(volume, self.size)
 
         gripper_origin = [2.0, 0.7, 3.2]  # make this a parameter?
         keypoints = get_keypoints(theta1, theta2)
@@ -98,9 +100,10 @@ class STLKeypointsDataset(Dataset):
 
 if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.util import pad_volume_until_divisible_by
 
     # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
     volume, keypoints, extras = ds[300 + 700]
@@ -108,4 +111,6 @@ if __name__ == '__main__':
     # theta1, theta2 = 30, 70
     # volume, keypoints, extras = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="cube")
+    # volume = pad_volume_until_divisible_by(volume, 100)
+
+    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="point")

@@ -52,3 +52,17 @@ def resize_volume_and_keypoints(volume, keypoints, new_shape):
     resized_keypoints = (np.array(keypoints) * scaling_factors).astype(int)
 
     return resized_volume, resized_keypoints
+
+
+def pad_volume_until_divisible_by(volume: np.ndarray, divisible_by: int):
+    """
+    Pads the volume with zeros until each dimension is divisible by the specified number.
+    This is useful for the V2V-Posenet model, which requires the input volume to be divisible by 8.
+    :param volume: 3D volume
+    :param divisible_by: number to which each dimension must be divisible
+    :return: padded volume with dimensions divisible by the specified number
+    """
+    remainder = [dim % divisible_by for dim in volume.shape]
+    pad_width = [(0, divisible_by - r) if r != 0 else (0, 0) for r in remainder]
+    # noinspection PyTypeChecker
+    return np.pad(volume, pad_width, mode='constant', constant_values=0)
