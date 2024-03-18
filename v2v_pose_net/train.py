@@ -19,7 +19,7 @@ from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
-from v2v_pose_net.src.volumetric_softmax import SoftArgMaxHead
+from v2v_pose_net.src.softargmax import SoftArgMaxHead
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
