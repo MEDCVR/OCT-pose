@@ -4,24 +4,31 @@ import torch
 
 # TODO: do we really need center offset in generate_heatmap and extract_coord_from_output?
 #  Update: Yes, we need it. In fact, we should consider discretizing keypoints when converting from STL
-def generate_heatmap(keypoint_coordinates, pool_factor, output_size, std):
+def generate_heatmap(keypoint_coordinates, input_size, pool_factor, std):
     """
-    Generate heatmap from keypoint coordinates
-    :param keypoint_coordinates: [N, 3] array of keypoint coordinates
-    :param pool_factor: int determines how output heatmap size is different from the input volume size
-    (e.g. if volume is 88x88x88 and heatmap is 44x44x44, then pool_factor is 2)
-    :param output_size: the size of the output heatmap
+    Generate heatmap for keypoint coordinates using a Gaussian blob.
+    :param keypoint_coordinates: ndarray [N, 3] keypoint coordinates
+    :param input_size: int|tuple(int, int, int)|ndarray(int, int, int) input volume size
+    :param pool_factor: int determines how the output heatmap size is different from the input volume size
+    (e.g. if input volume size is 88x88x88 and pool factor is 2, then the heatmap will be 44x44x44)
     :param std: used in the Gaussian function to control the spread of the heatmap around each keypoint.
     A smaller std value will result in a more concentrated heatmap around the keypoints, while
     a larger std value will spread the heatmap more widely.
-    :return: heatmap normalized in range [0, 1].
+    :return heatmap of size input_size // pool_factor normalized in range [0, 1].
     """
-    keypoint_coordinates /= pool_factor
+    if isinstance(input_size, int):
+        input_size = (input_size, input_size, input_size)
+    if isinstance(input_size, tuple) or isinstance(input_size, list):
+        input_size = np.array(input_size)
 
-    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size, output_size, output_size))
+    output_size = input_size // pool_factor
+    keypoint_coordinates = keypoint_coordinates / pool_factor
 
+    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size[0], output_size[1], output_size[2]))
+
+    # noinspection PyTypeChecker
     d3output_x, d3output_y, d3output_z = np.meshgrid(
-        np.arange(output_size), np.arange(output_size), np.arange(output_size), indexing='ij')
+        np.arange(output_size[0]), np.arange(output_size[1]), np.arange(output_size[2]), indexing='ij')
 
     center_offset = 0.5  # use center of cell
     for i in range(keypoint_coordinates.shape[0]):
@@ -70,25 +77,33 @@ def probabilities_for_box_coords(point, box_coords):
     return prob
 
 
-def generate_heatmap_onehot(keypoint_coordinates, pool_factor, output_size):
+def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
     """
+    Generate heatmap for keypoint coordinates
     During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. To mitigate this issue,
     the function creates a heatmap where the voxels closest to the original point have a probability distribution.
     Oversimplified 1D Example. Assume the input size is 5. Assume the target coordinate is 3.9.
     Then the heatmap is [0, 0, 0, 0.1, 0.9].
-    The returned heatmap is normalized in range [0, 1].
-    keypoint_coordinates: (K, 3)
-    pool_factor: int determines how output heatmap size is different from the input volume size
-    output_size: int the size of the output heatmap
-    return: (output_size, output_size, output_size)
+
+    :param keypoint_coordinates: ndarray [N, 3] keypoint coordinates
+    :param input_size: int|tuple(int, int, int)|ndarray(int, int, int) input volume size
+    :param pool_factor: int determines how the output heatmap size is different from the input volume size
+    (e.g. if input volume size is 88x88x88 and pool factor is 2, then the heatmap will be 44x44x44)
+    :return heatmap of size input_size // pool_factor normalized in range [0, 1].
     """
-    keypoint_coordinates /= pool_factor
+    if isinstance(input_size, int):
+        input_size = (input_size, input_size, input_size)
+    if isinstance(input_size, tuple) or isinstance(input_size, list):
+        input_size = np.array(input_size)
+
+    output_size = input_size // pool_factor
+    keypoint_coordinates = keypoint_coordinates / pool_factor
 
     box_coords = point_to_box_coords(keypoint_coordinates)  # (K, 8, 3)
     box_probabilities = probabilities_for_box_coords(keypoint_coordinates, box_coords)  # (K, 8)
     box_coords = box_coords.astype(np.int32)
 
-    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size, output_size, output_size))
+    heatmap = np.zeros((keypoint_coordinates.shape[0], output_size[0], output_size[1], output_size[2]))
     for i in range(keypoint_coordinates.shape[0]):
         heatmap[i][box_coords[i, :, 0], box_coords[i, :, 1], box_coords[i, :, 2]] = box_probabilities[i]
 
@@ -138,15 +153,13 @@ if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_volume
     from datasets.stl_keypoints_dataset import STLKeypointsDataset
 
-    output_size = 88
+    input_size = 88
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=output_size)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=input_size, resize_to_cube=True)
     volume, keypoints, extra = ds[0]
 
-    # heatmap = generate_heatmap(keypoints.astype(np.float64),
-    #                            pool_factor=1, output_size=output_size, std=1.7)
-    heatmap = generate_heatmap_onehot(keypoints.astype(np.float64),
-                                      pool_factor=1, output_size=output_size)
+    # heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
+    heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
 
     visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, heatmaps=heatmap,
                      point_3d_mode="point")

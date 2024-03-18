@@ -84,22 +84,22 @@ if __name__ == "__main__":
     from v2v_pose_net.src.v2v_util import generate_heatmap
 
     kps1 = np.array([[10.0, 10.0, 10.0]])
-    hm1 = generate_heatmap(kps1, pool_factor=1, output_size=44, std=1.7)
+    hm1 = generate_heatmap(kps1, input_size=44, pool_factor=1, std=1.7)
 
     kps2 = np.array([[20.0, 20.0, 20.0]])
-    hm2 = generate_heatmap(kps2, pool_factor=1, output_size=44, std=1.7)
+    hm2 = generate_heatmap(kps2, input_size=44, pool_factor=1, std=1.7)
 
     kps3 = np.array([[30.0, 30.0, 30.0]])
-    hm3 = generate_heatmap(kps3, pool_factor=1, output_size=44, std=1.7)
+    hm3 = generate_heatmap(kps3, input_size=44, pool_factor=1, std=1.7)
 
     kps4 = np.array([[40.0, 40.0, 40.0]])
-    hm4 = generate_heatmap(kps4, pool_factor=1, output_size=44, std=1.7)
+    hm4 = generate_heatmap(kps4, input_size=44, pool_factor=1, std=1.7)
 
     kps5 = np.array([[10.0, 25.0, 40.0]])
-    hm5 = generate_heatmap(kps5, pool_factor=1, output_size=44, std=1.7)
+    hm5 = generate_heatmap(kps5, input_size=44, pool_factor=1, std=1.7)
 
     kps6 = np.array([[40.0, 1.0, 23.0]])
-    hm6 = generate_heatmap(kps6, pool_factor=1, output_size=44, std=1.7)
+    hm6 = generate_heatmap(kps6, input_size=44, pool_factor=1, std=1.7)
 
     x = torch.from_numpy(np.concatenate([hm1, hm2, hm3, hm4, hm5, hm6], axis=0))
     x = x.unsqueeze(0).float()
