@@ -74,9 +74,12 @@ def generate_heatmap_onehot(keypoint_coordinates, pool_factor, output_size):
     """
     During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. To mitigate this issue,
     the function creates a heatmap where the voxels closest to the original point have a probability distribution.
-    Oversimplified 1D Example: 3.9 -> [0, 0, 0, 0.1, 0.9, 0].
+    Oversimplified 1D Example. Assume the input size is 5. Assume the target coordinate is 3.9.
+    Then the heatmap is [0, 0, 0, 0.1, 0.9].
     The returned heatmap is normalized in range [0, 1].
-    coord: (K, 3)
+    keypoint_coordinates: (K, 3)
+    pool_factor: int determines how output heatmap size is different from the input volume size
+    output_size: int the size of the output heatmap
     return: (output_size, output_size, output_size)
     """
     keypoint_coordinates /= pool_factor
