@@ -6,7 +6,7 @@ import torch.nn.functional as F
 from keypoints.keypoint_calculations import calc_targets
 
 
-class VolumetricSoftmax(nn.Module):
+class SoftArgMax(nn.Module):
     """
     Differentiable argmax in 3D space
     ref: https://gist.github.com/jeasinema/1cba9b40451236ba2cfb507687e08834
@@ -16,7 +16,7 @@ class VolumetricSoftmax(nn.Module):
     """
 
     def __init__(self, channels: int, sizes: tuple[int, int, int], temperature_init: float = 1.0):
-        super(VolumetricSoftmax, self).__init__()
+        super(SoftArgMax, self).__init__()
         self.channel = channels
         self.x_size, self.y_size, self.z_size = sizes[0], sizes[1], sizes[2]
         self.volume_size = self.x_size * self.y_size * self.z_size
@@ -51,18 +51,18 @@ class VolumetricSoftmax(nn.Module):
         return out
 
 
-class VolumetricSoftmaxWrapper(nn.Module):
+class SoftArgMaxHead(nn.Module):
     def __init__(self, model: nn.Module, out_channels: int, output_size: int,
                  pool_factor: int, softmax_temperature_init: float):
-        super(VolumetricSoftmaxWrapper, self).__init__()
+        super(SoftArgMaxHead, self).__init__()
         self.model = model
-        self.spatial_softmax = VolumetricSoftmax(out_channels, (output_size, output_size, output_size),
-                                                 softmax_temperature_init)
+        self.softargmax = SoftArgMax(out_channels, (output_size, output_size, output_size),
+                                     softmax_temperature_init)
         self.pool_factor = pool_factor
 
     def forward(self, x):
         heatmap = self.model(x)
-        keypoints = self.spatial_softmax(heatmap) * self.pool_factor
+        keypoints = self.softargmax(heatmap) * self.pool_factor
         position, orientation, theta1, theta2 = calc_targets(keypoints)
 
         # from v2v_pose_net.src.v2v_util import extract_coord_from_output
@@ -105,7 +105,7 @@ if __name__ == "__main__":
     x = x.unsqueeze(0).float()
     # x = x.to('cuda:0')
 
-    model = VolumetricSoftmax(x.shape[1], (44, 44, 44), temperature_init=100.0)
+    model = SoftArgMax(x.shape[1], (44, 44, 44), temperature_init=100.0)
     print(model(x))
 
     # from utils.visualize_synthetic_OCT import visualize_volume

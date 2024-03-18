@@ -18,7 +18,7 @@ from v2v_pose_net.lib.solver import train_epoch
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
-from v2v_pose_net.src.volumetric_softmax import VolumetricSoftmaxWrapper
+from v2v_pose_net.src.volumetric_softmax import SoftArgMaxHead
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
@@ -108,8 +108,8 @@ if __name__ == '__main__':
     net = V2VModel(input_channels=1, output_channels=config.output_channels,
                    keypoints=config.keypoints, volume_size=config.input_size)
     if config.mixed_loss:
-        net = VolumetricSoftmaxWrapper(net, config.output_channels, config.output_size,
-                                       config.pool_factor, config.softargmax_softmax_temperature_init)
+        net = SoftArgMaxHead(net, config.output_channels, config.output_size,
+                             config.pool_factor, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 
     if config.mixed_loss:
