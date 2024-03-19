@@ -5,23 +5,23 @@ import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
 from mayavi.tools.mlab_scene_model import MlabSceneModel
-from stl import mesh
+from scipy.ndimage import zoom
 from traits.api import HasTraits, Range, Bool, Float, Button, Instance, on_trait_change
 from traitsui.api import View, Item, HGroup
 from tvtk.pyface.scene_editor import SceneEditor
 
 from keypoints.keypoint_model import get_keypoints
-from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
+from utils.preprocessing import adjust_black_white_levels
 from utils.stl_to_oct import rescale_keypoints
-from utils.util import rotate_3d_points, flip_keypoints
+from utils.util import rotate_3d_points
 
 
 class Visualization(HasTraits):
     scene = Instance(MlabSceneModel, ())
 
     left = Bool(True)
-    bending = Range(0, 90, 0)
-    opening = Range(0, 100, 0)
+    bending = Range(0, 100, 0)
+    opening = Range(0, 90, 0)
 
     x = Float(0.0)
     y = Float(0.0)
@@ -43,15 +43,14 @@ class Visualization(HasTraits):
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
         self.data_path = path
 
-        # Load volume
-        stl_mesh = mesh.Mesh.from_file(path)
-        self.stl_mesh_min = stl_mesh.min_
-        self.stl_mesh_max = stl_mesh.max_
+        # The following hardcoded keypoint_min and keypoint_max were extracted from an STL file.
+        # stl_mesh = mesh.Mesh.from_file(path)
+        # self.keypoint_min = stl_mesh.min_
+        # self.keypoint_max = stl_mesh.max_
+        self.keypoint_min = np.array([0.06, 0.076, 0.03])
+        self.keypoint_max = np.array([17.46, 10.87, 26.16])
 
-        volume = convert_stl_to_volume(path, resolution=200)
-        volume = remove_corner_cubes(volume)
-
-        # volume = np.load(volume_path).astype(np.float64)
+        volume = self._load_npy(path)
 
         self.volume_shape = volume.shape
 
@@ -85,16 +84,16 @@ class Visualization(HasTraits):
 
     def _get_keypoints(self):
         gripper_origin = [self.x, self.y, self.z]
-        keypoints = get_keypoints(-self.bending if self.left else self.bending, self.opening)
+        keypoints = get_keypoints(self.bending if self.left else -self.bending, self.opening)
         keypoints = rotate_3d_points(keypoints, [0, 0, 180], gripper_origin)
         keypoints = rotate_3d_points(keypoints, [self.x_rot, self.y_rot, self.z_rot], gripper_origin)
         keypoints = keypoints + np.array(gripper_origin)
-        keypoints = rescale_keypoints(keypoints, self.stl_mesh_min, self.stl_mesh_max, self.volume_shape)
-        keypoints = flip_keypoints(keypoints, self.volume_shape, axis=0)
+        keypoints = rescale_keypoints(keypoints, self.keypoint_min, self.keypoint_max, self.volume_shape)
         return keypoints
 
     @on_trait_change('saveBtn')
     def _save_metadata(self):
+        assert self.data_path.endswith(".npy")
         data = {
             "bending": self.bending if self.left else -self.bending,
             "opening": self.opening,
@@ -107,14 +106,15 @@ class Visualization(HasTraits):
             "path": self.data_path,
             "commit_hash": self.commit_hash,
         }
-        with open(self.data_path.replace(".STL", ".json"), "w") as f:
+        with open(self.data_path.replace(".npy", ".json"), "w") as f:
             json.dump(data, f)
-        print(f"Saved metadata to {self.data_path.replace('.STL', '.json')}")
+        print(f"Saved metadata to {self.data_path.replace('.npy', '.json')}")
 
     def _load_metadata(self):
         # TODO: this is a bit inefficient because update of every property would cause UI to re-render.
         #  Instead we should update once at the very end when all properties are set.
-        with open(self.data_path.replace(".STL", ".json")) as f:
+        assert self.data_path.endswith(".npy")
+        with open(self.data_path.replace(".npy", ".json")) as f:
             data = json.load(f)
             self.left = data["bending"] >= 0
             self.bending = abs(data["bending"])
@@ -127,7 +127,25 @@ class Visualization(HasTraits):
             self.z_rot = data["z_rot"]
 
     def _is_annotated(self):
-        return os.path.exists(self.data_path.replace(".STL", ".json"))
+        assert self.data_path.endswith(".npy")
+        return os.path.exists(self.data_path.replace(".npy", ".json"))
+
+    def _load_npy(self, path_npy):
+        VOXEL_DEPTH = 13.481
+        VOXEL_HEIGHT = 9.375
+        VOXEL_WIDTH = 15.876
+
+        vol_np = np.load(self.data_path)
+        vol_np = adjust_black_white_levels(vol_np, 160, 200)
+
+        old_shape = vol_np.shape
+        new_shape = old_shape * np.array([VOXEL_HEIGHT, VOXEL_DEPTH, VOXEL_WIDTH]) / 10
+        vol_np = zoom(vol_np, new_shape / old_shape, order=3)
+
+        vol_np = np.transpose(vol_np, (2, 0, 1))
+        vol_np = np.flip(vol_np, axis=1)
+
+        return vol_np
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=1000, width=1900, show_label=False),
@@ -137,5 +155,5 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("C:/Data/OCT/STLs/w2_f2.STL")
+    visualization = Visualization("C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set9_2_100.npy")
     visualization.configure_traits()
