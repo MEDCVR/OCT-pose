@@ -170,18 +170,18 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc_train = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+    metrics_calc_train = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "train") \
         if config.keypoints else MetricsCalcRegression()
-    metrics_calc_val = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+    metrics_calc_val = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "val") \
         if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc_train)
-        metrics_calc_train.log_epoch("train")
+        metrics_calc_train.log_epoch()
 
         val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
                   wandb_run=run, metrics_calc=metrics_calc_val)
-        metrics_calc_val.log_epoch("val")
+        metrics_calc_val.log_epoch()
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
