@@ -56,9 +56,10 @@ def get_keypoints(theta1, theta2):
     KP0_a = np.array([0, 0, 0])
     KP1_a = np.array([0, 0, 4.65])
     KP2_b = np.array([0, 0, 0])
-    KP3_b = np.array([0, 0, 14.1])  # 13.8
+    KP3_b = np.array([0, 0, 13.8])  # 13.8
     KP4_c = np.array([0, 0, 0])
     KP5_c = np.array([0, 0, 7.2])  # 6.82
+    # Helper keypoint
     KP6_b = np.array([0, -0.26, 4.79])
 
     # Perform calcs and check if it matches CAD data
