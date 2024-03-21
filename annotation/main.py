@@ -1,6 +1,6 @@
 import json
 import os
-
+import makepath
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
@@ -41,7 +41,7 @@ class Visualization(HasTraits):
         #  - if stl_path is a directory, process STLs one by one.
         #  - Add file selector (e.g. by index)
 
-        self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
+        #self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
         self.data_path = path
 
         # The following hardcoded keypoint_min and keypoint_max were extracted from an STL file.
@@ -105,7 +105,7 @@ class Visualization(HasTraits):
             "y_rot": self.y_rot,
             "z_rot": self.z_rot,
             "path": self.data_path,
-            "commit_hash": self.commit_hash,
+            #"commit_hash": self.commit_hash,
         }
         with open(self.data_path.replace(".npy", ".json"), "w") as f:
             json.dump(data, f)
@@ -161,5 +161,5 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set9_2_100.npy")
+    visualization = Visualization("C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\ISMR Data\\bot_1_downsample\\set10_1.npy")
     visualization.configure_traits()
