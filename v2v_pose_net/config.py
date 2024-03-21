@@ -42,6 +42,7 @@ class BaseConfig:
     epochs_num: int = 3
     batch_size: int = 25
     lr: float = 1e-4
+    val_split: float = 0.2
 
     input_size: int = 88
     resize_to_cube: bool = False if keypoints else True

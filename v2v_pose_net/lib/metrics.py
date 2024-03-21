@@ -62,17 +62,17 @@ class MetricsCalcKeypoints:
             "theta2_avg_error": theta2_avg_error,
         }
 
-    def log_epoch(self):
+    def log_epoch(self, subset: str):
         self.epoch += 1
         # if self.epoch % 25 != 0:
         #     return
 
-        self.wandb_run.log({
+        self.wandb_run.log({subset: {
             "position_avg_dist_error_epoch": np.mean(self.position_errors),
             "orientation_avg_error_epoch": np.mean(self.orientation_errors),
             "theta1_avg_error_epoch": np.mean(self.theta1_errors),
             "theta2_avg_error_epoch": np.mean(self.theta2_errors),
-        })
+        }})
 
         self.position_errors = []
         self.orientation_errors = []
@@ -85,7 +85,7 @@ class MetricsCalcKeypoints:
         ax.legend()
         ax.set_xlabel('Maximum allowed distance to GT (mm)')
         ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({f"Distance Accuracies Epoch {self.epoch}": ax})
+        self.wandb_run.log({subset: {f"Distance Accuracies Epoch {self.epoch}": ax}})
 
         self.accuracies = None
 
