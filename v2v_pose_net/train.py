@@ -7,7 +7,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 from tqdm import tqdm
 
 from config import BaseConfig
@@ -15,11 +15,31 @@ from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from datasets.stl_keypoints_dataset import STLKeypointsDataset
 from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
-from v2v_pose_net.lib.solver import train_epoch
+from v2v_pose_net.lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
+
+
+def uniform_split(dataset, validation_size):
+    train_indices = []
+    val_indices = []
+
+    total_size = len(dataset)
+    val_size = int(total_size * validation_size)
+    val_every_nth = total_size // val_size
+
+    for idx in range(len(dataset)):
+        if idx % val_every_nth == 0:
+            val_indices.append(idx)
+        else:
+            train_indices.append(idx)
+
+    train_dataset = torch.utils.data.Subset(dataset, train_indices)
+    val_dataset = torch.utils.data.Subset(dataset, val_indices)
+
+    return train_dataset, val_dataset
 
 
 def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
@@ -98,10 +118,17 @@ if __name__ == '__main__':
                                     mixed_loss_enabled=config.mixed_loss, one_hot_heatmap=config.one_hot_heatmap)
     # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
     #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
-    train_set = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
-                                    transform=transform_kps_partial if config.keypoints else transform_regression)
+    dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
+                                  transform=transform_kps_partial if config.keypoints else transform_regression)
+
+    train_set, val_set = uniform_split(dataset, config.val_split)
+    # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
+    print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
+
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers)
+    val_loader = DataLoader(val_set, batch_size=config.batch_size,
+                            shuffle=False, num_workers=config.loader_num_workers)
 
     #######################################################################################
     # Model, criterion and optimizer
@@ -143,13 +170,18 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+    metrics_calc_train = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+        if config.keypoints else MetricsCalcRegression()
+    metrics_calc_val = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
         if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
-                    wandb_run=run, metrics_calc=metrics_calc)
+                    wandb_run=run, metrics_calc=metrics_calc_train)
+        metrics_calc_train.log_epoch("train")
 
-        metrics_calc.log_epoch()
+        val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
+                  wandb_run=run, metrics_calc=metrics_calc_val)
+        metrics_calc_val.log_epoch("val")
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
