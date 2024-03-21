@@ -6,10 +6,11 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 class MetricsCalcKeypoints:
-    def __init__(self, wandb_run, pool_factor, mixed_loss_enabled):
+    def __init__(self, wandb_run, pool_factor, mixed_loss_enabled, subset):
         self.wandb_run = wandb_run
         self.pool_factor = pool_factor
         self.mixed_loss_enabled = mixed_loss_enabled
+        self.subset = subset
 
         self.epoch = 0
 
@@ -18,7 +19,7 @@ class MetricsCalcKeypoints:
         self.theta1_errors = []
         self.theta2_errors = []
 
-        self.distances = np.linspace(0, 500, 100)
+        self.distances = np.linspace(0, 100, 100)
         self.accuracies = None
 
     def __call__(self, outputs, targets, extras):
@@ -56,23 +57,23 @@ class MetricsCalcKeypoints:
             self.accuracies = np.mean(np.array([self.accuracies, accuracies]), axis=0)
 
         return {
-            "position_avg_dist_error": position_avg_dist_error,
-            "orientation_avg_error": orientation_avg_error,
-            "theta1_avg_error": theta1_avg_error,
-            "theta2_avg_error": theta2_avg_error,
+            f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
+            f"{self.subset}/orientation_avg_error": orientation_avg_error,
+            f"{self.subset}/theta1_avg_error": theta1_avg_error,
+            f"{self.subset}/theta2_avg_error": theta2_avg_error,
         }
 
-    def log_epoch(self, subset: str):
+    def log_epoch(self):
         self.epoch += 1
         # if self.epoch % 25 != 0:
         #     return
 
-        self.wandb_run.log({subset: {
-            "position_avg_dist_error_epoch": np.mean(self.position_errors),
-            "orientation_avg_error_epoch": np.mean(self.orientation_errors),
-            "theta1_avg_error_epoch": np.mean(self.theta1_errors),
-            "theta2_avg_error_epoch": np.mean(self.theta2_errors),
-        }})
+        self.wandb_run.log({
+            f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
+            f"{self.subset}/orientation_avg_error_epoch": np.mean(self.orientation_errors),
+            f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
+            f"{self.subset}/theta2_avg_error_epoch": np.mean(self.theta2_errors),
+        })
 
         self.position_errors = []
         self.orientation_errors = []
@@ -85,7 +86,7 @@ class MetricsCalcKeypoints:
         ax.legend()
         ax.set_xlabel('Maximum allowed distance to GT (mm)')
         ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({subset: {f"Distance Accuracies Epoch {self.epoch}": ax}})
+        self.wandb_run.log({f"{self.subset}/Distance Accuracies Epoch {self.epoch}": ax})
 
         self.accuracies = None
 

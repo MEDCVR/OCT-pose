@@ -23,10 +23,10 @@ def train_epoch(model, criterion, optimizer, train_loader, epoch,
             metrics = metrics_calc(outputs, targets, extras)
 
         if wandb_run:
-            wandb_run.log({"train": {
-                "loss": train_loss / (batch_idx + 1),
+            wandb_run.log({
+                "train/loss": train_loss / (batch_idx + 1),
                 **metrics,
-            }})
+            })
 
 
 def val_epoch(model, criterion, val_loader, epoch,
@@ -47,10 +47,10 @@ def val_epoch(model, criterion, val_loader, epoch,
                 metrics = metrics_calc(outputs, targets, extras)
 
             if wandb_run:
-                wandb_run.log({"val": {
-                    "loss": val_loss / (batch_idx + 1),
+                wandb_run.log({
+                    "val/loss": val_loss / (batch_idx + 1),
                     **metrics,
-                }})
+                })
 
 
 def test_epoch(model, test_loader, result_collector,
