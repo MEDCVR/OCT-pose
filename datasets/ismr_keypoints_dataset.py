@@ -1,10 +1,10 @@
 import json
 
 import numpy as np
+from scipy.ndimage import zoom
 
 from datasets.ismr_dataset import ISMRDataset, transform_ismr_angles
 from keypoints.keypoint_calculations import calc_targets_np
-from utils.util import resize_volume_and_keypoints
 
 
 class ISMRKeypointsDataset(ISMRDataset):
@@ -55,7 +55,14 @@ class ISMRKeypointsDataset(ISMRDataset):
     @staticmethod
     def _resize(volume, keypoints, size):
         volume = volume * 255.0
-        volume, keypoints = resize_volume_and_keypoints(volume, keypoints, (size, size, size))
+
+        original_shape = np.array(volume.shape)
+        new_shape = np.array((size, size, size))
+        scaling_factors = new_shape / original_shape
+
+        volume = zoom(volume, scaling_factors, order=3)  # higher order -> better quality, slower
+        keypoints = (np.array(keypoints) * scaling_factors).astype(int)
+
         volume = np.clip(volume, 0.0, 255.0)
         volume = volume / 255.0
         return volume, keypoints

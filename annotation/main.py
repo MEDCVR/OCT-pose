@@ -12,8 +12,7 @@ from tvtk.pyface.scene_editor import SceneEditor
 
 from keypoints.keypoint_model import get_keypoints
 from utils.preprocessing import adjust_black_white_levels
-from utils.stl_to_oct import rescale_keypoints
-from utils.util import rotate_3d_points
+from utils.util import rotate_3d_points, rescale_keypoints
 
 
 class Visualization(HasTraits):

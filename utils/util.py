@@ -27,12 +27,17 @@ def rotate_3d_points(points, angles_degrees, center):
     return rotated_points
 
 
+def rescale_keypoints(keypoints, keypoints_min, keypoints_max, target_shape):
+    keypoints = (keypoints - keypoints_min) / (keypoints_max - keypoints_min)  # normalize keypoints to range [0, 1]
+    return keypoints * target_shape  # scale keypoints to the target shape
+
+
 def flip_keypoints(keypoints, volume_shape, axis):
     # Flipping a volume can be easily done by np.flip(volume, axis)
     mirrored_keypoints = keypoints.copy()
 
     # Find the middle of the volume along the axis
-    middle = volume_shape[axis] // 2
+    middle = volume_shape[axis] / 2
 
     # Calculate displacement from the middle along the axis
     displacement = keypoints[:, axis] - middle
@@ -41,17 +46,6 @@ def flip_keypoints(keypoints, volume_shape, axis):
     mirrored_keypoints[:, axis] = middle - displacement
 
     return mirrored_keypoints
-
-
-def resize_volume_and_keypoints(volume, keypoints, new_shape):
-    # Resize volume
-    resized_volume = zoom(volume, new_shape / np.array(volume.shape), order=3)  # higher order -> better quality, slower
-
-    # Resize keypoints
-    scaling_factors = np.array(new_shape) / np.array(volume.shape)
-    resized_keypoints = (np.array(keypoints) * scaling_factors).astype(int)
-
-    return resized_volume, resized_keypoints
 
 
 def pad_volume_until_divisible_by(volume: np.ndarray, divisible_by: int):

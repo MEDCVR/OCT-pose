@@ -1,20 +1,5 @@
 import numpy as np
 from matplotlib import pyplot as plt
-import open3d as o3d
-
-
-def stl_to_ply(filepath: str):
-
-    # https://github.com/isl-org/Open3D/issues/867
-
-    mesh = o3d.io.read_triangle_mesh(filepath)
-    pointcloud = mesh.sample_points_poisson_disk(10000)
-
-    # you can plot and check
-    # o3d.visualization.draw_geometries([mesh])
-    o3d.visualization.draw_geometries([pointcloud])
-    
-    return pointcloud
 
 
 # TODO: Adjust for appropriate sizing (1152, 1936, 28)
@@ -92,4 +77,4 @@ def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
 
 
 if __name__ == "__main__":
-    stl_to_ply("./set1_2_176.STL")
+    pass
