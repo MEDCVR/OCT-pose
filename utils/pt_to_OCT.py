@@ -13,6 +13,19 @@ def list_ply_files(folder):
     return ply_files
 
 
+def stl_to_ply(filepath: str):
+    # https://github.com/isl-org/Open3D/issues/867
+
+    mesh = o3d.io.read_triangle_mesh(filepath)
+    pointcloud = mesh.sample_points_poisson_disk(10000)
+
+    # you can plot and check
+    # o3d.visualization.draw_geometries([mesh])
+    o3d.visualization.draw_geometries([pointcloud])
+
+    return pointcloud
+
+
 def resize_data(data, target_shape):
 
     # https://community.rstudio.com/t/resizing-3d-volumetric-images/50520/4
