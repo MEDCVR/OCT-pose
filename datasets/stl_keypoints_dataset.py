@@ -48,9 +48,10 @@ class STLKeypointsDataset(Dataset):
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)
 
-        gripper_origin = [2.0, 0.7, 3.2]  # make this a parameter?
+        # gripper_origin = [2.0, 0.7, 3.2]  # make this a parameter?
+        gripper_origin = [6.0, 2.0, 3.2]
         keypoints = get_keypoints(theta1, theta2)
-        keypoints = rotate_3d_points(keypoints, [0, 0, 180], gripper_origin)
+        # keypoints = rotate_3d_points(keypoints, [0, 0, 180], gripper_origin)
         keypoints = keypoints + np.array(gripper_origin)
         keypoints = convert_keypoints_stl_to_volume(keypoints, filepath, volume.shape)
 
