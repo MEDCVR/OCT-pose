@@ -4,6 +4,7 @@ from keypoints.keypoint_model import get_and_transform_keypoints, get_keypoints
 from utils.visualize_synthetic_OCT import visualize_stl
 import numpy as np
 
+
 root_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD Data\\Test Samples 3"
 data = []
 
@@ -22,16 +23,13 @@ with open(os.path.join(root_dir, "labels.csv"), 'r', newline='') as csv_file:
             "rz": float(row[8])
         })
 
-idx = 0
+idx = 5
 sample = data[idx]
 filepath, theta1, theta2, x, y, z, rx, ry, rz = sample["filepath"], sample["theta1"], sample["theta2"], \
     sample["x"], sample["y"], sample["z"], sample["rx"], sample["ry"], sample["rz"]
 
-# Uncomment the line beneath for data generated in future. We just need this for now because I forgot to adjust
-# theta2 when exporting CAD models. So all theta2 values are +10 of what they should be.  
-theta2 = theta2 - 10
 
-keypoints = get_keypoints(theta1, theta2)
+keypoints = get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz)
 
 #keypoints = np.zeros((6, 3))
 

@@ -117,7 +117,7 @@ def get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz):
 
     keypoints_glob = np.zeros(keypoints_grip.shape)
     for i in range(keypoints_grip.shape[0]):
-        keypoints_glob[i, :] = np.linalg.inv(R_glob2grip)@keypoints_grip[i, :] - t_glob2grip
+        keypoints_glob[i, :] = np.linalg.inv(R_glob2grip)@keypoints_grip[i, :] + t_glob2grip
 
     return keypoints_glob
 
