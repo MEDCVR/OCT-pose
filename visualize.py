@@ -5,7 +5,7 @@ from utils.visualize_synthetic_OCT import visualize_stl
 import numpy as np
 
 
-root_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD Data\\Test Samples 3"
+root_dir = "D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3"
 data = []
 
 with open(os.path.join(root_dir, "labels.csv"), 'r', newline='') as csv_file:
