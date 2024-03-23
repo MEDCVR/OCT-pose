@@ -23,7 +23,7 @@ with open(os.path.join(root_dir, "labels.csv"), 'r', newline='') as csv_file:
             "rz": float(row[8])
         })
 
-idx = 5
+idx = 8
 sample = data[idx]
 filepath, theta1, theta2, x, y, z, rx, ry, rz = sample["filepath"], sample["theta1"], sample["theta2"], \
     sample["x"], sample["y"], sample["z"], sample["rx"], sample["ry"], sample["rz"]
