@@ -9,3 +9,5 @@ PointClouds/
 checkpoint/
 *.out
 wandb/
+*.STL
+*.csv

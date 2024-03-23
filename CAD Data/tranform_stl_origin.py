@@ -5,7 +5,7 @@ import numpy as np
 
 # Change this to the directory that you would like to transform
 # The directory needs to contain STL files and a corresponding labels.csv file, and no other files
-dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD Data\\Test Samples 3'
+dir = 'D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3'
 
 
 # The following code loops through the directory and transforms the coordinate system for 
