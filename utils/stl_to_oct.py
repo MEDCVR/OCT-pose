@@ -55,4 +55,4 @@ if __name__ == "__main__":
     volume = remove_corner_cubes(volume)
     keypoints = convert_keypoints_stl_to_volume(keypoints, filepath, volume.shape)
 
-    visualize_volume(volume, keypoints=keypoints, fake=True, loss_depthwise=False, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

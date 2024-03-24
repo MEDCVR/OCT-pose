@@ -114,4 +114,4 @@ if __name__ == '__main__':
 
     # volume = pad_volume_until_divisible_by(volume, 100)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

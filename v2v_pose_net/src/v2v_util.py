@@ -161,5 +161,4 @@ if __name__ == '__main__':
     # heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
     heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, heatmaps=heatmap,
-                     point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, heatmaps=heatmap, point_3d_mode="point")

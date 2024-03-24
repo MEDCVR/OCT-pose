@@ -33,4 +33,4 @@ if __name__ == "__main__":
 
     new_volume, keypoint_coordinates = resize_ply_as_npy(points, shape, keypoints=keypoints)
 
-    visualize_volume(new_volume, fake=True, loss_depthwise=False, keypoints=keypoint_coordinates, point_3d_mode="point")
+    visualize_volume(new_volume, keypoints=keypoint_coordinates, point_3d_mode="point")
