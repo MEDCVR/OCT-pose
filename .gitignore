@@ -11,3 +11,4 @@ checkpoint/
 wandb/
 *.STL
 *.csv
+CAD Data/OCT Bounding Box Model/~$*

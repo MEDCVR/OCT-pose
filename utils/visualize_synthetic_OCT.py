@@ -105,9 +105,8 @@ def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray =
     mlab.show()
 
 
-def visualize_stl(filepath, keypoints=None):
-    stl_mesh_data = mesh.Mesh.from_file(filepath)
-    vertices = stl_mesh_data.vectors.reshape((-1, 3))
+def visualize_stl(numpy_stl_mesh, keypoints=None):
+    vertices = numpy_stl_mesh.vectors.reshape((-1, 3))
     faces = np.arange(len(vertices)).reshape((-1, 3))
 
     mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))

@@ -1,6 +1,6 @@
 import numpy as np
-from scipy.ndimage import zoom
 from scipy.spatial.transform import Rotation
+from stl import mesh
 
 
 def rotate_3d_points(points, angles_degrees, center):
@@ -60,3 +60,15 @@ def pad_volume_until_divisible_by(volume: np.ndarray, divisible_by: int):
     pad_width = [(0, divisible_by - r) if r != 0 else (0, 0) for r in remainder]
     # noinspection PyTypeChecker
     return np.pad(volume, pad_width, mode='constant', constant_values=0)
+
+
+def open3d_to_numpy_stl(o3d_mesh):
+    vertices = np.asarray(o3d_mesh.vertices)
+    faces = np.asarray(o3d_mesh.triangles)
+
+    stl_mesh_obj = mesh.Mesh(np.zeros(faces.shape[0], dtype=mesh.Mesh.dtype))
+    for i, f in enumerate(faces):
+        for j in range(3):
+            stl_mesh_obj.vectors[i][j] = vertices[f[j]]
+
+    return stl_mesh_obj
