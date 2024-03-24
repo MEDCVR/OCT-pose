@@ -2,12 +2,13 @@ import os
 
 import numpy as np
 from scipy.ndimage import zoom
+from stl import mesh
 from torch.utils.data import Dataset
 
 from keypoints.keypoint_calculations import calc_targets_np
 from keypoints.keypoint_model import get_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, convert_keypoints_stl_to_volume, remove_corner_cubes
-from utils.util import rotate_3d_points, flip_keypoints
+from utils.util import flip_keypoints
 
 
 class STLKeypointsDataset(Dataset):
@@ -43,7 +44,7 @@ class STLKeypointsDataset(Dataset):
         return filepath, theta1, theta2
 
     def prepare_item(self, filepath, theta1, theta2, mirror=False):
-        volume = convert_stl_to_volume(filepath, resolution=self.size)
+        volume = convert_stl_to_volume(mesh.Mesh.from_file(filepath), resolution=self.size)
         volume = remove_corner_cubes(volume)
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)
