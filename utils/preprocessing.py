@@ -169,7 +169,7 @@ def depth_dependent_attenuation(volume, threshold=0.8, base_attenuation_rate=0.1
     [IMPORTANT] The input volume is expected to have shape (width, height, depth). Although counterintuitive, note that
     the height is considered the depth in this context. Thus, the voxels are attenuated along the height axis.
     """
-    attenuated_volume = volume.copy().astype(np.float32)
+    attenuated_volume = volume.copy()
     width, height, depth = volume.shape
 
     for x in range(width):

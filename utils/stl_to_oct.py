@@ -17,7 +17,7 @@ def convert_stl_to_volume(input_file_path, resolution=100, voxel_size=None, para
     vol, scale, shift = stltovoxel.convert_meshes(meshes, resolution, voxel_size, parallel)
 
     vol = np.transpose(vol, (2, 1, 0))  # something under the hood of stltovoxel.convert_meshes swaps the axes
-    return vol.astype(np.uint8)
+    return vol.astype(np.float32)
 
 
 def convert_keypoints_stl_to_volume(keypoints, stl_file_path, target_shape):
