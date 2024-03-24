@@ -85,48 +85,6 @@ def flip_volume_and_keypoints(volume, keypoints, theta1, flip_option=np.random.r
     return volume.copy(), keypoints, theta1
 
 
-# TODO: Adjust for appropriate sizing (1152, 1936, 28)
-def signal_loss_depthwise(data: np.ndarray):
-    """
-    Remove white voxels below another in each column (depth-wise).
-
-    * Note that an high-res OCT volume is of size (1152, 1936, 1096)
-    where a B-scan is 1152 x 1936 and 1096 is the number of slices.
-
-    * For ISMR we downsampled to (156, 277, 165).
-
-    * Last two values are the OCT enface view.
-
-    Parameters:
-    - data: np.ndarray, 3D array with white or black voxels
-
-    Returns:
-    - processed_data: np.ndarray, array after removing white voxels below another
-    """
-
-    data = data
-
-    # Iterate over each column (depth-wise)
-    for i in range(data.shape[0]):
-        # Find the index of the first white pixel in each column
-        image_slice = data[i, :, :]
-
-        image_slice = image_slice.transpose((1, 0))  # Slice is on its side
-        # plt.imshow(image_slice, cmap='gray')
-        # plt.show()
-
-        first_white_pixel_indices = np.argmax(image_slice > 0.5, axis=0)
-
-        # Set all rows below the first white pixel in each column to zero
-        for col, first_white_row in enumerate(first_white_pixel_indices):
-            image_slice[first_white_row + 1:, col] = 0
-
-        image_slice = image_slice.transpose((1, 0))
-        data[i, :, :] = image_slice
-
-    return data
-
-
 def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
                               white_threshold: int) -> np.ndarray:
     """
@@ -159,7 +117,7 @@ def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
     return image
 
 
-def depth_dependent_attenuation(volume, threshold=0.8, base_attenuation_rate=0.1, depth_attenuation_factor=0.05):
+def signal_loss_depthwise(volume, threshold=0.8, base_attenuation_rate=0.1, depth_attenuation_factor=0.05):
     """
     Attenuate (gradually reduce) the intensity of voxels in the volume based on their depth.
     The attenuation rate is the rate at which the intensity of the voxels is reduced. The base_attenuation_rate is the
@@ -168,6 +126,7 @@ def depth_dependent_attenuation(volume, threshold=0.8, base_attenuation_rate=0.1
     encountered. The attenuation is applied as follows: new_intensity = old_intensity * (1 - attenuation_rate).
     [IMPORTANT] The input volume is expected to have shape (width, height, depth). Although counterintuitive, note that
     the height is considered the depth in this context. Thus, the voxels are attenuated along the height axis.
+    TODO: different depth_attenuation_factor when encountering bright and dark voxels.
     """
     attenuated_volume = volume.copy()
     width, height, depth = volume.shape
@@ -254,7 +213,7 @@ if __name__ == "__main__":
     visualize_volume(volume / 255.0, keypoints=None, point_3d_mode="point")
 
     # Test signal loss depthwise
-    volume = depth_dependent_attenuation(volume)
+    volume = signal_loss_depthwise(volume)
     visualize_volume(volume, keypoints=None, point_3d_mode="point", adjust_black_white=False)
 
     # Test adding noise
