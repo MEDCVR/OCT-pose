@@ -79,7 +79,7 @@ if __name__ == '__main__':
     volume, keypoints, extras = ds[80]
     print(extras)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints)
+    visualize_volume(volume, keypoints=keypoints)
 
     # # Test the calculation assertions
     # for i in range(len(ds)):

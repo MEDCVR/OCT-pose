@@ -232,40 +232,36 @@ if __name__ == "__main__":
     print("theta1:", theta1)
     volume, keypoints, theta1 = flip_volume_and_keypoints(volume, keypoints, theta1)
     print("theta1 after flip:", theta1)
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
 
     # Test re-scaling Normalized to OCT
     volume, _, _ = ds.prepare_item("C:/Data/OCT/STLs Limited Angles/w30_f2.STL", 30, 2, False)
     volume = rescale_norm_to_oct(volume)
     volume = np.flip(volume, axis=1)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume, keypoints=None, point_3d_mode="point")
 
+    # Test re-scaling OCT to Normalized
     volume = np.load("C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set2_1_151.npy")
     volume = adjust_black_white_levels(volume, 130, 160)
     volume = np.transpose(volume, (2, 0, 1))
     volume = np.flip(volume, axis=1)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume / 255.0, keypoints=None, point_3d_mode="point")
 
-    # Test re-scaling OCT to Normalized
     volume = rescale_oct_to_norm(volume)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume / 255.0, keypoints=None, point_3d_mode="point")
 
     # Test signal loss depthwise
     volume = depth_dependent_attenuation(volume)
-    volume = (volume * 255).astype(np.uint8)
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None,
-                     point_3d_mode="point", adjust_black_white=False)
+    visualize_volume(volume, keypoints=None, point_3d_mode="point", adjust_black_white=False)
 
     # Test adding noise
     volume = add_gaussian_noise(volume, mean=0.5, std=0.1)
     volume = add_speckle_noise(volume, mean=0.5, std=0.1)
-    volume = (volume * 255).astype(np.uint8)
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints,
-                     point_3d_mode="point", adjust_black_white=False)
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point", adjust_black_white=False)
 
     # Test removing voxels
     volume = randomly_remove_voxels(volume, percentage=0.99, threshold=0.8)
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume, keypoints=None, point_3d_mode="point")

@@ -111,6 +111,6 @@ if __name__ == "__main__":
     # from utils.visualize_synthetic_OCT import visualize_volume
     # volume = np.zeros((44, 44, 44), dtype=np.int32)
     # volume[0, 0, 0] = 255
-    # visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=np.array([
+    # visualize_volume(volume, keypoints=np.array([
     #     [10.0, 10.0, 10.0], [20.0, 20.0, 20.0], [30.0, 30.0, 30.0], [40.0, 40.0, 40.0], [0.0, 20.0, 0.0]
     # ]))

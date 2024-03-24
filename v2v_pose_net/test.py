@@ -125,5 +125,4 @@ T1: {theta1_avg_error}
 T2: {theta2_avg_error}
 """
 
-    visualize_volume(volume, fake=True, loss_depthwise=False,
-                     keypoints=[(keypoints_gt, (0, 1, 0)), (keypoints_pred, (1, 0, 0))], text=text)
+    visualize_volume(volume, keypoints=[(keypoints_gt, (0, 1, 0)), (keypoints_pred, (1, 0, 0))], text=text)

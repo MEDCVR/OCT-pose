@@ -74,5 +74,5 @@ generate_fake_data()
 # Check what the real and its corresponding fake volume look like
 ###############################################################################
 
-visualize_volume("./GAN_data/fake/Bot1/set2_2.npy", fake=True)
-visualize_volume("./GAN_data/real/Bot1/set2_2.npy", fake=False)
+visualize_volume("./GAN_data/fake/Bot1/set2_2.npy")
+visualize_volume("./GAN_data/real/Bot1/set2_2.npy")
