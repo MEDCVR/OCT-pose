@@ -72,3 +72,8 @@ def open3d_to_numpy_stl(o3d_mesh):
             stl_mesh_obj.vectors[i][j] = vertices[f[j]]
 
     return stl_mesh_obj
+
+
+def trim_volume_to_size(volume, target_size):
+    target_size = tuple(min(volume.shape[i], target_size[i]) for i in range(3))
+    return volume[:target_size[0], :target_size[1], :target_size[2]]

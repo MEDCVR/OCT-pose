@@ -71,6 +71,7 @@ def visualize_volume(vol_np_original: np.ndarray,
 
             heatmap = heatmaps[i]
             x, y, z = np.where(heatmap > 0.1)
+            assert len(x) > 0
             pts = mlab.points3d(x, y, z, np.arange(len(x)), scale_factor=1.0, mode='cube')
             pts.glyph.color_mode = 'color_by_scalar'  # scalars (4th argument) will be used to index lut table below
             pts.glyph.scale_mode = 'data_scaling_off'  # Disable scaling by scalar
