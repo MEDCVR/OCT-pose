@@ -150,6 +150,9 @@ class Visualization(HasTraits):
         vol_np = np.transpose(vol_np, (2, 0, 1))
         vol_np = np.flip(vol_np, axis=1)
 
+        vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
+        # vol_np[:, :60, :] = 0  # Remove the noise at the bot of volume
+
         return vol_np
 
     view = View(
