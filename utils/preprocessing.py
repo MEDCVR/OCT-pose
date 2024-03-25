@@ -4,6 +4,21 @@ from scipy.ndimage import zoom
 from utils.util import flip_keypoints
 
 
+def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
+                      gaussian_noise=True, speckle_noise=True, rescale_to_real=True):
+    if remove_bright_voxels:
+        volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
+    if signal_loss:
+        volume = signal_loss_depthwise(volume)
+    if gaussian_noise:
+        volume = add_gaussian_noise(volume, mean=0.5, std=0.1)
+    if speckle_noise:
+        volume = add_speckle_noise(volume, mean=0.6, std=0.1)
+    if rescale_to_real:
+        volume = rescale_norm_to_oct(volume)
+    return volume
+
+
 def rescale_norm_to_oct(volume, target_depth_resolution=277):
     """
     Rescale the volume from Normalized voxel spacing (every voxel has an equal spacing) to OCT (real/distorted) voxel
@@ -89,53 +104,6 @@ def flip_volume_and_keypoints(volume, keypoints, flip_option=np.random.randint(4
     return volume.copy(), keypoints
 
 
-def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
-                              white_threshold: int) -> np.ndarray:
-    """
-    Apply Black and White level thresholds.
-    For testing to see optimal thresholds,
-    only supply a few slices to speed up process.
-    Args:
-        data (array): Input 3D numpy array data of type uint8.
-        black_threshold (int): Black level threshold in decibels.
-        white_threshold (int): White level threshold in decibels.
-
-    Returns:
-        array: Adjusted image array of type uint8.
-    """
-
-    image = data.astype(np.float32)
-
-    # Apply black and white level threshold
-    # Equivalent to but faster than np.minimum(white_threshold,
-    #                               np.maximum(image, black_threshold))
-    image = np.clip(image, black_threshold, white_threshold)
-
-    # Normalize the thresholded image to [0, 1] range
-    image = (image - black_threshold) / (white_threshold - black_threshold)
-
-    # Convert the normalized image back to the original [0, 255] range
-
-    image = image * 255
-    image = image.astype(np.uint8)
-    return image
-
-
-def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
-                      gaussian_noise=True, speckle_noise=True, rescale_to_real=True):
-    if remove_bright_voxels:
-        volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
-    if signal_loss:
-        volume = signal_loss_depthwise(volume)
-    if gaussian_noise:
-        volume = add_gaussian_noise(volume, mean=0.5, std=0.1)
-    if speckle_noise:
-        volume = add_speckle_noise(volume, mean=0.6, std=0.1)
-    if rescale_to_real:
-        volume = rescale_norm_to_oct(volume)
-    return volume
-
-
 def signal_loss_depthwise(volume, threshold=0.8, base_attenuation_rate=0.1, depth_attenuation_factor=0.05):
     """
     Attenuate (gradually reduce) the intensity of voxels in the volume based on their depth.
@@ -194,6 +162,38 @@ def randomly_remove_voxels(volume, percentage=0.5, threshold=0.8):
     volume[indices_to_remove[:, 0], indices_to_remove[:, 1], indices_to_remove[:, 2]] = 0
 
     return volume
+
+
+def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
+                              white_threshold: int) -> np.ndarray:
+    """
+    Apply Black and White level thresholds.
+    For testing to see optimal thresholds,
+    only supply a few slices to speed up process.
+    Args:
+        data (array): Input 3D numpy array data of type uint8.
+        black_threshold (int): Black level threshold in decibels.
+        white_threshold (int): White level threshold in decibels.
+
+    Returns:
+        array: Adjusted image array of type uint8.
+    """
+
+    image = data.astype(np.float32)
+
+    # Apply black and white level threshold
+    # Equivalent to but faster than np.minimum(white_threshold,
+    #                               np.maximum(image, black_threshold))
+    image = np.clip(image, black_threshold, white_threshold)
+
+    # Normalize the thresholded image to [0, 1] range
+    image = (image - black_threshold) / (white_threshold - black_threshold)
+
+    # Convert the normalized image back to the original [0, 255] range
+
+    image = image * 255
+    image = image.astype(np.uint8)
+    return image
 
 
 if __name__ == "__main__":
