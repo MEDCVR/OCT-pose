@@ -24,6 +24,8 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 # Configurations
 @dataclass(frozen=True)
 class Config(BaseConfig):
+    data_root: str = "C:/Data/OCT/Synthetic OCT"
+
     checkpoint_path: str = 'checkpoint/keypoints/epoch85.pth'
     batch_size: int = 1
 
@@ -46,8 +48,7 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
-                                    output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
+    transform_kps_partial = partial(transform_keypoints, config=config)
     test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
@@ -56,8 +57,7 @@ if __name__ == '__main__':
     #######################################################################################
     # Model
     print('==> Constructing model ..')
-    net = V2VModel(input_channels=1, output_channels=config.output_channels,
-                   keypoints=config.keypoints, volume_size=config.input_size)
+    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     net = net.to(config.device, config.dtype)
     net.eval()
 
@@ -68,7 +68,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Testing
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, subset="test") \
         if config.keypoints else MetricsCalcRegression()
     time_accum = 0
 
