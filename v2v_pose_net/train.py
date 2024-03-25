@@ -45,9 +45,11 @@ def uniform_split(dataset, validation_size):
 
 
 def transform_keypoints(volume, keypoints, config):
-    # volume, keypoints = flip_volume_and_keypoints(volume, keypoints, flip_option=4)
-    # volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=False,
-    #                            gaussian_noise=False, speckle_noise=False, rescale_to_real=False)
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.input_size)
 
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
@@ -83,10 +85,12 @@ def transform_keypoints(volume, keypoints, config):
     }
 
 
-def transform_regression(volume, keypoints):
-    # volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
-    # volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=True,
-    #                            gaussian_noise=True, speckle_noise=True, rescale_to_real=True)
+def transform_regression(volume, keypoints, config):
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.input_size)
 
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
@@ -124,7 +128,7 @@ if __name__ == '__main__':
         name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
         config=asdict(config),
         tags=["synthetic-dataset", "V2V Pose Net"],
-        # mode="disabled",
+        mode="disabled",
     )
 
     #######################################################################################
@@ -139,11 +143,11 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, config=config)
+    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
     # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
     #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
     dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
-                                  transform=transform_kps_partial if config.keypoints else transform_regression)
+                                  transform=transform_partial)
 
     train_set, val_set = uniform_split(dataset, config.val_split)
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])

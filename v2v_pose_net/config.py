@@ -63,6 +63,14 @@ class BaseConfig:
     theta1_weight: float = 0.0
     theta2_weight: float = 0.0
 
+    # Data Augmentation and Preprocessing to make the data more realistic
+    random_flip: bool = False
+    remove_bright_voxels: bool = False
+    signal_loss_depthwise: bool = False
+    gaussian_noise: bool = False
+    speckle_noise: bool = False
+    rescale_to_oct: bool = False
+
     def __post_init__(self):
         if self.device == torch.device('cuda'):
             torch.backends.cudnn.enabled = True
