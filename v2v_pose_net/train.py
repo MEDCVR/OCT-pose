@@ -13,6 +13,8 @@ from tqdm import tqdm
 from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from datasets.stl_keypoints_dataset import STLKeypointsDataset
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
@@ -42,7 +44,11 @@ def uniform_split(dataset, validation_size):
     return train_dataset, val_dataset
 
 
-def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
+def transform_keypoints(volume, keypoints, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
+    # volume, keypoints = flip_volume_and_keypoints(volume, keypoints, flip_option=4)
+    # volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=False,
+    #                            gaussian_noise=False, speckle_noise=False, rescale_to_real=False)
+
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
@@ -53,27 +59,40 @@ def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mix
     else:
         heatmap = generate_heatmap(keypoints, volume_size, pool_factor, std=1.7)
 
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
     if mixed_loss_enabled:
         # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
         target = TensorDict({
             "heatmap": torch.from_numpy(heatmap),
             "keypoints": torch.from_numpy(keypoints),
-            "position": torch.from_numpy(extras["position"]),
-            "orientation": torch.from_numpy(extras["orientation"]),
-            "theta1": torch.from_numpy(np.array(extras["theta1"])),
-            "theta2": torch.from_numpy(np.array(extras["theta2"])),
+            "position": torch.from_numpy(position),
+            "orientation": torch.from_numpy(orientation),
+            "theta1": torch.from_numpy(np.array(theta1)),
+            "theta2": torch.from_numpy(np.array(theta2)),
         })
     else:
         target = torch.from_numpy(heatmap)
 
-    return torch.from_numpy(volume), target, extras
+    return torch.from_numpy(volume), target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
 
 
-def transform_regression(volume, keypoints, extras):
+def transform_regression(volume, keypoints):
+    # volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    # volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=True,
+    #                            gaussian_noise=True, speckle_noise=True, rescale_to_real=True)
+
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
 
-    position, orientation, theta1, theta2 = \
-        extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
     target = np.zeros(8, dtype=np.float64)
     target[:3] = position
@@ -81,7 +100,13 @@ def transform_regression(volume, keypoints, extras):
     target[6] = theta1
     target[7] = theta2
 
-    return torch.from_numpy(volume), torch.from_numpy(target), extras
+    return torch.from_numpy(volume), torch.from_numpy(target), {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
 
 
 #######################################################################################
