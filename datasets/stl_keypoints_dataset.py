@@ -61,27 +61,18 @@ class STLKeypointsDataset(Dataset):
             keypoints = flip_keypoints(keypoints, volume.shape, axis=0)
             theta1 = -theta1
 
-        position_calc, orientation_calc, theta1_calc, theta2_calc = calc_targets_np(keypoints)
-
         # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
         #  and the ground-truth angles. Due to this error, we should use the calculated angles as the ground-truth
         #  for the model training.
-        if not np.isclose(theta1, theta1_calc, atol=7.0):
+        position_calc, orientation_calc, theta1_calc, theta2_calc = calc_targets_np(keypoints)
+        if not np.isclose(theta1, theta1_calc, atol=1.0):
             print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calc}")
-        if not np.isclose(theta2, theta2_calc, atol=3.0):
+        if not np.isclose(theta2, theta2_calc, atol=1.0):
             print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calc}")
 
-        extras = {
-            "position": position_calc,
-            "orientation": orientation_calc,
-            "theta1": theta1_calc,
-            "theta2": theta2_calc,
-            "keypoints": keypoints,
-        }
-
         if self.transform:
-            return self.transform(volume, keypoints, extras)
-        return volume, keypoints, extras
+            return self.transform(volume, keypoints)
+        return volume, keypoints
 
     @staticmethod
     def _resize(volume, size):
@@ -108,10 +99,10 @@ if __name__ == '__main__':
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
-    volume, keypoints, extras = ds[300 + 700]
+    volume, keypoints = ds[300 + 700]
 
     # theta1, theta2 = 30, 70
-    # volume, keypoints, extras = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
+    # volume, keypoints = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
 
     # volume = pad_volume_until_divisible_by(volume, 100)
 

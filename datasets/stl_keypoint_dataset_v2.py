@@ -8,7 +8,7 @@ from torch.utils.data import Dataset
 
 from keypoints.keypoint_model import get_and_transform_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
-from utils.util import rescale_keypoints, open3d_to_numpy_stl
+from utils.util import rescale_keypoints, open3d_to_numpy_stl, trim_volume_to_size
 
 
 class STLKeypointsDataset(Dataset):
@@ -26,6 +26,7 @@ class STLKeypointsDataset(Dataset):
         stl_mesh, keypoints = self.get_stl(idx)
 
         volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
+        # volume = trim_volume_to_size(volume, (134, 83, 200))
         volume = remove_corner_cubes(volume)
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)

@@ -157,7 +157,7 @@ if __name__ == '__main__':
     input_size = 88
 
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=input_size, resize_to_cube=True)
-    volume, keypoints, extra = ds[0]
+    volume, keypoints = ds[0]
 
     # heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
     heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
