@@ -5,7 +5,8 @@ from utils.util import flip_keypoints
 
 
 def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
-                      gaussian_noise=True, speckle_noise=True, rescale_to_real=True):
+                      gaussian_noise=True, speckle_noise=True, rescale_to_oct=True,
+                      rescale_target_resolution=300):
     if remove_bright_voxels:
         volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
     if signal_loss:
@@ -14,8 +15,8 @@ def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
         volume = add_gaussian_noise(volume, mean=0.5, std=0.1)
     if speckle_noise:
         volume = add_speckle_noise(volume, mean=0.6, std=0.1)
-    if rescale_to_real:
-        volume = rescale_norm_to_oct(volume)
+    if rescale_to_oct:
+        volume = rescale_norm_to_oct(volume, rescale_target_resolution)
     return volume
 
 
@@ -239,6 +240,6 @@ if __name__ == "__main__":
     # Test synthetic to real #######################################################################
     volume, _ = ds[400]
     volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=False,
-                               gaussian_noise=False, speckle_noise=False, rescale_to_real=True)
+                               gaussian_noise=False, speckle_noise=False, rescale_to_oct=True)
     visualize_volume(volume, keypoints=None, point_3d_mode="point", adjust_black_white=False)
     ###############################################################################################
