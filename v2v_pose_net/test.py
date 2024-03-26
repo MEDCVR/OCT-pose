@@ -14,7 +14,7 @@ from datasets.ismr_dataset import ISMRSampleType
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from train import transform_keypoints, transform_regression
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
