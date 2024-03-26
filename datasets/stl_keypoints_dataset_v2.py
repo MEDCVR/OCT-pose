@@ -84,7 +84,7 @@ class STLKeypointsDataset(Dataset):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_stl, visualize_volume
+    from utils.vis_util import visualize_stl, visualize_volume
 
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")

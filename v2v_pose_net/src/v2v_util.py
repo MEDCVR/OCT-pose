@@ -151,7 +151,7 @@ class TensorDict(dict):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from datasets.stl_keypoints_dataset import STLKeypointsDataset
 
     input_size = 88

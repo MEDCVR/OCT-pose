@@ -92,7 +92,7 @@ class STLKeypointsDataset(Dataset):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from utils.util import pad_volume_until_divisible_by
 
     # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
