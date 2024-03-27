@@ -16,6 +16,7 @@ from keypoints.keypoint_calculations import calc_targets_np
 from train import transform_keypoints, transform_regression
 from utils.vis_util import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
@@ -56,6 +57,8 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Model
+    coordinate_adjuster = CoordinateAdjuster(test_set.get_input_size(), config.coordinate_adjuster_scale_factor)
+
     print('==> Constructing model ..')
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     net = net.to(config.device, config.dtype)
@@ -68,7 +71,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Testing
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, subset="test") \
+    metrics_calc = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, subset="test") \
         if config.keypoints else MetricsCalcRegression()
     time_accum = 0
 
@@ -106,7 +109,7 @@ if __name__ == '__main__':
     keypoints_gt = extra["keypoints"]
 
     outputs = outputs.detach().cpu().numpy()
-    keypoints_pred = extract_coord_from_output(outputs, config.pool_factor)
+    keypoints_pred = extract_coord_from_output(outputs, coordinate_adjuster)
     keypoints_pred = keypoints_pred[0]  # remove batch dimension
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints_pred)
