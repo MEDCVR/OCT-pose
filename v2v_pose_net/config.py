@@ -21,7 +21,7 @@ class BaseConfig:
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
     data_root: str = "/gpfs/space/home/zaliznyi/data/STLs"
-    # data_root: str = "C:/Data/OCT/STLs"
+    # data_root: str = "C:/Data/OCT/STLs Limited Angles"
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
@@ -46,8 +46,7 @@ class BaseConfig:
 
     input_size: int = 88
     resize_to_cube: bool = False if keypoints else True
-    pool_factor: int = 2
-    output_size: int = input_size // pool_factor
+    pool_factor: int = 1
     output_channels: int = 6 if keypoints else 8
 
     # Mixed Loss is only supported for the keypoints model.

@@ -74,6 +74,10 @@ class STLKeypointsDataset(Dataset):
             return self.transform(volume, keypoints)
         return volume, keypoints
 
+    def get_input_size(self):
+        volume_shape = self.__getitem__(0)[0].shape
+        return volume_shape[-3:]
+
     @staticmethod
     def _resize(volume, size):
         volume = volume * 255.0

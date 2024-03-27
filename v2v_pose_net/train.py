@@ -128,7 +128,7 @@ if __name__ == '__main__':
         name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
         config=asdict(config),
         tags=["synthetic-dataset", "V2V Pose Net"],
-        mode="disabled",
+        # mode="disabled",
     )
 
     #######################################################################################
@@ -164,7 +164,7 @@ if __name__ == '__main__':
 
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     if config.mixed_loss:
-        net = SoftArgMaxHead(net, config.output_channels, config.output_size,
+        net = SoftArgMaxHead(net, config.output_channels, dataset.get_input_size(),
                              config.pool_factor, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 

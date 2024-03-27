@@ -52,12 +52,15 @@ class SoftArgMax(nn.Module):
 
 
 class SoftArgMaxHead(nn.Module):
-    def __init__(self, model: nn.Module, out_channels: int, output_size: int,
+    def __init__(self, model: nn.Module, out_channels: int, output_size: int | tuple[int, int, int],
                  pool_factor: int, softmax_temperature_init: float):
         super(SoftArgMaxHead, self).__init__()
+
+        if isinstance(output_size, int):
+            output_size = (output_size, output_size, output_size)
+
         self.model = model
-        self.softargmax = SoftArgMax(out_channels, (output_size, output_size, output_size),
-                                     softmax_temperature_init)
+        self.softargmax = SoftArgMax(out_channels, output_size, softmax_temperature_init)
         self.pool_factor = pool_factor
 
     def forward(self, x):

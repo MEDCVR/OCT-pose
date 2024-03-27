@@ -21,7 +21,7 @@ def generate_heatmap(keypoint_coordinates, input_size, pool_factor, std):
     if isinstance(input_size, tuple) or isinstance(input_size, list):
         input_size = np.array(input_size)
 
-    output_size = input_size // pool_factor
+    output_size = input_size
     keypoint_coordinates = keypoint_coordinates / pool_factor
 
     heatmap = np.zeros((keypoint_coordinates.shape[0], output_size[0], output_size[1], output_size[2]))
@@ -97,7 +97,7 @@ def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
     if isinstance(input_size, tuple) or isinstance(input_size, list):
         input_size = np.array(input_size)
 
-    output_size = input_size // pool_factor
+    output_size = input_size
     keypoint_coordinates = keypoint_coordinates / pool_factor
 
     box_coords = point_to_box_coords(keypoint_coordinates)  # (K, 8, 3)
@@ -156,10 +156,10 @@ if __name__ == '__main__':
 
     input_size = 88
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=input_size, resize_to_cube=True)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=input_size, resize_to_cube=True)
     volume, keypoints = ds[0]
 
-    # heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
-    heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
+    heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
+    # heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
 
     visualize_volume(volume, keypoints=keypoints, heatmaps=heatmap, point_3d_mode="point")
