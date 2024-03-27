@@ -122,6 +122,7 @@ class V2VModel(nn.Module):
         if self.keypoints:
             self.back_layers = nn.Sequential(
                 Res3DBlock(32, 32),
+                Upsample3DBlock(32, 32, 2, 2),
                 Basic3DBlock(32, 32, 1),
                 Basic3DBlock(32, 32, 1),
             )
