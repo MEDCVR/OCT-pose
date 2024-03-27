@@ -19,6 +19,7 @@ from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.loss import MixedLoss
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
@@ -56,10 +57,11 @@ def transform_keypoints(volume, keypoints, config):
     volume = volume[np.newaxis, :]
 
     volume_size = volume.shape[-3:]
+    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
     if config.one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints, volume_size, config.pool_factor)
+        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
     else:
-        heatmap = generate_heatmap(keypoints, volume_size, config.pool_factor, std=1.7)
+        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
@@ -162,10 +164,12 @@ if __name__ == '__main__':
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
+    coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
+
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     if config.mixed_loss:
         net = SoftArgMaxHead(net, config.output_channels, dataset.get_input_size(),
-                             config.pool_factor, config.softargmax_softmax_temperature_init)
+                             coordinate_adjuster, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 
     if config.mixed_loss:
@@ -198,9 +202,9 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc_train = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "train") \
+    metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
         if config.keypoints else MetricsCalcRegression()
-    metrics_calc_val = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "val") \
+    metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
         if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,

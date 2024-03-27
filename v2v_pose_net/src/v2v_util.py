@@ -4,17 +4,16 @@ import torch
 
 # TODO: do we really need center offset in generate_heatmap and extract_coord_from_output?
 #  Update: Yes, we need it. In fact, we should consider discretizing keypoints when converting from STL
-def generate_heatmap(keypoint_coordinates, input_size, pool_factor, std):
+def generate_heatmap(keypoint_coordinates, input_size, coordinate_adjuster, std):
     """
     Generate heatmap for keypoint coordinates using a Gaussian blob.
     :param keypoint_coordinates: ndarray [N, 3] keypoint coordinates
     :param input_size: int|tuple(int, int, int)|ndarray(int, int, int) input volume size
-    :param pool_factor: int determines how the output heatmap size is different from the input volume size
-    (e.g. if input volume size is 88x88x88 and pool factor is 2, then the heatmap will be 44x44x44)
+    :param coordinate_adjuster: @see CoordinateAdjuster
     :param std: used in the Gaussian function to control the spread of the heatmap around each keypoint.
     A smaller std value will result in a more concentrated heatmap around the keypoints, while
     a larger std value will spread the heatmap more widely.
-    :return heatmap of size input_size // pool_factor normalized in range [0, 1].
+    :return heatmap of size input_size normalized in range [0, 1].
     """
     if isinstance(input_size, int):
         input_size = (input_size, input_size, input_size)
@@ -22,7 +21,7 @@ def generate_heatmap(keypoint_coordinates, input_size, pool_factor, std):
         input_size = np.array(input_size)
 
     output_size = input_size
-    keypoint_coordinates = keypoint_coordinates / pool_factor
+    keypoint_coordinates = coordinate_adjuster.squeeze(keypoint_coordinates)
 
     heatmap = np.zeros((keypoint_coordinates.shape[0], output_size[0], output_size[1], output_size[2]))
 
@@ -78,7 +77,7 @@ def probabilities_for_box_coords(point, box_coords):
     return prob
 
 
-def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
+def generate_heatmap_onehot(keypoint_coordinates, input_size, coordinate_adjuster):
     """
     Generate heatmap for keypoint coordinates
     During discretization, the coordinates lose precision, e.g. 4.5 is truncated to 4. To mitigate this issue,
@@ -88,9 +87,9 @@ def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
 
     :param keypoint_coordinates: ndarray [N, 3] keypoint coordinates
     :param input_size: int|tuple(int, int, int)|ndarray(int, int, int) input volume size
-    :param pool_factor: int determines how the output heatmap size is different from the input volume size
+    :param coordinate_adjuster: @see CoordinateAdjuster
     (e.g. if input volume size is 88x88x88 and pool factor is 2, then the heatmap will be 44x44x44)
-    :return heatmap of size input_size // pool_factor normalized in range [0, 1].
+    :return heatmap of size input_size normalized in range [0, 1].
     """
     if isinstance(input_size, int):
         input_size = (input_size, input_size, input_size)
@@ -98,7 +97,7 @@ def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
         input_size = np.array(input_size)
 
     output_size = input_size
-    keypoint_coordinates = keypoint_coordinates / pool_factor
+    keypoint_coordinates = coordinate_adjuster.squeeze(keypoint_coordinates)
 
     box_coords = point_to_box_coords(keypoint_coordinates)  # (K, 8, 3)
     box_probabilities = probabilities_for_box_coords(keypoint_coordinates, box_coords)  # (K, 8)
@@ -111,13 +110,12 @@ def generate_heatmap_onehot(keypoint_coordinates, input_size, pool_factor):
     return heatmap
 
 
-def extract_coord_from_output(output, pool_factor, center=True):
+def extract_coord_from_output(output, coordinate_adjuster, center=True):
     """
     Extracts discrete coordinates from the output of the network by taking the maximum
     value in each channel (keypoint) of the heatmap.
     :param output: shape (batch, jointNum, volumeSize, volumeSize, volumeSize)
-    :param pool_factor: int determines how output heatmap size is different from the input volume size
-    (e.g. if volume is 88x88x88 and heatmap is 44x44x44, then pool_factor is 2)
+    :param coordinate_adjuster: @see CoordinateAdjuster
     :param center: if True, add 0.5, default is true
     return: shape (batch, jointNum, 3)
     """
@@ -135,7 +133,7 @@ def extract_coord_from_output(output, pool_factor, center=True):
     if center:
         xyz_output = xyz_output + 0.5
 
-    xyz_output *= pool_factor
+    xyz_output = coordinate_adjuster.unsqueeze(xyz_output)
 
     return xyz_output
 
@@ -153,13 +151,16 @@ class TensorDict(dict):
 if __name__ == '__main__':
     from utils.vis_util import visualize_volume
     from datasets.stl_keypoints_dataset import STLKeypointsDataset
+    from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 
     input_size = 88
 
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=input_size, resize_to_cube=True)
     volume, keypoints = ds[0]
 
-    heatmap = generate_heatmap(keypoints, input_size=input_size, pool_factor=1, std=1.7)
-    # heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, pool_factor=1)
+    adjuster = CoordinateAdjuster(input_size, scale_factor=1.0)
+
+    heatmap = generate_heatmap(keypoints, input_size=input_size, coordinate_adjuster=adjuster, std=1.7)
+    # heatmap = generate_heatmap_onehot(keypoints, input_size=input_size, coordinate_adjuster=adjuster)
 
     visualize_volume(volume, keypoints=keypoints, heatmaps=heatmap, point_3d_mode="point")
