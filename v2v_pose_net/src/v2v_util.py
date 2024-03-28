@@ -2,8 +2,6 @@ import numpy as np
 import torch
 
 
-# TODO: do we really need center offset in generate_heatmap and extract_coord_from_output?
-#  Update: Yes, we need it. In fact, we should consider discretizing keypoints when converting from STL
 def generate_heatmap(keypoint_coordinates, input_size, coordinate_adjuster, std):
     """
     Generate heatmap for keypoint coordinates using a Gaussian blob.
@@ -29,7 +27,7 @@ def generate_heatmap(keypoint_coordinates, input_size, coordinate_adjuster, std)
     d3output_x, d3output_y, d3output_z = np.meshgrid(
         np.arange(output_size[0]), np.arange(output_size[1]), np.arange(output_size[2]), indexing='ij')
 
-    center_offset = 0.5  # use center of cell
+    center_offset = 0.5  # use center of cell TODO: check performance without center_offset
     for i in range(keypoint_coordinates.shape[0]):
         xi, yi, zi = keypoint_coordinates[i]
         assert 0 <= xi < output_size[0] and 0 <= yi < output_size[1] and 0 <= zi < output_size[2]

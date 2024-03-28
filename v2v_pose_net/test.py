@@ -10,10 +10,9 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from config import BaseConfig
-from datasets.ismr_dataset import ISMRSampleType
-from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
+from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
-from train import transform_keypoints, transform_regression
+from train import transform_keypoints, uniform_split, transform_regression
 from utils.vis_util import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
@@ -25,9 +24,9 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 # Configurations
 @dataclass(frozen=True)
 class Config(BaseConfig):
-    data_root: str = "C:/Data/OCT/Synthetic OCT"
+    data_root: str = "C:/Data/OCT/STLs"
 
-    checkpoint_path: str = 'checkpoint/keypoints/epoch85.pth'
+    checkpoint_path: str = 'checkpoint/keypoints/epoch4.pth'
     batch_size: int = 1
 
     mixed_loss: bool = False
@@ -49,15 +48,16 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, config=config)
-    test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
-                                    transform=transform_kps_partial if config.keypoints else transform_regression)
+    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
+    dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
+                                  transform=transform_partial)
+    _, test_set = uniform_split(dataset, config.val_split, {62, 299, 368, 401, 405, 442, 562, 618})
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
                              shuffle=False, num_workers=config.loader_num_workers)
 
     #######################################################################################
     # Model
-    coordinate_adjuster = CoordinateAdjuster(test_set.get_input_size(), config.coordinate_adjuster_scale_factor)
+    coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     print('==> Constructing model ..')
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
@@ -87,15 +87,14 @@ if __name__ == '__main__':
             metrics_calc(outputs, targets, extra)
         metrics_calc.log_epoch()
         run.log({"Execution Time Average": time_accum / len(test_loader)})
+        print(f"Execution Time Average: {time_accum / len(test_loader)}")
 
     #######################################################################################
     # Inference and Visualization
 
     # Prepare data
-    filepath = "set9_2_52.npy"
-    sample_type = ISMRSampleType.Side1
-    # inputs, targets, extra = test_set.prepare_item(*transform_ismr_angles(filepath, sample_type))
-    inputs, targets, extra = test_set.prepare_item(*test_set.get_item_by_name(sample_type, filepath))
+    idx = 0
+    inputs, targets, extra = test_set[idx]
 
     # Inference
     with torch.no_grad():
@@ -121,7 +120,7 @@ if __name__ == '__main__':
     theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
     theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
 
-    text = f"""Errors for {sample_type.name} - {filepath}
+    text = f"""Errors for Sample {idx}
 Pos: {position_avg_dist_error}
 Ornt: {orientation_avg_error}
 T1: {theta1_avg_error}
