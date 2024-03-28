@@ -26,8 +26,13 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 class Config(BaseConfig):
     data_root: str = "C:/Data/OCT/STLs"
 
-    checkpoint_path: str = 'checkpoint/keypoints/epoch4.pth'
+    keypoints: bool = True
+
+    checkpoint_path: str = f"checkpoint/{'keypoints' if keypoints else 'regression'}/epoch4.pth"
+
     batch_size: int = 1
+
+    output_channels: int = 6 if keypoints else 8
 
     mixed_loss: bool = False
 
@@ -72,7 +77,7 @@ if __name__ == '__main__':
     #######################################################################################
     # Testing
     metrics_calc = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, subset="test") \
-        if config.keypoints else MetricsCalcRegression()
+        if config.keypoints else MetricsCalcRegression(subset="test")
     time_accum = 0
 
     with torch.no_grad():
