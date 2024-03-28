@@ -7,22 +7,21 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from config import BaseConfig
-from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
-from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+from v2v_pose_net.src.loss import MixedLoss
+from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
-from v2v_pose_net.src.softargmax import SoftArgMaxHead
 
 
 def uniform_split(dataset, validation_size, corrupt_indices=None):
@@ -148,8 +147,6 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
-    # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
-    #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
     dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
                                   transform=transform_partial)
 
@@ -205,9 +202,9 @@ if __name__ == '__main__':
     print('==> Training ..')
 
     metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
-        if config.keypoints else MetricsCalcRegression()
+        if config.keypoints else MetricsCalcRegression("train")
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
-        if config.keypoints else MetricsCalcRegression()
+        if config.keypoints else MetricsCalcRegression("val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc_train)

@@ -146,7 +146,7 @@ class V2VModel(nn.Module):
                 nn.Flatten(),
             )
 
-            self.output_layer = nn.Linear(4000, output_channels)
+            self.output_layer = nn.Linear(960, output_channels)
 
         self._initialize_weights()
 
