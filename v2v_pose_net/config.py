@@ -36,10 +36,10 @@ class BaseConfig:
     keypoints: bool = True
 
     save_checkpoint: bool = True
-    checkpoint_per_epochs: int = 5
+    checkpoint_per_epochs: int = 1
     checkpoint_dir: str = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
 
-    epochs_num: int = 3
+    epochs_num: int = 5
     batch_size: int = 25
     lr: float = 1e-4
     val_split: float = 0.2
