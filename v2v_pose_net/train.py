@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
-from datasets.stl_keypoints_dataset import STLKeypointsDataset
+from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by
@@ -25,7 +25,7 @@ from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot,
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 
 
-def uniform_split(dataset, validation_size):
+def uniform_split(dataset, validation_size, corrupt_indices=None):
     train_indices = []
     val_indices = []
 
@@ -34,6 +34,8 @@ def uniform_split(dataset, validation_size):
     val_every_nth = total_size // val_size
 
     for idx in range(len(dataset)):
+        if corrupt_indices and idx in corrupt_indices:
+            continue  # Skip corrupt indices
         if idx % val_every_nth == 0:
             val_indices.append(idx)
         else:
@@ -151,7 +153,7 @@ if __name__ == '__main__':
     dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
                                   transform=transform_partial)
 
-    train_set, val_set = uniform_split(dataset, config.val_split)
+    train_set, val_set = uniform_split(dataset, config.val_split, {62, 299, 368, 401, 405, 442, 562, 618})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
 
