@@ -86,14 +86,14 @@ class MetricsCalcKeypoints:
         ax.legend()
         ax.set_xlabel('Maximum allowed distance to GT (mm)')
         ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({f"{self.subset}/Distance Accuracies Epoch {self.epoch}": ax})
+        self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
 
         self.accuracies = None
 
 
 class MetricsCalcRegression:
-    def __init__(self):
-        pass
+    def __init__(self, subset):
+        self.subset = subset
 
     def __call__(self, outputs, targets, extras):
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -115,10 +115,10 @@ class MetricsCalcRegression:
         theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
 
         return {
-            "position_avg_dist_error": position_avg_dist_error,
-            "orientation_avg_error": orientation_avg_error,
-            "theta1_avg_error": theta1_avg_error,
-            "theta2_avg_error": theta2_avg_error,
+            f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
+            f"{self.subset}/orientation_avg_error": orientation_avg_error,
+            f"{self.subset}/theta1_avg_error": theta1_avg_error,
+            f"{self.subset}/theta2_avg_error": theta2_avg_error,
         }
 
     def log_epoch(self):
