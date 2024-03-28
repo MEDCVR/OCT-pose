@@ -4,20 +4,16 @@ from stl import mesh
 from utils.util import rescale_keypoints
 
 
-def convert_stl_to_volume(input_file_path, resolution=100, voxel_size=None, parallel=False):
+def convert_stl_to_volume(numpy_stl_mesh, resolution=100, voxel_size=None, parallel=False):
     """
     Convert STL to voxel volume. @see stltovoxel.convert_files for the original implementation.
     """
-    meshes = []
-
-    mesh_obj = mesh.Mesh.from_file(input_file_path)
-    org_mesh = np.hstack((mesh_obj.v0[:, np.newaxis], mesh_obj.v1[:, np.newaxis], mesh_obj.v2[:, np.newaxis]))
-    meshes.append(org_mesh)
-
+    meshes = [np.hstack(
+        (numpy_stl_mesh.v0[:, np.newaxis], numpy_stl_mesh.v1[:, np.newaxis], numpy_stl_mesh.v2[:, np.newaxis])
+    )]
     vol, scale, shift = stltovoxel.convert_meshes(meshes, resolution, voxel_size, parallel)
-
     vol = np.transpose(vol, (2, 1, 0))  # something under the hood of stltovoxel.convert_meshes swaps the axes
-    return vol.astype(np.uint8)
+    return vol.astype(np.float32)
 
 
 def convert_keypoints_stl_to_volume(keypoints, stl_file_path, target_shape):
@@ -39,7 +35,7 @@ def remove_corner_cubes(volume, cube_size=8):
 
 if __name__ == "__main__":
     from keypoints.keypoint_model import get_keypoints
-    from utils.visualize_synthetic_OCT import visualize_volume, visualize_stl
+    from utils.vis_util import visualize_volume, visualize_stl
     from utils.util import rotate_3d_points
 
     filepath = "C:/Data/SolidWorks/OCT Bounding Box Model/STLs/STLsw50_f50.STL"
@@ -49,10 +45,10 @@ if __name__ == "__main__":
     keypoints = rotate_3d_points(keypoints, [0, 0, 180], gripper_origin)
     keypoints = keypoints + np.array(gripper_origin)
 
-    visualize_stl(filepath, keypoints=keypoints)
+    visualize_stl(mesh.Mesh.from_file(filepath), keypoints=keypoints)
 
-    volume = convert_stl_to_volume(filepath, resolution=200)
+    volume = convert_stl_to_volume(mesh.Mesh.from_file(filepath), resolution=200)
     volume = remove_corner_cubes(volume)
     keypoints = convert_keypoints_stl_to_volume(keypoints, filepath, volume.shape)
 
-    visualize_volume(volume, keypoints=keypoints, fake=True, loss_depthwise=False, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

@@ -69,7 +69,7 @@ class ISMRKeypointsDataset(ISMRDataset):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from keypoints.keypoint_model import get_keypoints
     from utils.util import rotate_3d_points
 
@@ -79,7 +79,7 @@ if __name__ == '__main__':
     volume, keypoints, extras = ds[80]
     print(extras)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints)
+    visualize_volume(volume, keypoints=keypoints)
 
     # # Test the calculation assertions
     # for i in range(len(ds)):

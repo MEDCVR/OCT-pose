@@ -3,7 +3,7 @@ import numpy as np
 from scipy.ndimage import binary_dilation
 from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
 from utils.pt_to_OCT import resize_and_save_ply_as_npy
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_volume
 import os
 
 

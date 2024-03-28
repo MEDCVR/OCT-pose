@@ -14,8 +14,9 @@ from datasets.ismr_dataset import ISMRSampleType
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from train import transform_keypoints, transform_regression
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_volume
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
@@ -24,6 +25,8 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 # Configurations
 @dataclass(frozen=True)
 class Config(BaseConfig):
+    data_root: str = "C:/Data/OCT/Synthetic OCT"
+
     checkpoint_path: str = 'checkpoint/keypoints/epoch85.pth'
     batch_size: int = 1
 
@@ -46,8 +49,7 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor,
-                                    output_size=config.output_size, mixed_loss_enabled=config.mixed_loss)
+    transform_kps_partial = partial(transform_keypoints, config=config)
     test_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
                                     transform=transform_kps_partial if config.keypoints else transform_regression)
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
@@ -55,9 +57,10 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Model
+    coordinate_adjuster = CoordinateAdjuster(test_set.get_input_size(), config.coordinate_adjuster_scale_factor)
+
     print('==> Constructing model ..')
-    net = V2VModel(input_channels=1, output_channels=config.output_channels,
-                   keypoints=config.keypoints, volume_size=config.input_size)
+    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     net = net.to(config.device, config.dtype)
     net.eval()
 
@@ -68,7 +71,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Testing
-    metrics_calc = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss) \
+    metrics_calc = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, subset="test") \
         if config.keypoints else MetricsCalcRegression()
     time_accum = 0
 
@@ -106,7 +109,7 @@ if __name__ == '__main__':
     keypoints_gt = extra["keypoints"]
 
     outputs = outputs.detach().cpu().numpy()
-    keypoints_pred = extract_coord_from_output(outputs, config.pool_factor)
+    keypoints_pred = extract_coord_from_output(outputs, coordinate_adjuster)
     keypoints_pred = keypoints_pred[0]  # remove batch dimension
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints_pred)
@@ -125,5 +128,4 @@ T1: {theta1_avg_error}
 T2: {theta2_avg_error}
 """
 
-    visualize_volume(volume, fake=True, loss_depthwise=False,
-                     keypoints=[(keypoints_gt, (0, 1, 0)), (keypoints_pred, (1, 0, 0))], text=text)
+    visualize_volume(volume, keypoints=[(keypoints_gt, (0, 1, 0)), (keypoints_pred, (1, 0, 0))], text=text)

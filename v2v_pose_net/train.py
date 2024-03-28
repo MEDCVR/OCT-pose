@@ -12,17 +12,20 @@ from tqdm import tqdm
 
 from config import BaseConfig
 from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
-from datasets.stl_keypoints_dataset import STLKeypointsDataset
+from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.loss import MixedLoss
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 
 
-def uniform_split(dataset, validation_size):
+def uniform_split(dataset, validation_size, corrupt_indices=None):
     train_indices = []
     val_indices = []
 
@@ -31,6 +34,8 @@ def uniform_split(dataset, validation_size):
     val_every_nth = total_size // val_size
 
     for idx in range(len(dataset)):
+        if corrupt_indices and idx in corrupt_indices:
+            continue  # Skip corrupt indices
         if idx % val_every_nth == 0:
             val_indices.append(idx)
         else:
@@ -42,38 +47,60 @@ def uniform_split(dataset, validation_size):
     return train_dataset, val_dataset
 
 
-def transform_keypoints(volume, keypoints, extras, pool_factor, output_size, mixed_loss_enabled, one_hot_heatmap):
+def transform_keypoints(volume, keypoints, config):
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
 
     volume_size = volume.shape[-3:]
-    if one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints, volume_size, pool_factor)
+    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
+    if config.one_hot_heatmap:
+        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
     else:
-        heatmap = generate_heatmap(keypoints, volume_size, pool_factor, std=1.7)
+        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
 
-    if mixed_loss_enabled:
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    if config.mixed_loss:
         # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
         target = TensorDict({
             "heatmap": torch.from_numpy(heatmap),
             "keypoints": torch.from_numpy(keypoints),
-            "position": torch.from_numpy(extras["position"]),
-            "orientation": torch.from_numpy(extras["orientation"]),
-            "theta1": torch.from_numpy(np.array(extras["theta1"])),
-            "theta2": torch.from_numpy(np.array(extras["theta2"])),
+            "position": torch.from_numpy(position),
+            "orientation": torch.from_numpy(orientation),
+            "theta1": torch.from_numpy(np.array(theta1)),
+            "theta2": torch.from_numpy(np.array(theta2)),
         })
     else:
         target = torch.from_numpy(heatmap)
 
-    return torch.from_numpy(volume), target, extras
+    return torch.from_numpy(volume), target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
 
 
-def transform_regression(volume, keypoints, extras):
+def transform_regression(volume, keypoints, config):
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
 
-    position, orientation, theta1, theta2 = \
-        extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
     target = np.zeros(8, dtype=np.float64)
     target[:3] = position
@@ -81,7 +108,13 @@ def transform_regression(volume, keypoints, extras):
     target[6] = theta1
     target[7] = theta2
 
-    return torch.from_numpy(volume), torch.from_numpy(target), extras
+    return torch.from_numpy(volume), torch.from_numpy(target), {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
 
 
 #######################################################################################
@@ -114,14 +147,13 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_kps_partial = partial(transform_keypoints, pool_factor=config.pool_factor, output_size=config.output_size,
-                                    mixed_loss_enabled=config.mixed_loss, one_hot_heatmap=config.one_hot_heatmap)
+    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
     # train_set = ISMRKeypointsDataset(root_dir=config.data_root, size=config.input_size,
     #                                  transform=transform_kps_partial if config.keypoints else transform_regression)
     dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
-                                  transform=transform_kps_partial if config.keypoints else transform_regression)
+                                  transform=transform_partial)
 
-    train_set, val_set = uniform_split(dataset, config.val_split)
+    train_set, val_set = uniform_split(dataset, config.val_split, {62, 299, 368, 401, 405, 442, 562, 618})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
 
@@ -134,10 +166,12 @@ if __name__ == '__main__':
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
+    coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
+
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     if config.mixed_loss:
-        net = SoftArgMaxHead(net, config.output_channels, config.output_size,
-                             config.pool_factor, config.softargmax_softmax_temperature_init)
+        net = SoftArgMaxHead(net, config.output_channels, dataset.get_input_size(),
+                             coordinate_adjuster, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 
     if config.mixed_loss:
@@ -170,9 +204,9 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
-    metrics_calc_train = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "train") \
+    metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
         if config.keypoints else MetricsCalcRegression()
-    metrics_calc_val = MetricsCalcKeypoints(run, config.pool_factor, config.mixed_loss, "val") \
+    metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
         if config.keypoints else MetricsCalcRegression()
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
