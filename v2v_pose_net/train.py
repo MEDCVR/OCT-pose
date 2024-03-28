@@ -202,9 +202,9 @@ if __name__ == '__main__':
     print('==> Training ..')
 
     metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
-        if config.keypoints else MetricsCalcRegression()
+        if config.keypoints else MetricsCalcRegression("train")
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
-        if config.keypoints else MetricsCalcRegression()
+        if config.keypoints else MetricsCalcRegression("val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
                     wandb_run=run, metrics_calc=metrics_calc_train)
