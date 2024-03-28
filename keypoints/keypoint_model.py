@@ -122,3 +122,21 @@ def get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz):
     return keypoints_glob
 
 
+
+def gen_local_box_coordinates(length, isHalf=False):
+    ''' Generates bounding box corner point coordinates in a given links 
+        local coordinate system.
+    '''
+    
+
+    local_box = np.zeros((8, 3))
+    local_box[0, :] = np.array([-2, -2, 0])
+    local_box[1, :] = np.array([2, -2, 0])
+    local_box[2, :] = np.array([2, 2, 0])
+    local_box[3, :] = np.array([-2, 2, 0])
+
+    local_box[4:8, :] = local_box[:4, :]
+    local_box[4:8, 2] = np.ones(4)*length
+
+    return
+
