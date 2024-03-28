@@ -86,7 +86,7 @@ class MetricsCalcKeypoints:
         ax.legend()
         ax.set_xlabel('Maximum allowed distance to GT (mm)')
         ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({f"{self.subset}/Distance Accuracies Epoch {self.epoch}": ax})
+        self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
 
         self.accuracies = None
 
