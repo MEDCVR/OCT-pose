@@ -46,7 +46,7 @@ class BaseConfig:
 
     input_size: int = 88
     resize_to_cube: bool = False if keypoints else True
-    coordinate_adjuster_scale_factor: float = 1.0
+    coordinate_adjuster_scale_factor: float = 1.5
     output_channels: int = 6 if keypoints else 8
 
     # Mixed Loss is only supported for the keypoints model.
