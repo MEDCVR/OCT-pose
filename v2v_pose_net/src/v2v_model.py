@@ -4,12 +4,13 @@ import torch.nn.functional as F
 
 
 class Basic3DBlock(nn.Module):
-    def __init__(self, in_planes, out_planes, kernel_size):
+    def __init__(self, in_planes, out_planes, kernel_size, dropout_rate=0.0):
         super(Basic3DBlock, self).__init__()
         self.block = nn.Sequential(
             nn.Conv3d(in_planes, out_planes, kernel_size=kernel_size, stride=1, padding=((kernel_size-1)//2)),
             nn.BatchNorm3d(out_planes),
-            nn.ReLU(True)
+            nn.ReLU(True),
+            nn.Dropout(dropout_rate),
         )
     
     def forward(self, x):
@@ -17,12 +18,13 @@ class Basic3DBlock(nn.Module):
 
 
 class Res3DBlock(nn.Module):
-    def __init__(self, in_planes, out_planes):
+    def __init__(self, in_planes, out_planes, dropout_rate=0.0):
         super(Res3DBlock, self).__init__()
         self.res_branch = nn.Sequential(
             nn.Conv3d(in_planes, out_planes, kernel_size=3, stride=1, padding=1),
             nn.BatchNorm3d(out_planes),
             nn.ReLU(True),
+            nn.Dropout(dropout_rate),
             nn.Conv3d(out_planes, out_planes, kernel_size=3, stride=1, padding=1),
             nn.BatchNorm3d(out_planes)
         )
@@ -34,11 +36,15 @@ class Res3DBlock(nn.Module):
                 nn.Conv3d(in_planes, out_planes, kernel_size=1, stride=1, padding=0),
                 nn.BatchNorm3d(out_planes)
             )
+            
+        self.dropout = nn.Dropout(dropout_rate)
     
     def forward(self, x):
         res = self.res_branch(x)
         skip = self.skip_con(x)
-        return F.relu(res + skip, True)
+        out = F.relu(res + skip, True)
+        out = self.dropout(out)
+        return out
 
     
 class Pool3DBlock(nn.Module):
@@ -122,6 +128,8 @@ class V2VModel(nn.Module):
         if self.keypoints:
             self.back_layers = nn.Sequential(
                 Res3DBlock(32, 32),
+                # Upsample3DBlock(32, 32, 2, 2),
+                nn.Upsample(scale_factor=2, mode='nearest'),
                 Basic3DBlock(32, 32, 1),
                 Basic3DBlock(32, 32, 1),
             )

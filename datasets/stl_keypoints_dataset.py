@@ -2,12 +2,13 @@ import os
 
 import numpy as np
 from scipy.ndimage import zoom
+from stl import mesh
 from torch.utils.data import Dataset
 
 from keypoints.keypoint_calculations import calc_targets_np
 from keypoints.keypoint_model import get_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, convert_keypoints_stl_to_volume, remove_corner_cubes
-from utils.util import rotate_3d_points, flip_keypoints
+from utils.util import flip_keypoints
 
 
 class STLKeypointsDataset(Dataset):
@@ -43,7 +44,7 @@ class STLKeypointsDataset(Dataset):
         return filepath, theta1, theta2
 
     def prepare_item(self, filepath, theta1, theta2, mirror=False):
-        volume = convert_stl_to_volume(filepath, resolution=self.size)
+        volume = convert_stl_to_volume(mesh.Mesh.from_file(filepath), resolution=self.size)
         volume = remove_corner_cubes(volume)
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)
@@ -60,27 +61,22 @@ class STLKeypointsDataset(Dataset):
             keypoints = flip_keypoints(keypoints, volume.shape, axis=0)
             theta1 = -theta1
 
-        position_calc, orientation_calc, theta1_calc, theta2_calc = calc_targets_np(keypoints)
-
         # @see keypoints/generate_annotations.py for details regarding why there is an error between the predicted
         #  and the ground-truth angles. Due to this error, we should use the calculated angles as the ground-truth
         #  for the model training.
-        if not np.isclose(theta1, theta1_calc, atol=7.0):
+        position_calc, orientation_calc, theta1_calc, theta2_calc = calc_targets_np(keypoints)
+        if not np.isclose(theta1, theta1_calc, atol=1.0):
             print(f"[WARN] {filepath} - theta1: {theta1}, theta1_calculated: {theta1_calc}")
-        if not np.isclose(theta2, theta2_calc, atol=3.0):
+        if not np.isclose(theta2, theta2_calc, atol=1.0):
             print(f"[WARN] {filepath} - theta2: {theta2}, theta2_calculated: {theta2_calc}")
 
-        extras = {
-            "position": position_calc,
-            "orientation": orientation_calc,
-            "theta1": theta1_calc,
-            "theta2": theta2_calc,
-            "keypoints": keypoints,
-        }
-
         if self.transform:
-            return self.transform(volume, keypoints, extras)
-        return volume, keypoints, extras
+            return self.transform(volume, keypoints)
+        return volume, keypoints
+
+    def get_input_size(self):
+        volume_shape = self.__getitem__(0)[0].shape
+        return volume_shape[-3:]
 
     @staticmethod
     def _resize(volume, size):
@@ -100,18 +96,18 @@ class STLKeypointsDataset(Dataset):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from utils.util import pad_volume_until_divisible_by
 
     # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
-    volume, keypoints, extras = ds[300 + 700]
+    volume, keypoints = ds[300 + 700]
 
     # theta1, theta2 = 30, 70
-    # volume, keypoints, extras = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
+    # volume, keypoints = ds.prepare_item(f"C:/Data/SolidWorks/OCT Bounding Box Model/STLs/w{theta1}_f{theta2}.STL", theta1, theta2, True)
 
     # volume = pad_volume_until_divisible_by(volume, 100)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

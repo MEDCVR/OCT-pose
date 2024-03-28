@@ -1,7 +1,7 @@
 import os
 from utils.oct_to_pt import process_npy_file
 from utils.pt_to_OCT import list_ply_files, resize_and_save_ply_as_npy
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_volume
 
 ###############################################################################
 # Ensure /GAN_data/ folder's "fake" and "real" have subfolders called
@@ -74,5 +74,5 @@ generate_fake_data()
 # Check what the real and its corresponding fake volume look like
 ###############################################################################
 
-visualize_volume("./GAN_data/fake/Bot1/set2_2.npy", fake=True)
-visualize_volume("./GAN_data/real/Bot1/set2_2.npy", fake=False)
+visualize_volume("./GAN_data/fake/Bot1/set2_2.npy")
+visualize_volume("./GAN_data/real/Bot1/set2_2.npy")

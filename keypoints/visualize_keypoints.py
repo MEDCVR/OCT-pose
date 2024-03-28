@@ -5,8 +5,8 @@ from datasets.ismr_dataset import ISMRDataset, ISMRSampleType as Type, transform
 from keypoints.keypoint_model import get_keypoints
 from utils.pt_to_OCT import resize_ply_as_npy
 from utils.util import rotate_3d_points
-from utils.visualize_synthetic_OCT import visualize_point_cloud
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_point_cloud
+from utils.vis_util import visualize_volume
 
 ##########################################################
 # The script visualizes the keypoints on the synthetic point
@@ -33,4 +33,4 @@ if __name__ == "__main__":
 
     new_volume, keypoint_coordinates = resize_ply_as_npy(points, shape, keypoints=keypoints)
 
-    visualize_volume(new_volume, fake=True, loss_depthwise=False, keypoints=keypoint_coordinates, point_3d_mode="point")
+    visualize_volume(new_volume, keypoints=keypoint_coordinates, point_3d_mode="point")

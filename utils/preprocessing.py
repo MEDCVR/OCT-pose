@@ -1,8 +1,23 @@
 import numpy as np
-from matplotlib import pyplot as plt
 from scipy.ndimage import zoom
 
 from utils.util import flip_keypoints
+
+
+def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
+                      gaussian_noise=True, speckle_noise=True, rescale_to_oct=True,
+                      rescale_target_resolution=300):
+    if remove_bright_voxels:
+        volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
+    if signal_loss:
+        volume = signal_loss_depthwise(volume)
+    if gaussian_noise:
+        volume = add_gaussian_noise(volume, mean=0.5, std=0.1)
+    if speckle_noise:
+        volume = add_speckle_noise(volume, mean=0.6, std=0.1)
+    if rescale_to_oct:
+        volume = rescale_norm_to_oct(volume, rescale_target_resolution)
+    return volume
 
 
 def rescale_norm_to_oct(volume, target_depth_resolution=277):
@@ -12,7 +27,8 @@ def rescale_norm_to_oct(volume, target_depth_resolution=277):
     The dimensions of the input volume must correspond to the following: width, height, depth (e.g. 1096x1152x1936).
     target_depth_resolution determines the resolution of the depth dimension in the resulting volume.
     @see rescale_norm_oct.jpg
-    Note: keypoints can be re-scaled with rescale_keypoints(keypoints, np.array((0, 0, 0)), old_shape, new_shape)
+    Note 1: the input volume is expected to be in range [0, 1]
+    Note 2: keypoints can be re-scaled with rescale_keypoints(keypoints, np.array((0, 0, 0)), old_shape, new_shape)
     """
     VOXEL_WIDTH = 15.876
     VOXEL_HEIGHT = 9.375
@@ -29,6 +45,7 @@ def rescale_norm_to_oct(volume, target_depth_resolution=277):
     assert new_shape[0] < new_shape[1] < new_shape[2]
 
     volume = zoom(volume, new_shape / old_shape, order=3)
+    volume = np.clip(volume, 0.0, 1.0)
 
     return volume
 
@@ -40,7 +57,8 @@ def rescale_oct_to_norm(volume, target_depth_resolution=300):
     The dimensions of the input volume must correspond to the following: width, height, depth
     target_depth_resolution determines the resolution of the depth dimension in the resulting volume.
     @see rescale_norm_oct.jpg
-    Note: keypoints can be re-scaled with rescale_keypoints(keypoints, np.array((0, 0, 0)), old_shape, new_shape)
+    Note 1: the input volume is expected to be in range [0, 1]
+    Note 2: keypoints can be re-scaled with rescale_keypoints(keypoints, np.array((0, 0, 0)), old_shape, new_shape)
     """
     VOXEL_WIDTH = 15.876
     VOXEL_HEIGHT = 9.375
@@ -57,23 +75,24 @@ def rescale_oct_to_norm(volume, target_depth_resolution=300):
     assert new_shape[1] < new_shape[0] < new_shape[2]
 
     volume = zoom(volume, new_shape / old_shape, order=3)
+    volume = np.clip(volume, 0.0, 1.0)
 
     return volume
 
 
-def flip_volume_and_keypoints(volume, keypoints, theta1, flip_option=np.random.randint(4)):
+def flip_volume_and_keypoints(volume, keypoints, flip_option=np.random.randint(4)):
     """
     Depending on the flip_option, volume and keypoints can be flipped along the x-axis (0), z-axis (1), or both (2).
     Otherwise, no flipping is done (3).
+    [IMPORTANT] Note that theta1 must be adjusted accordingly when flipping the volume. If the volume is flipped along
+    the x-axis or z-axis (option 0 or 1), theta1 must be negated, otherwise it remains the same.
     """
     if flip_option == 0:
         volume = np.flip(volume, axis=0)  # horizontal flip
         keypoints = flip_keypoints(keypoints, volume.shape, axis=0)
-        theta1 = -theta1
     elif flip_option == 1:
         volume = np.flip(volume, axis=2)  # vertical flip
         keypoints = flip_keypoints(keypoints, volume.shape, axis=2)
-        theta1 = -theta1
     elif flip_option == 2:
         volume = np.flip(volume, axis=0)  # vertical flip
         volume = np.flip(volume, axis=2)  # horizontal flip
@@ -83,49 +102,67 @@ def flip_volume_and_keypoints(volume, keypoints, theta1, flip_option=np.random.r
         pass  # no flip
 
     # After np.flip(), we need to copy the volume to mitigate negative strides produced by flip
-    return volume.copy(), keypoints, theta1
+    return volume.copy(), keypoints
 
 
-# TODO: Adjust for appropriate sizing (1152, 1936, 28)
-def signal_loss_depthwise(data: np.ndarray):
+def signal_loss_depthwise(volume, threshold=0.8, base_attenuation_rate=0.1, depth_attenuation_factor=0.05):
     """
-    Remove white voxels below another in each column (depth-wise).
-
-    * Note that an high-res OCT volume is of size (1152, 1936, 1096)
-    where a B-scan is 1152 x 1936 and 1096 is the number of slices.
-
-    * For ISMR we downsampled to (156, 277, 165).
-
-    * Last two values are the OCT enface view.
-
-    Parameters:
-    - data: np.ndarray, 3D array with white or black voxels
-
-    Returns:
-    - processed_data: np.ndarray, array after removing white voxels below another
+    Attenuate (gradually reduce) the intensity of voxels in the volume based on their depth.
+    The attenuation rate is the rate at which the intensity of the voxels is reduced. The base_attenuation_rate is the
+    initial attenuation rate. The depth_attenuation_factor determines how much the attenuation rate increases with depth.
+    The attenuation rate increases with depth after the first bright voxel (determined by the threshold parameter) was
+    encountered. The attenuation is applied as follows: new_intensity = old_intensity * (1 - attenuation_rate).
+    [IMPORTANT] The input volume is expected to have shape (width, height, depth). Although counterintuitive, note that
+    the height is considered the depth in this context. Thus, the voxels are attenuated along the height axis.
+    TODO: different depth_attenuation_factor when encountering bright and dark voxels.
     """
+    attenuated_volume = volume.copy()
+    width, height, depth = volume.shape
 
-    data = data
+    for x in range(width):
+        for z in range(depth):
+            bright_voxel_found = False
+            attenuation_rate = base_attenuation_rate
+            for y in range(height - 1, -1, -1):
+                if volume[x, y, z] > threshold:
+                    bright_voxel_found = True
+                if bright_voxel_found:
+                    attenuated_volume[x, y, z] *= (1 - attenuation_rate)
+                    attenuation_rate += depth_attenuation_factor
+                attenuation_rate = min(attenuation_rate, 1.0)
 
-    # Iterate over each column (depth-wise)
-    for i in range(data.shape[0]):
-        # Find the index of the first white pixel in each column
-        image_slice = data[i, :, :]
+    return attenuated_volume
 
-        image_slice = image_slice.transpose((1, 0))  # Slice is on its side
-        # plt.imshow(image_slice, cmap='gray')
-        # plt.show()
 
-        first_white_pixel_indices = np.argmax(image_slice > 0.5, axis=0)
+def add_speckle_noise(volume, mean=0.5, std=0.1):
+    speckle_noise = np.random.normal(loc=mean, scale=std, size=volume.shape)
+    volume = volume * speckle_noise
+    volume = np.clip(volume, 0.0, 1.0)
+    return volume
 
-        # Set all rows below the first white pixel in each column to zero
-        for col, first_white_row in enumerate(first_white_pixel_indices):
-            image_slice[first_white_row + 1:, col] = 0
 
-        image_slice = image_slice.transpose((1, 0))
-        data[i, :, :] = image_slice
+def add_gaussian_noise(volume, mean=0.5, std=0.1):
+    gaussian_noise = np.random.normal(loc=mean, scale=std, size=volume.shape)
+    volume = volume + gaussian_noise
+    volume = np.clip(volume, 0.0, 1.0)
+    return volume
 
-    return data
+
+def randomly_remove_voxels(volume, percentage=0.5, threshold=0.8):
+    """
+    Randomly remove a percentage of voxels with intensity greater than the threshold.
+    """
+    high_intensity_indices = np.argwhere(volume > threshold)
+
+    num_voxels_to_remove = int(len(high_intensity_indices) * percentage)
+
+    # Shuffle the indices to randomly select voxels
+    np.random.shuffle(high_intensity_indices)
+    indices_to_remove = high_intensity_indices[:num_voxels_to_remove]
+
+    volume[indices_to_remove[:, 0], indices_to_remove[:, 1], indices_to_remove[:, 2]] = 0
+
+    return volume
 
 
 def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
@@ -161,35 +198,48 @@ def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
 
 
 if __name__ == "__main__":
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
+    from keypoints.keypoint_calculations import calc_targets_np
     from datasets.stl_keypoints_dataset import STLKeypointsDataset
 
     input_size = 256
 
     ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=input_size, resize_to_cube=False)
-    volume, keypoints, extra = ds[400]
 
-    # Test flipping
-    theta1 = extra["theta1"]
+    # Test flipping ################################################################################
+    volume, keypoints = ds[400]
+    _, _, theta1, _ = calc_targets_np(keypoints)
     print("theta1:", theta1)
-    volume, keypoints, theta1 = flip_volume_and_keypoints(volume, keypoints, theta1)
+    volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    _, _, theta1, _ = calc_targets_np(keypoints)
     print("theta1 after flip:", theta1)
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=keypoints, point_3d_mode="point")
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    ################################################################################################
 
-    # Test re-scaling
-    volume, _, _ = ds.prepare_item("C:/Data/OCT/STLs Limited Angles/w30_f2.STL", 30, 2, False)
+    # Test re-scaling Normalized to OCT ###########################################################
+    volume, _ = ds.prepare_item("C:/Data/OCT/STLs Limited Angles/w30_f2.STL", 30, 2, False)
     volume = rescale_norm_to_oct(volume)
     volume = np.flip(volume, axis=1)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume, keypoints=None, point_3d_mode="point")
 
+    # Test re-scaling OCT to Normalized
     volume = np.load("C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set2_1_151.npy")
     volume = adjust_black_white_levels(volume, 130, 160)
     volume = np.transpose(volume, (2, 0, 1))
     volume = np.flip(volume, axis=1)
+    volume = volume / 255.0
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume, keypoints=None, point_3d_mode="point")
 
     volume = rescale_oct_to_norm(volume)
 
-    visualize_volume(volume, fake=True, loss_depthwise=False, keypoints=None, point_3d_mode="point")
+    visualize_volume(volume, keypoints=None, point_3d_mode="point")
+    ################################################################################################
+
+    # Test synthetic to real #######################################################################
+    volume, _ = ds[400]
+    volume = synthetic_to_real(volume, remove_bright_voxels=False, signal_loss=False,
+                               gaussian_noise=False, speckle_noise=False, rescale_to_oct=True)
+    visualize_volume(volume, keypoints=None, point_3d_mode="point", adjust_black_white=False)
+    ###############################################################################################

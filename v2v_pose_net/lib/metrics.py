@@ -6,9 +6,9 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 class MetricsCalcKeypoints:
-    def __init__(self, wandb_run, pool_factor, mixed_loss_enabled, subset):
+    def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
         self.wandb_run = wandb_run
-        self.pool_factor = pool_factor
+        self.coordinate_adjuster = coordinate_adjuster
         self.mixed_loss_enabled = mixed_loss_enabled
         self.subset = subset
 
@@ -31,11 +31,11 @@ class MetricsCalcKeypoints:
 
         if self.mixed_loss_enabled:
             # outputs = outputs["heatmap"].detach().cpu().numpy()
-            # keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            # keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
             keypoints = outputs["keypoints"].detach().cpu().numpy()
         else:
             outputs = outputs.detach().cpu().numpy()
-            keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
 
         position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
