@@ -2,14 +2,13 @@ import csv
 import os
 
 import numpy as np
-import open3d as o3d
 from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
 from torch.utils.data import Dataset
 
 from keypoints.keypoint_model import get_and_transform_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
-from utils.util import rescale_keypoints
+from utils.util import rescale_keypoints, trim_volume_to_size
 
 
 class STLKeypointsDataset(Dataset):
@@ -27,7 +26,8 @@ class STLKeypointsDataset(Dataset):
         stl_mesh, keypoints = self.get_stl(idx)
 
         volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
-        # volume = trim_volume_to_size(volume, (134, 83, 200))
+        assert self.size == 88
+        volume = trim_volume_to_size(volume, (56, 35, 88))
         volume = remove_corner_cubes(volume)
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)
@@ -120,4 +120,5 @@ if __name__ == '__main__':
     # from stl import mesh
     # visualize_stl(mesh.Mesh.from_file("C:/Data/OCT/STLs/Sample9-new.STL"))
 
-    # transform_all_stl("C:/Data/OCT/STLs")
+    # import open3d as o3d
+    # convert_mesh_to_global_frame("C:/Data/OCT/STLs")
