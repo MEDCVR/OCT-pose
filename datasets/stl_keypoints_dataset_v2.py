@@ -4,11 +4,12 @@ import os
 import numpy as np
 import open3d as o3d
 from scipy.ndimage import zoom
+from stl import mesh as stl_mesh
 from torch.utils.data import Dataset
 
 from keypoints.keypoint_model import get_and_transform_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
-from utils.util import rescale_keypoints, open3d_to_numpy_stl, trim_volume_to_size
+from utils.util import rescale_keypoints
 
 
 class STLKeypointsDataset(Dataset):
@@ -38,21 +39,18 @@ class STLKeypointsDataset(Dataset):
         return volume, keypoints
 
     def get_stl(self, idx):
-        sample = self.data[idx]
+        sample = self.get_sample(idx)
         # noinspection PyTypeChecker
         filepath, theta1, theta2, x, y, z, rx, ry, rz = sample["filepath"], sample["theta1"], sample["theta2"], \
             sample["x"], sample["y"], sample["z"], sample["rx"], sample["ry"], sample["rz"]
 
-        mesh = o3d.io.read_triangle_mesh(filepath)
-        mesh = mesh.rotate(mesh.get_rotation_matrix_from_xyz(-np.radians((rx, ry, rz))), center=(0, 0, 0))
-        mesh = mesh.translate((x, y, z))
-        mesh = o3d.geometry.TriangleMesh.compute_triangle_normals(mesh)
-        # o3d.io.write_triangle_mesh(filepath.replace(".STL", "-new.STL"), mesh)
-        mesh = open3d_to_numpy_stl(mesh)
-
+        mesh = stl_mesh.Mesh.from_file(filepath)
         keypoints = get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz)
 
         return mesh, keypoints
+
+    def get_sample(self, idx):
+        return self.data[idx]
 
     def __len__(self):
         return len(self.data)
@@ -87,10 +85,28 @@ class STLKeypointsDataset(Dataset):
                 })
 
 
+def convert_mesh_to_global_frame(sample):
+    filepath, x, y, z, rx, ry, rz = sample["filepath"], sample["x"], sample["y"], sample["z"], \
+        sample["rx"], sample["ry"], sample["rz"]
+
+    mesh = o3d.io.read_triangle_mesh(filepath)
+    mesh = mesh.rotate(mesh.get_rotation_matrix_from_xyz(-np.radians((rx, ry, rz))), center=(0, 0, 0))
+    mesh = mesh.translate((x, y, z))
+    mesh = o3d.geometry.TriangleMesh.compute_triangle_normals(mesh)
+    o3d.io.write_triangle_mesh(filepath, mesh)
+
+
+def convert_all_meshes_to_global_frame(root_dir):
+    ds = STLKeypointsDataset(root_dir=root_dir, size=88, resize_to_cube=False)
+    for i in range(len(ds)):
+        sample = ds.get_sample(i)
+        convert_mesh_to_global_frame(sample)
+
+
 if __name__ == '__main__':
     from utils.vis_util import visualize_stl, visualize_volume
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=88, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
     idx = 9
@@ -103,3 +119,5 @@ if __name__ == '__main__':
 
     # from stl import mesh
     # visualize_stl(mesh.Mesh.from_file("C:/Data/OCT/STLs/Sample9-new.STL"))
+
+    # transform_all_stl("C:/Data/OCT/STLs")
