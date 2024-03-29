@@ -74,6 +74,10 @@ class STLKeypointsDataset(Dataset):
             return self.transform(volume, keypoints)
         return volume, keypoints
 
+    def get_input_size(self):
+        volume_shape = self.__getitem__(0)[0].shape
+        return volume_shape[-3:]
+
     @staticmethod
     def _resize(volume, size):
         volume = volume * 255.0
@@ -92,7 +96,7 @@ class STLKeypointsDataset(Dataset):
 
 
 if __name__ == '__main__':
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from utils.util import pad_volume_until_divisible_by
 
     # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)

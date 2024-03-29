@@ -198,7 +198,7 @@ def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
 
 
 if __name__ == "__main__":
-    from utils.visualize_synthetic_OCT import visualize_volume
+    from utils.vis_util import visualize_volume
     from keypoints.keypoint_calculations import calc_targets_np
     from datasets.stl_keypoints_dataset import STLKeypointsDataset
 

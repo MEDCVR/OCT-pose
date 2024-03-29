@@ -35,7 +35,7 @@ def remove_corner_cubes(volume, cube_size=8):
 
 if __name__ == "__main__":
     from keypoints.keypoint_model import get_keypoints
-    from utils.visualize_synthetic_OCT import visualize_volume, visualize_stl
+    from utils.vis_util import visualize_volume, visualize_stl
     from utils.util import rotate_3d_points
 
     filepath = "C:/Data/SolidWorks/OCT Bounding Box Model/STLs/STLsw50_f50.STL"

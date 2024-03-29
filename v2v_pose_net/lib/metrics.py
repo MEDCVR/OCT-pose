@@ -6,9 +6,9 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
 class MetricsCalcKeypoints:
-    def __init__(self, wandb_run, pool_factor, mixed_loss_enabled, subset):
+    def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
         self.wandb_run = wandb_run
-        self.pool_factor = pool_factor
+        self.coordinate_adjuster = coordinate_adjuster
         self.mixed_loss_enabled = mixed_loss_enabled
         self.subset = subset
 
@@ -31,11 +31,11 @@ class MetricsCalcKeypoints:
 
         if self.mixed_loss_enabled:
             # outputs = outputs["heatmap"].detach().cpu().numpy()
-            # keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            # keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
             keypoints = outputs["keypoints"].detach().cpu().numpy()
         else:
             outputs = outputs.detach().cpu().numpy()
-            keypoints = extract_coord_from_output(outputs, self.pool_factor)
+            keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
 
         position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
@@ -86,14 +86,14 @@ class MetricsCalcKeypoints:
         ax.legend()
         ax.set_xlabel('Maximum allowed distance to GT (mm)')
         ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({f"{self.subset}/Distance Accuracies Epoch {self.epoch}": ax})
+        self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
 
         self.accuracies = None
 
 
 class MetricsCalcRegression:
-    def __init__(self):
-        pass
+    def __init__(self, subset):
+        self.subset = subset
 
     def __call__(self, outputs, targets, extras):
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -115,10 +115,10 @@ class MetricsCalcRegression:
         theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
 
         return {
-            "position_avg_dist_error": position_avg_dist_error,
-            "orientation_avg_error": orientation_avg_error,
-            "theta1_avg_error": theta1_avg_error,
-            "theta2_avg_error": theta2_avg_error,
+            f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
+            f"{self.subset}/orientation_avg_error": orientation_avg_error,
+            f"{self.subset}/theta1_avg_error": theta1_avg_error,
+            f"{self.subset}/theta2_avg_error": theta2_avg_error,
         }
 
     def log_epoch(self):

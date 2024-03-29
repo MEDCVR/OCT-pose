@@ -17,8 +17,8 @@ from datasets.ismr_keypoints_dataset import ISMRKeypointsDataset
 from keypoints.keypoint_model import get_keypoints
 from utils.pt_to_OCT import resize_ply_as_npy
 from utils.util import rotate_3d_points
-from utils.visualize_synthetic_OCT import visualize_point_cloud
-from utils.visualize_synthetic_OCT import visualize_volume
+from utils.vis_util import visualize_point_cloud
+from utils.vis_util import visualize_volume
 
 path_point_clouds = "C:/Data/OCT/Synthetic Point Clouds"
 path_oct_volumes = "C:/Data/OCT/Synthetic OCT"
