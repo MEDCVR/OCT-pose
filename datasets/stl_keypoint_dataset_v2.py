@@ -1,6 +1,6 @@
 import csv
 import os
-
+import makepath
 import numpy as np
 import open3d as o3d
 from scipy.ndimage import zoom
@@ -86,7 +86,7 @@ class STLKeypointsDataset(Dataset):
 if __name__ == '__main__':
     from utils.visualize_synthetic_OCT import visualize_stl, visualize_volume
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
+    ds = STLKeypointsDataset(root_dir="D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
     idx = 9
