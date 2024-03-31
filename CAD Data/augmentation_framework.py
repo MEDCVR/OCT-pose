@@ -1,5 +1,9 @@
 import math
+from datetime import datetime
+import os
+import json
 
+import git
 import numpy as np
 import open3d as o3d
 from stl import mesh as stl_mesh
@@ -52,11 +56,16 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
 
 
 if __name__ == '__main__':
+    date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
+    commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
+    output_dir = "C:/Data/OCT/STLs V3/"
+
     # Given a voxel volume, aligned keypoints and volume size.
     filepath = "C:/Data/OCT/STLs No Corners/w50_f50.STL"
     theta1, theta2 = extract_angles(filepath)
     target_size = calc_volume_size(200)
     mesh_volume_size = np.array([17.5, 10.9, 26.2])
+    uid = str(0)
 
     mesh = o3d.io.read_triangle_mesh(filepath)
 
@@ -87,8 +96,8 @@ if __name__ == '__main__':
 
     # Visualize STL mesh
     mesh = o3d.geometry.TriangleMesh.compute_triangle_normals(mesh)
-    o3d.io.write_triangle_mesh(filepath.replace(".STL", "-out.STL"), mesh)
-    mesh = stl_mesh.Mesh.from_file(filepath.replace(".STL", "-out.STL"))
+    o3d.io.write_triangle_mesh(f"{os.path.join(output_dir, uid)}.STL", mesh)
+    mesh = stl_mesh.Mesh.from_file(f"{os.path.join(output_dir, uid)}.STL")
     # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
@@ -108,4 +117,20 @@ if __name__ == '__main__':
     keypoints -= volume_start_coord
 
     # Visualize voxel volume
-    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+
+    # Save the volume and metadata
+    with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
+        np.save(f, volume)
+    with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
+        json.dump({
+            "keypoints": keypoints.tolist(),
+            "volume_size": target_size.tolist(),
+            "origin": gripper_origin.tolist(),
+            "translation": np.array([x, y, z]).tolist(),
+            "rotation": np.array([rx, ry, rz]).tolist(),
+            "theta1": theta1,
+            "theta2": theta2,
+            "commit_hash": commit_hash,
+            "date_time": date_time,
+        }, f)
