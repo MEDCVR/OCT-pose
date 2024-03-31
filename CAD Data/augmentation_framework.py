@@ -55,17 +55,12 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     raise ValueError(f"Reached max iterations {max_iterations}")
 
 
-if __name__ == '__main__':
-    date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
-    commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
-    output_dir = "C:/Data/OCT/STLs V3/"
-
+def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash):
     # Given a voxel volume, aligned keypoints and volume size.
-    filepath = "C:/Data/OCT/STLs No Corners/w50_f50.STL"
-    theta1, theta2 = extract_angles(filepath)
-    target_size = calc_volume_size(200)
+    uid = str(uid)
     mesh_volume_size = np.array([17.5, 10.9, 26.2])
-    uid = str(0)
+
+    theta1, theta2 = extract_angles(filepath)
 
     mesh = o3d.io.read_triangle_mesh(filepath)
 
@@ -134,3 +129,19 @@ if __name__ == '__main__':
             "commit_hash": commit_hash,
             "date_time": date_time,
         }, f)
+
+
+if __name__ == '__main__':
+    input_dir = "C:/Data/OCT/STLs Raw/"
+    output_dir = "C:/Data/OCT/STLs V3/"
+    num_generations_per_sample = 3
+    target_size = calc_volume_size(200)
+    date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
+    commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
+
+    uid = 0
+    for filename in os.listdir(input_dir):
+        for _ in range(num_generations_per_sample):
+            filepath = os.path.join(input_dir, filename)
+            generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
+            uid += 1
