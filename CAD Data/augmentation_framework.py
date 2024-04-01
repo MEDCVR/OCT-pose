@@ -139,6 +139,8 @@ if __name__ == '__main__':
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
+    # generate_sample("C:/Data/OCT/STLs Raw/w30_f50.STL", target_size, output_dir, 0, date_time, commit_hash)
+
     uid = 0
     for filename in os.listdir(input_dir):
         for _ in range(num_generations_per_sample):
