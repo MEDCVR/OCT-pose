@@ -1,31 +1,62 @@
+import json
+import os
+
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
 from mayavi.tools.mlab_scene_model import MlabSceneModel
 from scipy.ndimage import zoom
-from traits.api import HasTraits, Int, Instance, on_trait_change
+from traits.api import HasTraits, Int, Instance, on_trait_change, Button, Str
+from traitsui.api import Spring
 from traitsui.api import View, Item, HGroup
 from traitsui.editors.range_editor import RangeEditor
+from traitsui.group import VGroup
 from tvtk.pyface.scene_editor import SceneEditor
 
+from keypoints.keypoint_calculations import calc_angle_between_vectors_np
 from utils.preprocessing import adjust_black_white_levels
 from utils.util import rotate_3d_points
 
 
+def spinner(value, label, low, high):
+    return Item(value, label=label, editor=RangeEditor(mode='spinner', is_float=False, low=low, high=high))
+
+
+def bbox_ui(num):
+    return [
+        spinner(f'x{num}', f'X{num}', 0, 300),
+        spinner(f'y{num}', f'Y{num}', 0, 300),
+        spinner(f'z{num}', f'Z{num}', 0, 300),
+        spinner(f'w{num}', f'Width{num}', 0, 300),
+        spinner(f'h{num}', f'Height{num}', 0, 300),
+        spinner(f'd{num}', f'Depth{num}', 0, 300),
+        spinner(f'rx{num}', f'RX{num}', -180, 180),
+        spinner(f'ry{num}', f'RY{num}', -180, 180),
+        spinner(f'rz{num}', f'RZ{num}', -180, 180),
+    ]
+
+
+# noinspection PyTypeChecker
 class Visualization(HasTraits):
     scene = Instance(MlabSceneModel, ())
 
-    x = Int(0)
-    y = Int(0)
-    z = Int(0)
+    x0, y0, z0 = Int(0), Int(0), Int(0)
+    x1, y1, z1 = Int(0), Int(0), Int(0)
+    x2, y2, z2 = Int(0), Int(0), Int(0)
 
-    w = Int(10)
-    h = Int(10)
-    d = Int(10)
+    w0, h0, d0 = Int(10), Int(10), Int(10)
+    w1, h1, d1 = Int(10), Int(10), Int(10)
+    w2, h2, d2 = Int(10), Int(10), Int(10)
 
-    rx = Int(0)
-    ry = Int(0)
-    rz = Int(0)
+    rx0, ry0, rz0 = Int(0), Int(0), Int(0)
+    rx1, ry1, rz1 = Int(0), Int(0), Int(0)
+    rx2, ry2, rz2 = Int(0), Int(0), Int(0)
+
+    theta1 = Str("")
+    theta2 = Str("")
+
+    saveBtn = Button('Save')
+    loadBtn = Button('Load')
 
     def __init__(self, path):
         HasTraits.__init__(self)
@@ -36,17 +67,9 @@ class Visualization(HasTraits):
 
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
         self.data_path = path
-
-        # The following hardcoded keypoint_min and keypoint_max were extracted from an STL file.
-        # stl_mesh = mesh.Mesh.from_file(path)
-        # self.keypoint_min = stl_mesh.min_
-        # self.keypoint_max = stl_mesh.max_
-        self.keypoint_min = np.array([0.06, 0.076, 0.03])
-        self.keypoint_max = np.array([17.46, 10.87, 26.16])
+        assert self.data_path.endswith(".npy")
 
         volume = self._load_npy()
-
-        self.volume_shape = volume.shape
 
         # Create volume and keypoints plots
         white_voxel_coords = np.column_stack(np.where(volume > 0))
@@ -56,7 +79,6 @@ class Visualization(HasTraits):
             mode="point"
         )
 
-        vertices = self._get_vertices()
         faces = [
             (0, 1, 2), (0, 2, 3),  # Bottom face
             (4, 5, 6), (4, 6, 7),  # Top face
@@ -65,26 +87,89 @@ class Visualization(HasTraits):
             (2, 3, 7), (2, 7, 6),  # Side face 3
             (3, 0, 4), (3, 4, 7),  # Side face 4
         ]
-        self.bbox = self.scene.mlab.triangular_mesh(vertices[:, 0], vertices[:, 1], vertices[:, 2], faces,
-                                                    color=(1, 0, 0), opacity=0.3)
+
+        vertices0 = self._get_vertices(self.x0, self.y0, self.z0, self.w0, self.h0, self.d0,
+                                       self.rx0, self.ry0, self.rz0)
+        self.bbox0 = self.scene.mlab.triangular_mesh(vertices0[:, 0], vertices0[:, 1], vertices0[:, 2], faces,
+                                                     color=(1, 0, 0), opacity=0.3)
+
+        vertices1 = self._get_vertices(self.x1, self.y1, self.z1, self.w1, self.h1, self.d1,
+                                       self.rx1, self.ry1, self.rz1)
+        self.bbox1 = self.scene.mlab.triangular_mesh(vertices1[:, 0], vertices1[:, 1], vertices1[:, 2], faces,
+                                                     color=(0, 1, 0), opacity=0.3)
+
+        vertices2 = self._get_vertices(self.x2, self.y2, self.z2, self.w2, self.h2, self.d2,
+                                       self.rx2, self.ry2, self.rz2)
+        self.bbox2 = self.scene.mlab.triangular_mesh(vertices2[:, 0], vertices2[:, 1], vertices2[:, 2], faces,
+                                                     color=(0, 0, 1), opacity=0.3)
 
         self.text = self.scene.mlab.text(0.01, 0.01, self.data_path, width=0.3, line_width=0.1, color=(0, 0, 1))
 
         self.scene.mlab.outline(extent=[0, volume.shape[0], 0, volume.shape[1], 0, volume.shape[2]], color=(1, 1, 1))
         self.scene.background = (0, 0, 0)
 
+        self._load_metadata()
+
     @on_trait_change('scene.activated')
     def _setup(self):
         self.scene.mlab.view(azimuth=0, elevation=180)
 
-    @on_trait_change('x,y,z,w,h,d,rx,ry,rz')
-    def update_plot(self):
-        vertices = self._get_vertices()
-        self.bbox.mlab_source.trait_set(x=vertices[:, 0], y=vertices[:, 1], z=vertices[:, 2])
+    @on_trait_change('x0,y0,z0,w0,h0,d0,rx0,ry0,rz0')
+    def update_plot0(self):
+        vertices = self._get_vertices(self.x0, self.y0, self.z0, self.w0, self.h0, self.d0,
+                                      self.rx0, self.ry0, self.rz0)
+        self.bbox0.mlab_source.trait_set(x=vertices[:, 0], y=vertices[:, 1], z=vertices[:, 2])
+        self.update_thetas()
 
-    def _get_vertices(self):
-        x_min, x_max, y_min, y_max, z_min, z_max = \
-            self.x, self.x + self.w, self.y, self.y + self.h, self.z, self.z + self.d
+    @on_trait_change('x1,y1,z1,w1,h1,d1,rx1,ry1,rz1')
+    def update_plot1(self):
+        vertices = self._get_vertices(self.x1, self.y1, self.z1, self.w1, self.h1, self.d1,
+                                      self.rx1, self.ry1, self.rz1)
+        self.bbox1.mlab_source.trait_set(x=vertices[:, 0], y=vertices[:, 1], z=vertices[:, 2])
+        self.update_thetas()
+
+    @on_trait_change('x2,y2,z2,w2,h2,d2,rx2,ry2,rz2')
+    def update_plot2(self):
+        vertices = self._get_vertices(self.x2, self.y2, self.z2, self.w2, self.h2, self.d2,
+                                      self.rx2, self.ry2, self.rz2)
+        self.bbox2.mlab_source.trait_set(x=vertices[:, 0], y=vertices[:, 1], z=vertices[:, 2])
+        self.update_thetas()
+
+    def update_thetas(self):
+        theta1, theta2 = self.compute_thetas()
+        self.theta1 = f"Theta1: {int(theta1)}"
+        self.theta2 = f"Theta2: {int(theta2)}"
+
+    def compute_thetas(self):
+        bbox0_p0 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0])
+        bbox0_p1 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0 + self.d0])
+        bbox0_p0p1 = rotate_3d_points(np.array([bbox0_p0, bbox0_p1]), [self.rx0, self.ry0, self.rz0],
+                                      [self.x0, self.y0, self.z0])
+        bbox0_vector = bbox0_p0p1[1] - bbox0_p0p1[0]
+        bbox0_vector /= np.linalg.norm(bbox0_vector)
+
+        bbox1_p0 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1])
+        bbox1_p1 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1 + self.d1])
+        bbox1_p0p1 = rotate_3d_points(np.array([bbox1_p0, bbox1_p1]), [self.rx1, self.ry1, self.rz1],
+                                      [self.x1, self.y1, self.z1])
+        bbox1_vector = bbox1_p0p1[1] - bbox1_p0p1[0]
+        bbox1_vector /= np.linalg.norm(bbox1_vector)
+
+        bbox2_p0 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2])
+        bbox2_p1 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2 + self.d2])
+        bbox2_p0p1 = rotate_3d_points(np.array([bbox2_p0, bbox2_p1]), [self.rx2, self.ry2, self.rz2],
+                                      [self.x2, self.y2, self.z2])
+        bbox2_vector = bbox2_p0p1[1] - bbox2_p0p1[0]
+        bbox2_vector /= np.linalg.norm(bbox2_vector)
+
+        theta1 = calc_angle_between_vectors_np(bbox0_vector, bbox1_vector)
+        theta2 = calc_angle_between_vectors_np(bbox1_vector, bbox2_vector)
+
+        return theta1, theta2
+
+    @staticmethod
+    def _get_vertices(x, y, z, w, h, d, rx, ry, rz):
+        x_min, x_max, y_min, y_max, z_min, z_max = x, x + w, y, y + h, z, z + d
         vertices = np.array([
             [x_min, y_min, z_min],
             [x_max, y_min, z_min],
@@ -95,8 +180,60 @@ class Visualization(HasTraits):
             [x_max, y_max, z_max],
             [x_min, y_max, z_max],
         ])
-        vertices = rotate_3d_points(vertices, [self.rx, self.ry, self.rz], [self.x, self.y, self.z])
+        vertices = rotate_3d_points(vertices, [rx, ry, rz], [x, y, z])
         return vertices
+
+    @on_trait_change('saveBtn')
+    def _save_metadata(self):
+        data = {
+            "bbox0": {
+                "x": self.x0, "y": self.y0, "z": self.z0,
+                "w": self.w0, "h": self.h0, "d": self.d0,
+                "rx": self.rx0, "ry": self.ry0, "rz": self.rz0,
+            },
+            "bbox1": {
+                "x": self.x1, "y": self.y1, "z": self.z1,
+                "w": self.w1, "h": self.h1, "d": self.d1,
+                "rx": self.rx1, "ry": self.ry1, "rz": self.rz1,
+            },
+            "bbox2": {
+                "x": self.x2, "y": self.y2, "z": self.z2,
+                "w": self.w2, "h": self.h2, "d": self.d2,
+                "rx": self.rx2, "ry": self.ry2, "rz": self.rz2,
+            },
+            "path": self.data_path,
+            "commit_hash": self.commit_hash,
+        }
+        with open(self.data_path.replace(".npy", ".json"), "w") as f:
+            json.dump(data, f)
+        print(f"Saved metadata to {self.data_path.replace('.npy', '.json')}")
+
+    @on_trait_change('loadBtn')
+    def _load_metadata(self):
+        if not self._is_annotated():
+            return
+
+        with open(self.data_path.replace(".npy", ".json")) as f:
+            data = json.load(f)
+
+            bbox0 = data["bbox0"]
+            bbox1 = data["bbox1"]
+            bbox2 = data["bbox2"]
+
+            self.x0, self.y0, self.z0 = bbox0["x"], bbox0["y"], bbox0["z"]
+            self.w0, self.h0, self.d0 = bbox0["w"], bbox0["h"], bbox0["d"]
+            self.rx0, self.ry0, self.rz0 = bbox0["rx"], bbox0["ry"], bbox0["rz"]
+
+            self.x1, self.y1, self.z1 = bbox1["x"], bbox1["y"], bbox1["z"]
+            self.w1, self.h1, self.d1 = bbox1["w"], bbox1["h"], bbox1["d"]
+            self.rx1, self.ry1, self.rz1 = bbox1["rx"], bbox1["ry"], bbox1["rz"]
+
+            self.x2, self.y2, self.z2 = bbox2["x"], bbox2["y"], bbox2["z"]
+            self.w2, self.h2, self.d2 = bbox2["w"], bbox2["h"], bbox2["d"]
+            self.rx2, self.ry2, self.rz2 = bbox2["rx"], bbox2["ry"], bbox2["rz"]
+
+    def _is_annotated(self):
+        return os.path.exists(self.data_path.replace(".npy", ".json"))
 
     def _load_npy(self):
         VOXEL_DEPTH = 13.481
@@ -121,18 +258,13 @@ class Visualization(HasTraits):
         return vol_np
 
     view = View(
-        Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=1000, width=1900, show_label=False),
-        HGroup(
-            '_',
-            Item('x', label='X', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('y', label='Y', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('z', label='Z', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('w', label='Width', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('h', label='Height', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('d', label='Depth', editor=RangeEditor(mode='spinner', is_float=False, low=0, high=300)),
-            Item('rx', label='RX', editor=RangeEditor(mode='spinner', is_float=False, low=-180, high=180)),
-            Item('ry', label='RY', editor=RangeEditor(mode='spinner', is_float=False, low=-180, high=180)),
-            Item('rz', label='RZ', editor=RangeEditor(mode='spinner', is_float=False, low=-180, high=180)),
+        Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
+        VGroup(
+            HGroup('_', *bbox_ui(0),
+                   Spring(springy=False, width=100), Item('theta1', show_label=False, style='readonly'),
+                   Spring(springy=False, width=100), Item('theta2', show_label=False, style='readonly')),
+            HGroup('_', *bbox_ui(1), Spring(springy=False, width=100), Item('loadBtn', show_label=False, label='')),
+            HGroup('_', *bbox_ui(2), Spring(springy=False, width=100), Item('saveBtn', show_label=False, label='')),
         ),
         resizable=True,
     )
