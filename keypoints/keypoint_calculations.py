@@ -9,6 +9,25 @@ import numpy as np
 import torch
 
 
+def calc_angle_between_vectors_np(v1, v2, eps=1e-6):
+    assert v1.shape == v2.shape, "v1 and v2 must have the same shape"
+
+    dim_expanded = False  # calc angle below expect a batched input, so we need to expand the dimension
+    if v1.ndim == 1:  # if no batch dimension, add one and remove later
+        v1 = np.expand_dims(v1, axis=0)
+        v2 = np.expand_dims(v2, axis=0)
+        dim_expanded = True
+
+    v1 = torch.from_numpy(v1).to(dtype=torch.float64)
+    v2 = torch.from_numpy(v2).to(dtype=torch.float64)
+    angles = calc_angle_between_vectors(v1, v2, eps=eps).numpy()
+
+    if dim_expanded:
+        angles = angles[0]
+
+    return angles
+
+
 def calc_angle_between_vectors(v1, v2, eps=1e-6):
     """
     Calculates the smallest angle between the two vectors.
