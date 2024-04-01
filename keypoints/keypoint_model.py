@@ -59,6 +59,23 @@ def R_cb(theta2):
                      [0, sin(theta2), cos(theta2)]])
 
 
+def transform_b2a(points, Rba, tba):
+    num_points = points.shape[0]
+
+    for i in range(num_points):     
+        points[i, :] = Rba@points[i, :] + tba
+
+    return points
+
+def transform_c2a(points, Rba, tba, Rcb, tcb):
+    num_points = points.shape[0]
+
+    for i in range(num_points):
+        points[i, :] = Rba@(Rcb@points[i, :] + tcb) + tba
+
+    return points
+
+
 def get_keypoints(theta1, theta2):
     '''
     This function returns the keypoints relative to the grippers coordinate frame, 
@@ -108,8 +125,6 @@ def get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz):
         The global origin is the top, left, rear point of the box around the STL file. 
     '''
 
-    # TODO: gripper orgin must first be rotated by -180 deg around the z-axis. This is not currently accounted for. 
-
     R_glob2grip = rpy_to_rotation_matrix(rx, ry, rz)
     t_glob2grip = np.array([x, y, z]) # Translation from global orgin to gripper, in global coordinate system 
     
@@ -122,21 +137,68 @@ def get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz):
     return keypoints_glob
 
 
-
 def gen_local_box_coordinates(length, isHalf=False):
     ''' Generates bounding box corner point coordinates in a given links 
         local coordinate system.
     '''
-    
+    if isHalf: 
+        ylow = 0
+    else: 
+        ylow = 2
 
     local_box = np.zeros((8, 3))
     local_box[0, :] = np.array([-2, -2, 0])
     local_box[1, :] = np.array([2, -2, 0])
-    local_box[2, :] = np.array([2, 2, 0])
-    local_box[3, :] = np.array([-2, 2, 0])
+    local_box[2, :] = np.array([2, ylow, 0])
+    local_box[3, :] = np.array([-2, ylow, 0])
 
     local_box[4:8, :] = local_box[:4, :]
     local_box[4:8, 2] = np.ones(4)*length
 
     return
 
+
+def get_bbox_coordinates(theta1, theta2, x, y, z, rx, ry, rz):
+    '''
+    Calculates bounding box coordinates given the grippers position & orientation inside 
+    a voxel volume and its joint angles. Coordinates are returned relative to the global 
+    coordinate system (the same on used for keypoints). 
+    '''
+
+    # Arc lengths and reference points for transformations
+    l1 = 3 #2.92370142
+    l2 = 2.5 #2.43386663
+    KP1_a = np.array([0,0,4.65])
+    KP6_b = np.array([0,-0.26,4.79])
+
+    # Get transformations between links coordinate frames
+    tba = t_ba(theta1, KP1_a, l1)
+    Rba = R_ba(theta1)
+
+    tcb = t_cb(theta2, KP6_b, l2)
+    Rcb = R_cb(theta2)
+
+    # Generate bbox coordinates relative to individual links
+    link0_length = 4.5
+    link1_length = 14
+    link2_length = 7
+    box0_a = gen_local_box_coordinates(link0_length)
+    box1_b = gen_local_box_coordinates(link1_length)
+    box2_c = gen_local_box_coordinates(link2_length, isHalf=True)
+
+    # Transform box coordinates so that they're all relative to the grippers
+    # coordinate system
+    box1_a = transform_b2a(box1_b, Rba, tba)
+    box2_a = transform_c2a(box2_c, Rba, tba, Rcb, tcb)
+    box_points = np.concatenate((box0_a, box1_a, box2_a), axis=0)
+
+    # Transform box points from model csys to global voxel csys
+    # Rotate by 180 deg around z-axis to adjust to CAD model origin. 
+    R_flip = rpy_to_rotation_matrix(0, 0, -180)
+    R_glob2grip = rpy_to_rotation_matrix(rx, ry, rz)
+    t_glob2grip = np.array([x, y, z]) # Translation from global orgin to gripper, in global coordinate system 
+    
+    for i in range(box_points.shape[0]):
+        box_points[i, :] = np.linalg.inv(R_glob2grip)@R_flip@box_points[i, :] + t_glob2grip
+
+    return box_points
