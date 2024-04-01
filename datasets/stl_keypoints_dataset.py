@@ -100,7 +100,7 @@ if __name__ == '__main__':
     from utils.util import pad_volume_until_divisible_by
 
     # ds = STLKeypointsDataset(root_dir="C:/Data/SolidWorks/OCT Bounding Box Model/STLs", size=200)
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=200, resize_to_cube=False)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=200, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
     volume, keypoints = ds[300 + 700]
