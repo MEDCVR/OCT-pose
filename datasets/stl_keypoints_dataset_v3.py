@@ -74,14 +74,31 @@ class STLKeypointsDatasetV3(Dataset):
 
 if __name__ == '__main__':
     from utils.vis_util import visualize_stl, visualize_volume
+    from utils.stl_to_oct import convert_stl_to_volume
+    from utils.util import rescale_keypoints, calc_volume_size
+    from CAD.augmentation_framework import generate_volume
 
     ds = STLKeypointsDatasetV3(root_dir="C:/Data/OCT/STLs V3")
     print(f"Len: {len(ds)}")
 
-    idx = 0
+    # for idx in range(0, len(ds), 100):
+    #     print(f"Index: {idx}")
+    #     volume, keypoints = ds[idx]
+    #     visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+
+    idx = 400
 
     volume, keypoints = ds[idx]
     visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
 
-    stl_mesh, keypoints = ds.get_stl_mesh(idx)
-    visualize_stl(stl_mesh, keypoints=keypoints)
+    mesh, keypoints = ds.get_stl_mesh(idx)
+    visualize_stl(mesh, keypoints=keypoints)
+
+    # target_size = calc_volume_size(88)
+    # mesh_volume_size = np.array([17.5, 10.9, 26.2])
+    # generate_volume(mesh, keypoints, mesh_volume_size=mesh_volume_size, target_size=target_size)
+    #
+    # volume = convert_stl_to_volume(mesh, resolution=512)
+    # keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
+    #
+    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

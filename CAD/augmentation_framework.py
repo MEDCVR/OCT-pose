@@ -1,16 +1,16 @@
-import math
-from datetime import datetime
-import os
 import json
+import os
+from datetime import datetime
 
 import git
 import numpy as np
 import open3d as o3d
 from stl import mesh as stl_mesh
+from tqdm import tqdm
 
 from keypoints.keypoint_model import get_keypoints
 from utils.stl_to_oct import convert_stl_to_volume
-from utils.util import rotate_3d_points, rescale_keypoints
+from utils.util import rotate_3d_points, rescale_keypoints, calc_volume_size
 from utils.vis_util import visualize_volume, visualize_stl
 
 
@@ -18,20 +18,6 @@ def extract_angles(filepath: str):
     theta1, theta2 = filepath.split("/")[-1].split(".")[0].split("_")
     theta1, theta2 = theta1[1:], theta2[1:]
     return int(theta1), int(theta2)
-
-
-def calc_volume_size(depth: int):
-    """
-    Calculates volume size based on the depth of the original volume.
-    The volume size is returned as a tuple (width, height, depth) where depth equals given depth.
-    """
-    DEPTH, HEIGHT, WIDTH = 373, 154, 249
-
-    depth_new = depth
-    height_new = math.floor(HEIGHT * depth_new / DEPTH)
-    width_new = math.floor(WIDTH * depth_new / DEPTH)
-
-    return np.array([width_new, height_new, depth_new])
 
 
 def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size,
@@ -53,6 +39,25 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
         if np.all(out_keypoints > min_allowed_coords) and np.all(out_keypoints < max_allowed_coords):
             return out_keypoints, x, y, z, rx, ry, rz
     raise ValueError(f"Reached max iterations {max_iterations}")
+
+
+def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
+    # determines how the current volume (defined by mesh.min_ and mesh.max_) compares to the target volume (defined by
+    # corner points or volume_size). +0.1 is to account for the corner cubes of size 0.1 that were added to the mesh.
+    volume_scale_factor = (mesh.max_ - mesh.min_) / (mesh_volume_size + 0.1)
+
+    volume = convert_stl_to_volume(mesh, resolution=(target_size * volume_scale_factor).astype(np.int32))
+    keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
+
+    # Cut out the parts outside the target volume
+    volume_start_coord = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_, volume.shape)[0].astype(np.int32)
+
+    volume = volume[volume_start_coord[0]:volume_start_coord[0] + target_size[0],
+                    volume_start_coord[1]:volume_start_coord[1] + target_size[1],
+                    volume_start_coord[2]:volume_start_coord[2] + target_size[2]]
+    keypoints -= volume_start_coord
+
+    return volume, keypoints
 
 
 def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash):
@@ -96,20 +101,7 @@ def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_ha
     # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
-    # determines how the current volume (defined by mesh.min_ and mesh.max_) compares to the target volume (defined by
-    # corner points or volume_size). +0.1 is to account for the corner cubes of size 0.1 that were added to the mesh.
-    volume_scale_factor = (mesh.max_ - mesh.min_) / (mesh_volume_size + 0.1)
-
-    volume = convert_stl_to_volume(mesh, resolution=(target_size * volume_scale_factor).astype(np.int32))
-    keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
-
-    # Cut out the parts outside the target volume
-    volume_start_coord = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_, volume.shape)[0].astype(np.int32)
-
-    volume = volume[volume_start_coord[0]:volume_start_coord[0] + target_size[0],
-                    volume_start_coord[1]:volume_start_coord[1] + target_size[1],
-                    volume_start_coord[2]:volume_start_coord[2] + target_size[2]]
-    keypoints -= volume_start_coord
+    volume, keypoints = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
 
     # Visualize voxel volume
     # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
@@ -134,15 +126,15 @@ def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_ha
 if __name__ == '__main__':
     input_dir = "C:/Data/OCT/STLs Raw/"
     output_dir = "C:/Data/OCT/STLs V3/"
-    num_generations_per_sample = 3
-    target_size = calc_volume_size(200)
+    num_generations_per_sample = 1
+    target_size = calc_volume_size(88)
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
     # generate_sample("C:/Data/OCT/STLs Raw/w30_f50.STL", target_size, output_dir, 0, date_time, commit_hash)
 
     uid = 0
-    for filename in os.listdir(input_dir):
+    for filename in tqdm(os.listdir(input_dir)):
         for _ in range(num_generations_per_sample):
             filepath = os.path.join(input_dir, filename)
             generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
