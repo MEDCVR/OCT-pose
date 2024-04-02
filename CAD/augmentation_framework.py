@@ -47,10 +47,11 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     volume_scale_factor = (mesh.max_ - mesh.min_) / (mesh_volume_size + 0.1)
 
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
-    keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
+    keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, np.array(volume.shape) - 1)
 
     # Cut out the parts outside the target volume
-    volume_start_coord = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_, volume.shape)[0].astype(np.int32)
+    volume_start_coord = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_,
+                                           np.array(volume.shape) - 1)[0].astype(np.int32)
 
     volume = volume[volume_start_coord[0]:volume_start_coord[0] + target_size[0],
                     volume_start_coord[1]:volume_start_coord[1] + target_size[1],
