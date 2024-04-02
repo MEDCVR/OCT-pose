@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 from stl import mesh
@@ -77,3 +79,17 @@ def open3d_to_numpy_stl(o3d_mesh):
 def trim_volume_to_size(volume, target_size):
     target_size = tuple(min(volume.shape[i], target_size[i]) for i in range(3))
     return volume[:target_size[0], :target_size[1], :target_size[2]]
+
+
+def calc_volume_size(depth: int):
+    """
+    Calculates volume size based on the depth of the original volume.
+    The volume size is returned as a tuple (width, height, depth) where depth equals given depth.
+    """
+    DEPTH, HEIGHT, WIDTH = 373, 154, 249
+
+    depth_new = depth
+    height_new = math.floor(HEIGHT * depth_new / DEPTH)
+    width_new = math.floor(WIDTH * depth_new / DEPTH)
+
+    return np.array([width_new, height_new, depth_new])

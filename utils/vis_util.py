@@ -129,10 +129,10 @@ def visualize_stl(numpy_stl_mesh, keypoints=None):
     mlab.quiver3d(origin[0], origin[1], origin[2], z_axis[0], z_axis[1], z_axis[2],
                   scale_factor=scale_factor, color=(0, 0, 1), mode='arrow')
 
-    mlab.triangular_mesh(vertices[:, 0], vertices[:, 1], vertices[:, 2], faces)
+    mlab.triangular_mesh(vertices[:, 0], vertices[:, 1], vertices[:, 2], faces, opacity=0.5)
 
     if keypoints is not None:
-        mlab.points3d(keypoints[:, 0], keypoints[:, 1], keypoints[:, 2], color=(1, 0, 0), scale_factor=1)
+        mlab.points3d(keypoints[:, 0], keypoints[:, 1], keypoints[:, 2], color=(1, 0, 0), scale_factor=0.5)
 
     mlab.show()
 
