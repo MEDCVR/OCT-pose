@@ -7,6 +7,7 @@ from stl import mesh as stl_mesh
 from torch.utils.data import Dataset
 
 from keypoints.keypoint_model import get_keypoints
+from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
 
 
@@ -59,6 +60,23 @@ class STLKeypointsDatasetV3(Dataset):
         volume_shape = self.__getitem__(0)[0].shape
         return volume_shape[-3:]
 
+    def check_angles(self, idx):
+        volume_path = self.data[idx]
+        metadata_path = volume_path.replace(".npy", ".json")
+
+        with open(os.path.join(self.root_dir, metadata_path), "r") as f:
+            data = json.load(f)
+            theta1, theta2 = data["theta1"], data["theta2"]
+
+        # _, keypoints = self.get_stl_mesh(idx)
+        _, keypoints = self.__getitem__(idx)
+
+        _, _, theta1_calc, theta2_calc = calc_targets_np(keypoints)
+        if not np.isclose(theta1, theta1_calc, atol=1.5):
+            print(f"[WARN] {idx} - theta1: {theta1}, theta1_calculated: {theta1_calc}")
+        if not np.isclose(theta2, theta2_calc, atol=1.5):
+            print(f"[WARN] {idx} - theta2: {theta2}, theta2_calculated: {theta2_calc}")
+
     @staticmethod
     def _resize(volume, size):
         volume = volume * 255.0
@@ -77,14 +95,10 @@ if __name__ == '__main__':
     from utils.stl_to_oct import convert_stl_to_volume
     from utils.util import rescale_keypoints, calc_volume_size
     from CAD.augmentation_framework import generate_volume
+    from tqdm import tqdm
 
     ds = STLKeypointsDatasetV3(root_dir="C:/Data/OCT/STLs V3")
     print(f"Len: {len(ds)}")
-
-    # for idx in range(0, len(ds), 100):
-    #     print(f"Index: {idx}")
-    #     volume, keypoints = ds[idx]
-    #     visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
 
     idx = 400
 
@@ -94,11 +108,22 @@ if __name__ == '__main__':
     mesh, keypoints = ds.get_stl_mesh(idx)
     visualize_stl(mesh, keypoints=keypoints)
 
+    # Manually convert STL to volume
     # target_size = calc_volume_size(88)
     # mesh_volume_size = np.array([17.5, 10.9, 26.2])
-    # generate_volume(mesh, keypoints, mesh_volume_size=mesh_volume_size, target_size=target_size)
-    #
-    # volume = convert_stl_to_volume(mesh, resolution=512)
-    # keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
-    #
-    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    # volume, keypoints = generate_volume(mesh, keypoints, mesh_volume_size=mesh_volume_size, target_size=target_size)
+
+    volume = convert_stl_to_volume(mesh, resolution=88)
+    keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
+
+    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+
+    # # Test if the keypoints still have the same angles as the ones used to generate the synthetic data
+    # for idx in tqdm(range(len(ds))):
+    #     ds.check_angles(idx)
+
+    # # Inspect all volumes
+    # for idx in range(0, len(ds), 100):
+    #     print(f"Index: {idx}")
+    #     volume, keypoints = ds[idx]
+    #     visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

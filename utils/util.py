@@ -85,11 +85,12 @@ def calc_volume_size(depth: int):
     """
     Calculates volume size based on the depth of the original volume.
     The volume size is returned as a tuple (width, height, depth) where depth equals given depth.
+    TODO: this is imprecise which might cause 'non-uniform scaling' impacting keypoints angles
     """
     DEPTH, HEIGHT, WIDTH = 373, 154, 249
 
     depth_new = depth
-    height_new = math.floor(HEIGHT * depth_new / DEPTH)
-    width_new = math.floor(WIDTH * depth_new / DEPTH)
+    height_new = round(HEIGHT * depth_new / DEPTH)
+    width_new = round(WIDTH * depth_new / DEPTH)
 
     return np.array([width_new, height_new, depth_new])
