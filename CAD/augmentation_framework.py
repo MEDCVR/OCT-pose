@@ -46,7 +46,7 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     # corner points or volume_size). +0.1 is to account for the corner cubes of size 0.1 that were added to the mesh.
     volume_scale_factor = (mesh.max_ - mesh.min_) / (mesh_volume_size + 0.1)
 
-    volume = convert_stl_to_volume(mesh, resolution=(target_size * volume_scale_factor).astype(np.int32))
+    volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
     keypoints = rescale_keypoints(keypoints, mesh.min_, mesh.max_, volume.shape)
 
     # Cut out the parts outside the target volume

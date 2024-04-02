@@ -101,12 +101,18 @@ def calc_theta1(keypoints):
 
     angles = calc_angle_between_vectors(base_vector, part)
 
-    # Check if the cross product is positive or negative to determine the bending direction
-    # If the gripper is bending left, the angle should be negative
-    # [!] Make sure cross_product[1] actually represents the y-axis (height axis)
-    # TODO: how do we know if this is the top or the bottom view of the gripper?
-    cross_product = torch.linalg.cross(base_vector, part)
-    angles = torch.where(cross_product[:, 1] < 0, -angles, angles)
+    # Check if the cross product is positive or negative to determine the bending direction.
+    # If the gripper is bending left, the angle should be negative.
+    # Use vec_up to correctly handle top and bottom view of the gripper
+    part5 = keypoints[:, 5]
+    vec_up = norm_vector(part3, part5)
+
+    cross_product = torch.cross(base_vector, part, dim=1)
+    cross_product = cross_product / (torch.norm(cross_product, dim=1, keepdim=True) + 1e-8)
+
+    dot_product = torch.sum(cross_product * vec_up, dim=1)
+    mask = dot_product < 0  # bending right
+    angles[mask] = -angles[mask]
 
     return angles
 
@@ -132,6 +138,8 @@ def norm_vector(p1, p2, epsilon=1e-8):
 
 if __name__ == '__main__':
     from keypoints.keypoint_model import get_keypoints
+    from utils.util import rotate_3d_points, flip_keypoints
+    from tqdm import tqdm
 
     # Test the differentiable property for calc_targets
     keypoints = np.array([
@@ -155,3 +163,23 @@ if __name__ == '__main__':
     loss.backward()
     print(v1.grad)
     print(v2.grad)
+
+    # Test that we can correctly handle bending angles of different directions (left/right)
+    keypoints = get_keypoints(0, 0)
+    assert keypoints[3][1] < keypoints[5][1], "Keypoint 5 must be above keypoint 3"
+    for rx in tqdm(range(0, 360, 30)):
+        for ry in range(0, 360, 30):
+            for rz in range(0, 360, 30):
+                keypoints = get_keypoints(45, 45)  # specific angles do not matter
+                keypoints = rotate_3d_points(keypoints, (rx, ry, rz), center=np.array([0, 0, 0]))
+
+                _, _, theta1, _ = calc_targets_np(keypoints)
+                if theta1 < 0:
+                    print(f"Fail Left {rx}, {ry}, {rz}")
+
+                # Flip keypoints to simulate the gripper bending in the opposite direction
+                keypoints = flip_keypoints(keypoints, [10, 10, 10], axis=0)
+
+                _, _, theta1, _ = calc_targets_np(keypoints)
+                if theta1 > 0:
+                    print(f"Fail Right {rx}, {ry}, {rz}")
