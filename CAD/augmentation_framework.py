@@ -21,7 +21,7 @@ def extract_angles(filepath: str):
 
 
 def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size,
-                                         tolerance_percentage=0.1, max_iterations=10_000):
+                                         tolerance_percentage=-0.05, max_iterations=10_000):
     """
     Finds random translation and rotation that keeps all keypoints inside the volume.
     tolerance_percentage is the percentage of the volume size that the keypoints can be outside the volume.
@@ -31,6 +31,7 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     for i in range(max_iterations):
         x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
         rx, ry, rz = np.random.randint(0, 360, size=3)
+        rx, rz = 0, 0
 
         out_keypoints = keypoints.copy()
         out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
@@ -126,7 +127,7 @@ def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_ha
 
 if __name__ == '__main__':
     input_dir = "C:/Data/OCT/STLs Raw/"
-    output_dir = "C:/Data/OCT/STLs V3/"
+    output_dir = "C:/Data/OCT/STLs V3 Small RY only/"
     num_generations_per_sample = 1
     target_size = calc_volume_size(88)
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
@@ -134,9 +135,15 @@ if __name__ == '__main__':
 
     # generate_sample("C:/Data/OCT/STLs Raw/w30_f50.STL", target_size, output_dir, 0, date_time, commit_hash)
 
-    uid = 0
-    for filename in tqdm(os.listdir(input_dir)):
-        for _ in range(num_generations_per_sample):
-            filepath = os.path.join(input_dir, filename)
-            generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
-            uid += 1
+    # uid = 0
+    # for filename in tqdm(os.listdir(input_dir)):
+    #     for _ in range(num_generations_per_sample):
+    #         filepath = os.path.join(input_dir, filename)
+    #         generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
+    #         uid += 1
+
+    for uid in tqdm(range(1000)):
+        filename = f"w{np.random.randint(0, 90)}_f{np.random.randint(0, 60)}.STL"
+        filepath = os.path.join(input_dir, filename)
+        generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
+        uid += 1
