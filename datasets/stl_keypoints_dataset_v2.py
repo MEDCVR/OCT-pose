@@ -1,6 +1,6 @@
 import csv
 import os
-import makepath
+# import makepath
 import numpy as np
 from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
@@ -106,19 +106,25 @@ def convert_all_meshes_to_global_frame(root_dir):
 if __name__ == '__main__':
     from utils.vis_util import visualize_stl, visualize_volume
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs", size=88, resize_to_cube=False)
+    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs V2", size=88, resize_to_cube=False)
     print(f"Len: {len(ds)}")
 
-    idx = 9
-
-    volume, keypoints = ds[idx]
-    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
-
-    stl_mesh, keypoints = ds.get_stl(idx)
-    visualize_stl(stl_mesh, keypoints=keypoints)
+    # idx = 9
+    #
+    # volume, keypoints = ds[idx]
+    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    #
+    # stl_mesh, keypoints = ds.get_stl(idx)
+    # visualize_stl(stl_mesh, keypoints=keypoints)
 
     # from stl import mesh
     # visualize_stl(mesh.Mesh.from_file("C:/Data/OCT/STLs/Sample9-new.STL"))
 
     # import open3d as o3d
     # convert_mesh_to_global_frame("C:/Data/OCT/STLs")
+
+    # Inspect all volumes
+    for idx in range(0, len(ds), 1):
+        print(f"Index: {idx}")
+        volume, keypoints = ds[idx]
+        visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")

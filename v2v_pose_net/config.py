@@ -20,8 +20,8 @@ class BaseConfig:
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
-    data_root: str = "/gpfs/space/home/zaliznyi/data/STLs"
-    # data_root: str = "C:/Data/OCT/STLs Limited Angles"
+    data_root: str = "/gpfs/space/home/zaliznyi/data/STLs V3"
+    # data_root: str = "C:/Data/OCT/STLs V3"
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
