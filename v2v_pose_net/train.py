@@ -7,6 +7,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
+from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -47,11 +48,12 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
     return train_dataset, val_dataset
 
 
-def transform_keypoints(volume, keypoints, config):
+def transform_keypoints(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -92,11 +94,12 @@ def transform_keypoints(volume, keypoints, config):
     }
 
 
-def transform_regression(volume, keypoints, config):
+def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -186,7 +189,8 @@ if __name__ == '__main__':
     else:
         criterion = nn.MSELoss()
 
-    optimizer = optim.Adam(net.parameters(), lr=config.lr)  # TODO LR decay
+    optimizer = optim.Adam(net.parameters(), lr=config.lr)
+    scheduler = ReduceLROnPlateau(optimizer, factor=0.1, patience=1)
 
     #######################################################################################
     # Resume
@@ -220,7 +224,10 @@ if __name__ == '__main__':
 
         val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
                   wandb_run=run, metrics_calc=metrics_calc_val)
-        metrics_calc_val.log_epoch()
+        val_epoch_loss = metrics_calc_val.log_epoch()
+
+        scheduler.step(val_epoch_loss)
+        run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
