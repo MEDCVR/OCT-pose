@@ -48,11 +48,12 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
     return train_dataset, val_dataset
 
 
-def transform_keypoints(volume, keypoints, config):
+def transform_keypoints(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        cache_path=os.path.join(config.cache_dir, volume_path))
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -93,11 +94,12 @@ def transform_keypoints(volume, keypoints, config):
     }
 
 
-def transform_regression(volume, keypoints, config):
+def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size)
+        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        cache_path=os.path.join(config.cache_dir, volume_path))
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:

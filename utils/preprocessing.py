@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 from scipy.ndimage import zoom
 
@@ -6,7 +8,11 @@ from utils.util import flip_keypoints
 
 def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
                       gaussian_noise=True, speckle_noise=True, rescale_to_oct=True,
-                      rescale_target_resolution=300):
+                      rescale_target_resolution=300, cache_path=None):
+    all_true = all([remove_bright_voxels, signal_loss, gaussian_noise, speckle_noise, rescale_to_oct])
+    if cache_path is not None and all_true and os.path.exists(cache_path):
+        return np.load(cache_path)
+
     if remove_bright_voxels:
         volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
     if signal_loss:
@@ -17,6 +23,10 @@ def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
         volume = add_speckle_noise(volume, mean=0.6, std=0.1)
     if rescale_to_oct:
         volume = rescale_norm_to_oct(volume, rescale_target_resolution)
+
+    if cache_path is not None and all_true:
+        np.save(cache_path, volume)
+
     return volume
 
 

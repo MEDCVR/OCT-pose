@@ -63,6 +63,7 @@ class BaseConfig:
     theta2_weight: float = 0.0
 
     # Data Augmentation and Preprocessing to make the data more realistic
+    cache_dir: str = '/gpfs/space/home/zaliznyi/data/cache/STLs V3'
     random_flip: bool = False
     remove_bright_voxels: bool = False
     signal_loss_depthwise: bool = False
