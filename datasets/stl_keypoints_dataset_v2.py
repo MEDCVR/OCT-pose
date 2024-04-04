@@ -9,7 +9,7 @@ from torch.utils.data import Dataset
 from keypoints.keypoint_model import get_and_transform_keypoints
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
 from utils.util import rescale_keypoints, trim_volume_to_size
-
+import open3d as o3d
 
 class STLKeypointsDataset(Dataset):
     def __init__(self, root_dir, size=None, resize_to_cube=True, transform=None):
