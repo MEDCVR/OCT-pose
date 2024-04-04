@@ -53,7 +53,7 @@ def transform_keypoints(volume, keypoints, volume_path, config):
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
-        cache_path=os.path.join(config.cache_dir, volume_path))
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -99,7 +99,7 @@ def transform_regression(volume, keypoints, volume_path, config):
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
-        cache_path=os.path.join(config.cache_dir, volume_path))
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -227,7 +227,7 @@ if __name__ == '__main__':
         val_epoch_loss = metrics_calc_val.log_epoch()
 
         scheduler.step(val_epoch_loss)
-        run.log({"lr": scheduler.get_last_lr()})
+        run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
