@@ -13,3 +13,4 @@ wandb/
 *.csv
 CAD/OCT Bounding Box Model/~$*
 ~$*
+*.json
