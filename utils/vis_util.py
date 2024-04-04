@@ -95,6 +95,84 @@ def visualize_volume(vol_np_original: np.ndarray,
 
     mlab.show()
 
+def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
+                     box_points: np.ndarray = None, point_3d_mode: str = "point", text: str = None, adjust_black_white: bool = True):
+    """
+    Visualizes the 3D numpy OCT volume using Mayavi. Additionally, it can visualize keypoints and heatmaps.
+    Assumes the input volume is float32 in range [0, 1].
+
+    Parameters
+    ----------
+    vol_np_original : np.ndarray
+        3D numpy array of the OCT volume (float32, range [0, 1])
+    keypoints : np.ndarray | list
+        3D coordinates of the keypoints to visualize.
+        Supports a list of tuple(keypoints, color) (e.g. for GT and predicted keypoints visualization)
+    adjust_black_white : bool
+        Adjust the black and white levels of the volume to make it more visible
+    """
+    vol_np_original = (vol_np_original * 255).astype(np.uint8)
+    if adjust_black_white:
+        vol_np_original = adjust_black_white_levels(vol_np_original, black_threshold=0, white_threshold=128)
+
+    white_voxel_coords = np.column_stack(np.where(vol_np_original > 0))
+    print("Unique voxel values in 3D array:", np.unique(vol_np_original))
+    print("Shape of 3D array:", vol_np_original.shape)
+    print("Total number of elements in array:", white_voxel_coords.shape)
+
+    mlab.figure(bgcolor=(0, 0, 0), size=(600, 600))
+
+    # Plot the points, update its lookup table
+    white_voxel_values = vol_np_original[white_voxel_coords[:, 0], white_voxel_coords[:, 1], white_voxel_coords[:, 2]]
+    mlab.points3d(white_voxel_coords[:, 0], white_voxel_coords[:, 1], white_voxel_coords[:, 2], white_voxel_values,
+                  mode=point_3d_mode)
+
+    # Plot the keypoints
+    if box_points is not None:
+        # Reshape box points to (num_points, 3)
+        #box_points = box_points.reshape((-1, 3))
+        num_boxes = int(box_points.shape[0]/8)
+        # Iterate over boxes and plot
+        for box in range(num_boxes):
+            min_idx = box*8
+            max_idx = box*8 + 8
+            current_box = box_points[min_idx:max_idx, :]
+            for i in range(8):
+                p1 = current_box[i, :]
+                if i < 3:
+                    p2 = current_box[i+1, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                    p2 = current_box[i+4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i == 3:
+                    p2 = current_box[0, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                    p2 = current_box[i+4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i > 3 and i < 7:
+                    p2 = current_box[i+1, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i == 7:
+                    p2 = current_box[4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+
+    # Create an outline around the entire array
+    mlab.outline(extent=[0, vol_np_original.shape[0], 0, vol_np_original.shape[1], 0, vol_np_original.shape[2]],
+                 color=(1, 1, 1))
+
+    # Use annotation to label the box
+    if text is not None:
+        mlab.text(0.01, 0.01, text, width=0.5, line_width=0.1, color=(0, 0, 1))
+
+    # Unit vectors
+    mlab.quiver3d(0, 0, 0, 1, 0, 0, scale_factor=10, color=(1, 0, 0), mode='arrow')
+    mlab.quiver3d(0, 0, 0, 0, 1, 0, scale_factor=10, color=(0, 1, 0), mode='arrow')
+    mlab.quiver3d(0, 0, 0, 0, 0, 1, scale_factor=10, color=(0, 0, 1), mode='arrow')
+
+    # Set the default view along the -z axis
+    mlab.view(azimuth=0, elevation=180)
+
+    mlab.show()
 
 def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray = None):
     mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
