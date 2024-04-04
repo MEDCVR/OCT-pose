@@ -15,7 +15,7 @@ from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-from utils.util import pad_volume_until_divisible_by
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
@@ -48,11 +48,14 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
 
 
 def transform_keypoints(volume, keypoints, config):
-    if config.random_flip:
-        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size)
+    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
 
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
@@ -90,11 +93,14 @@ def transform_keypoints(volume, keypoints, config):
 
 
 def transform_regression(volume, keypoints, config):
-    if config.random_flip:
-        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size)
+    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
 
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
