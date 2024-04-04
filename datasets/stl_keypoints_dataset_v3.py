@@ -20,21 +20,21 @@ class STLKeypointsDatasetV3(Dataset):
         self._load_data()
 
     def __getitem__(self, idx):
-        volume_path = self.data[idx]
-        metadata_path = volume_path.replace(".npy", ".json")
+        volume_name = self.data[idx]
+        metadata_path = volume_name.replace(".npy", ".json")
 
-        volume = np.load(os.path.join(self.root_dir, volume_path))
+        volume = np.load(os.path.join(self.root_dir, volume_name))
         with open(os.path.join(self.root_dir, metadata_path), "r") as f:
             keypoints = np.array(json.load(f)["keypoints"])
 
         if self.transform:
-            return self.transform(volume, keypoints)
+            return self.transform(volume, keypoints, volume_name)
         return volume, keypoints
 
     def get_stl_mesh(self, idx):
-        volume_path = self.data[idx]
-        mesh_path = volume_path.replace(".npy", ".STL")
-        metadata_path = volume_path.replace(".npy", ".json")
+        volume_name = self.data[idx]
+        mesh_path = volume_name.replace(".npy", ".STL")
+        metadata_path = volume_name.replace(".npy", ".json")
 
         # noinspection PyTypeChecker
         mesh = stl_mesh.Mesh.from_file(os.path.join(self.root_dir, mesh_path))
@@ -61,8 +61,8 @@ class STLKeypointsDatasetV3(Dataset):
         return volume_shape[-3:]
 
     def check_angles(self, idx):
-        volume_path = self.data[idx]
-        metadata_path = volume_path.replace(".npy", ".json")
+        volume_name = self.data[idx]
+        metadata_path = volume_name.replace(".npy", ".json")
 
         with open(os.path.join(self.root_dir, metadata_path), "r") as f:
             data = json.load(f)
