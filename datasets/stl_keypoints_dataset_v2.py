@@ -6,10 +6,11 @@ from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
 from torch.utils.data import Dataset
 
-from keypoints.keypoint_model import get_and_transform_keypoints
+from keypoints.keypoint_model import get_and_transform_keypoints, get_bbox_coordinates
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
 from utils.util import rescale_keypoints, trim_volume_to_size
 import open3d as o3d
+import torch
 
 class STLKeypointsDataset(Dataset):
     def __init__(self, root_dir, size=None, resize_to_cube=True, transform=None):
@@ -85,6 +86,88 @@ class STLKeypointsDataset(Dataset):
                 })
 
 
+class STLBoundingBoxDataset(Dataset):
+    def __init__(self, root_dir, size=(27, 1151, 1935), resize_to_cube=True, transform=None, device='cuda'):
+        '''
+        Dataset for STL Data, designed for 28-slice date and bounding boxes.
+        Size of downsampled OCT dataset as default, since this is the resolution 
+        we're working with long term. 
+        '''
+        self.root_dir = root_dir
+        self.size = size
+        self.resize_to_cube = resize_to_cube
+        self.transform = transform
+        self.device = device
+
+        self.data = []
+
+        self._load_data()
+
+    def __getitem__(self, idx):
+        stl_mesh, keypoints = self.get_stl(idx)
+
+        volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
+        #assert self.size == 88
+        #volume = trim_volume_to_size(volume, (56, 35, 88))
+        volume = remove_corner_cubes(volume)
+        if self.resize_to_cube:
+            volume = STLKeypointsDataset._resize(volume, self.size)
+
+        keypoints = rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, volume.shape)
+
+        if self.transform:
+            return self.transform(volume, keypoints)
+        # Reshape keypoints to be single 1d vector
+        
+        return volume, keypoints
+
+    def get_stl(self, idx):
+        sample = self.get_sample(idx)
+        # noinspection PyTypeChecker
+        filepath, theta1, theta2, x, y, z, rx, ry, rz = sample["filepath"], sample["theta1"], sample["theta2"], \
+            sample["x"], sample["y"], sample["z"], sample["rx"], sample["ry"], sample["rz"]
+
+        mesh = stl_mesh.Mesh.from_file(filepath)
+        keypoints = get_bbox_coordinates(theta1, theta2, x, y, z, rx, ry, rz)
+
+        return mesh, keypoints
+
+    def get_sample(self, idx):
+        return self.data[idx]
+
+    def __len__(self):
+        return len(self.data)
+
+    def get_input_size(self):
+        volume_shape = self.__getitem__(0)[0].shape
+        return volume_shape[-3:]
+
+    @staticmethod
+    def _resize(volume, size):
+        volume = volume * 255.0
+        # higher order -> better quality, slower
+        volume = zoom(volume, np.array([size, size, size]) / np.array(volume.shape), order=3)
+        volume = np.clip(volume, 0.0, 255.0)
+        volume = volume / 255.0
+        return volume
+
+    def _load_data(self):
+        with open(os.path.join(self.root_dir, "labels.csv"), 'r', newline='') as csv_file:
+            csv_reader = csv.reader(csv_file)
+            for row in csv_reader:
+                self.data.append({
+                    "filepath": f"{os.path.join(self.root_dir, row[0])}.STL",
+                    "x": float(row[1]),
+                    "y": float(row[2]),
+                    "z": float(row[3]),
+                    "theta1": float(row[4]),
+                    "theta2": float(row[5]),
+                    "rx": float(row[6]),
+                    "ry": float(row[7]),
+                    "rz": float(row[8])
+                })
+
+
 def convert_mesh_to_global_frame(sample):
     filepath, x, y, z, rx, ry, rz = sample["filepath"], sample["x"], sample["y"], sample["z"], \
         sample["rx"], sample["ry"], sample["rz"]
@@ -106,9 +189,9 @@ def convert_all_meshes_to_global_frame(root_dir):
 if __name__ == '__main__':
     from utils.vis_util import visualize_stl, visualize_volume
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs V2", size=88, resize_to_cube=False)
-    print(f"Len: {len(ds)}")
-
+    #ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs V2", size=88, resize_to_cube=False)
+    #print(f"Len: {len(ds)}")
+    convert_all_meshes_to_global_frame('D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3')
     # idx = 9
     #
     # volume, keypoints = ds[idx]
@@ -124,7 +207,8 @@ if __name__ == '__main__':
     # convert_mesh_to_global_frame("C:/Data/OCT/STLs")
 
     # Inspect all volumes
+    '''
     for idx in range(0, len(ds), 1):
         print(f"Index: {idx}")
         volume, keypoints = ds[idx]
-        visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+        visualize_volume(volume, keypoints=keypoints, point_3d_mode="point") '''

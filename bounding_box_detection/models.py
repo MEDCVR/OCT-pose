@@ -6,7 +6,7 @@ class Pseudo3DResNet(nn.Module):
 
     def __init__(self, depth_dim, num_boxes):
         super().__init__()
-        num_points = num_boxes * 8
+        num_points = num_boxes * 8 * 3
 
         # Create transition layers
         transition_layers = []

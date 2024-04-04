@@ -271,5 +271,5 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set1_1_175.npy")
+    visualization = Visualization("D:\\UofT\\code libs\\pose\\ISMR Data Downsampled\\bot_1_downsample\\set1_1.npy")
     visualization.configure_traits()

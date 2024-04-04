@@ -155,7 +155,7 @@ def gen_local_box_coordinates(length, isHalf=False):
     local_box[4:8, :] = local_box[:4, :]
     local_box[4:8, 2] = np.ones(4)*length
 
-    return
+    return local_box
 
 
 def get_bbox_coordinates(theta1, theta2, x, y, z, rx, ry, rz):
