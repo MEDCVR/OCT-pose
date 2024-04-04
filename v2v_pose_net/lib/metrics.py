@@ -14,6 +14,8 @@ class MetricsCalcKeypoints:
 
         self.epoch = 0
 
+        self.losses = []
+
         self.position_errors = []
         self.orientation_errors = []
         self.theta1_errors = []
@@ -22,7 +24,9 @@ class MetricsCalcKeypoints:
         self.distances = np.linspace(0, 100, 100)
         self.accuracies = None
 
-    def __call__(self, outputs, targets, extras):
+    def __call__(self, outputs, targets, extras, loss):
+        self.losses.append(loss)
+
         target_position, target_orientation, target_theta1, target_theta2 = \
             extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -65,8 +69,8 @@ class MetricsCalcKeypoints:
 
     def log_epoch(self):
         self.epoch += 1
-        # if self.epoch % 25 != 0:
-        #     return
+
+        epoch_loss = np.mean(self.losses)
 
         self.wandb_run.log({
             f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
@@ -74,6 +78,8 @@ class MetricsCalcKeypoints:
             f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
             f"{self.subset}/theta2_avg_error_epoch": np.mean(self.theta2_errors),
         })
+
+        self.losses = []
 
         self.position_errors = []
         self.orientation_errors = []
@@ -90,12 +96,18 @@ class MetricsCalcKeypoints:
 
         self.accuracies = None
 
+        return epoch_loss
+
 
 class MetricsCalcRegression:
     def __init__(self, subset):
         self.subset = subset
 
-    def __call__(self, outputs, targets, extras):
+        self.losses = []
+
+    def __call__(self, outputs, targets, extras, loss):
+        self.losses.append(loss)
+
         target_position, target_orientation, target_theta1, target_theta2 = \
             extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -122,7 +134,11 @@ class MetricsCalcRegression:
         }
 
     def log_epoch(self):
-        pass
+        epoch_loss = np.mean(self.losses)
+
+        self.losses = []
+
+        return epoch_loss
 
 
 def compute_dist_acc(pred, gt, dist):
