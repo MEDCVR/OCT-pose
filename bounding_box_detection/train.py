@@ -4,7 +4,12 @@ import makepath
 from datasets.stl_keypoints_dataset_v2 import STLBoundingBoxDataset
 import numpy as np
 from utils.vis_util import visualize_volume_with_bounding_boxes
-
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints
+from config import BaseConfig
+from utils.labels_util import keypoints_to_parameterized_box
+import math
+from functools import partial
 
 def transform(volume, keypoints, config):
     volume_old_shape = volume.shape
@@ -16,34 +21,23 @@ def transform(volume, keypoints, config):
     if config.random_flip:
         volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
 
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
+    # Convert volume to tensor and set to device
+    volume = torch.tensor(volume, dtype=config.dtype).to(config.device)
+    # Add channel dimension
+    volume = torch.unsqueeze(volume, dim=0)
 
-    volume_size = volume.shape[-3:]
-    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
-    if config.one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
-    else:
-        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
+    # Process keypoints to get parameterized bounding box
+    param_box = keypoints_to_parameterized_box(keypoints)
+    target = param_box.flatten()
+    target = torch.tensor(target, dtype=config.dtype).to(config.device)
 
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+    # Calculate the "extra" parameters
+    position = keypoints[0]
+    orientation = param_box[1]
+    theta1 = math.acos(np.dot(orientation, param_box[3])/(np.linalg.norm(orientation)*np.linalg.norm(param_box[3])))
+    theta2 = math.acos(np.dot(param_box[5], param_box[3])/(np.linalg.norm(param_box[5])*np.linalg.norm(param_box[3])))
 
-    if config.mixed_loss:
-        # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
-        target = TensorDict({
-            "heatmap": torch.from_numpy(heatmap),
-            "keypoints": torch.from_numpy(keypoints),
-            "position": torch.from_numpy(position),
-            "orientation": torch.from_numpy(orientation),
-            "theta1": torch.from_numpy(np.array(theta1)),
-            "theta2": torch.from_numpy(np.array(theta2)),
-        })
-    else:
-        target = torch.from_numpy(heatmap)
-
-    return torch.from_numpy(volume), target, {
-        "keypoints": keypoints,
+    return volume, target, {
         "position": position,
         "orientation": orientation,
         "theta1": theta1,
@@ -52,6 +46,9 @@ def transform(volume, keypoints, config):
 
 data_path = 'D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3'
 
+config = BaseConfig()
+
+box_transform = partial(transform, config=config)
 train_data = STLBoundingBoxDataset(data_path, resize_to_cube=False) #size=(162, 101, 243)
 
 example = train_data[0]

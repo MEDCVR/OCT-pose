@@ -128,7 +128,7 @@ class STLBoundingBoxDataset(Dataset):
             sample["x"], sample["y"], sample["z"], sample["rx"], sample["ry"], sample["rz"]
 
         mesh = stl_mesh.Mesh.from_file(filepath)
-        keypoints = get_bbox_coordinates(theta1, theta2, x, y, z, rx, ry, rz)
+        keypoints = get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz)
 
         return mesh, keypoints
 
