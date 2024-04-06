@@ -24,7 +24,7 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 # Configurations
 @dataclass(frozen=True)
 class Config(BaseConfig):
-    data_root: str = "C:/Data/OCT/STLs"
+    data_root: str = "C:/Data/OCT/STLs V2"
 
     keypoints: bool = True
 
@@ -70,9 +70,9 @@ if __name__ == '__main__':
     net.eval()
 
     # Checkpoint
-    print('==> Loading checkpoint ..')
-    checkpoint = torch.load(os.path.join(config.checkpoint_path))
-    net.load_state_dict(checkpoint['model_state_dict'])
+    # print('==> Loading checkpoint ..')
+    # checkpoint = torch.load(os.path.join(config.checkpoint_path))
+    # net.load_state_dict(checkpoint['model_state_dict'])
 
     #######################################################################################
     # Testing
@@ -89,7 +89,7 @@ if __name__ == '__main__':
             outputs = net(inputs)
             time_accum += time.time() - time_start
 
-            metrics_calc(outputs, targets, extra)
+            metrics_calc(outputs, targets, extra, 0)
         metrics_calc.log_epoch()
         run.log({"Execution Time Average": time_accum / len(test_loader)})
         print(f"Execution Time Average: {time_accum / len(test_loader)}")
