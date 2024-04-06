@@ -4,7 +4,7 @@
 
 #SBATCH --partition=gpu
 #SBATCH --mem=32G
-#SBATCH --cpus-per-task=6
+#SBATCH --cpus-per-task=16
 #SBATCH --gres=gpu:tesla
 ###SBATCH --gres=gpu:a100-40g
 #SBATCH --time=4000

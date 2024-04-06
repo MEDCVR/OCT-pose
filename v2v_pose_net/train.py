@@ -7,7 +7,6 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -190,7 +189,9 @@ if __name__ == '__main__':
         criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr)
-    scheduler = ReduceLROnPlateau(optimizer, factor=0.1, patience=1)
+    # scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=1)
+    # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
+    # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
     #######################################################################################
     # Resume
@@ -226,8 +227,9 @@ if __name__ == '__main__':
                   wandb_run=run, metrics_calc=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
-        scheduler.step(val_epoch_loss)
-        run.log({"lr": scheduler.get_last_lr()[-1]})
+        # scheduler.step(val_epoch_loss)
+        # scheduler.step()
+        # run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
