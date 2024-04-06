@@ -67,6 +67,10 @@ class Visualization(HasTraits):
             keypoints[:, 0], keypoints[:, 1], keypoints[:, 2], color=(0, 1, 0), mode='sphere', scale_factor=5
         )
 
+        self.line0 = self.scene.mlab.plot3d([0, 0], [0, 0], [0, 0], color=(1, 0, 0))
+        self.line1 = self.scene.mlab.plot3d([0, 0], [0, 0], [0, 0], color=(1, 1, 0))
+        self.line2 = self.scene.mlab.plot3d([0, 0], [0, 0], [0, 0], color=(0, 0, 1))
+
         self.text = self.scene.mlab.text(0.01, 0.01, self.data_path, width=0.3, line_width=0.1, color=(0, 0, 1))
 
         self.scene.mlab.outline(extent=[0, volume.shape[0], 0, volume.shape[1], 0, volume.shape[2]], color=(1, 1, 1))
@@ -82,6 +86,17 @@ class Visualization(HasTraits):
     def update_plot(self):
         keypoints = self._get_keypoints()
         self.points_plot.mlab_source.trait_set(x=keypoints[:, 0], y=keypoints[:, 1], z=keypoints[:, 2])
+        self.update_lines(keypoints)
+
+    def update_lines(self, keypoints):
+        kp0, kp1 = keypoints[0], keypoints[1]
+        self.line0.mlab_source.trait_set(x=[kp0[0], kp1[0]], y=[kp0[1], kp1[1]], z=[kp0[2], kp1[2]])
+
+        kp2, kp3 = keypoints[2], keypoints[3]
+        self.line1.mlab_source.trait_set(x=[kp2[0], kp3[0]], y=[kp2[1], kp3[1]], z=[kp2[2], kp3[2]])
+
+        kp4, kp5 = keypoints[4], keypoints[5]
+        self.line2.mlab_source.trait_set(x=[kp4[0], kp5[0]], y=[kp4[1], kp5[1]], z=[kp4[2], kp5[2]])
 
     def _get_keypoints(self):
         keypoints = get_keypoints(self.bending, self.opening)
