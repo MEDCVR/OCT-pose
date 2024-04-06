@@ -36,7 +36,7 @@ class STLKeypointsDataset(Dataset):
         keypoints = rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, volume.shape)
 
         if self.transform:
-            return self.transform(volume, keypoints)
+            return self.transform(volume, keypoints, self.get_sample(idx)["filepath"])
         return volume, keypoints
 
     def get_stl(self, idx):
