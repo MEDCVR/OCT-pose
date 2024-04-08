@@ -12,7 +12,7 @@ class Basic3DBlock(nn.Module):
             nn.ReLU(True),
             nn.Dropout(dropout_rate),
         )
-    
+
     def forward(self, x):
         return self.block(x)
 
@@ -36,9 +36,9 @@ class Res3DBlock(nn.Module):
                 nn.Conv3d(in_planes, out_planes, kernel_size=1, stride=1, padding=0),
                 nn.BatchNorm3d(out_planes)
             )
-            
+
         self.dropout = nn.Dropout(dropout_rate)
-    
+
     def forward(self, x):
         res = self.res_branch(x)
         skip = self.skip_con(x)
@@ -46,15 +46,18 @@ class Res3DBlock(nn.Module):
         out = self.dropout(out)
         return out
 
-    
+
 class Pool3DBlock(nn.Module):
     def __init__(self, pool_size):
         super(Pool3DBlock, self).__init__()
         self.pool_size = pool_size
-    
+
     def forward(self, x):
         return F.max_pool3d(x, kernel_size=self.pool_size, stride=self.pool_size)
-    
+
+        # return F.max_pool3d(x, kernel_size=(1, self.pool_size, self.pool_size),
+        #                     stride=(1, self.pool_size, self.pool_size))
+
 
 class Upsample3DBlock(nn.Module):
     def __init__(self, in_planes, out_planes, kernel_size, stride):
@@ -63,13 +66,16 @@ class Upsample3DBlock(nn.Module):
         assert stride == 2
         self.block = nn.Sequential(
             nn.ConvTranspose3d(in_planes, out_planes, kernel_size=kernel_size, stride=stride, padding=0, output_padding=0),
+            # nn.ConvTranspose3d(in_planes, out_planes,
+            #                    kernel_size=(1, kernel_size, kernel_size), stride=(1, stride, stride),
+            #                    padding=0, output_padding=0),
             nn.BatchNorm3d(out_planes),
             nn.ReLU(True)
         )
 
     def forward(self, x):
         return self.block(x)
-    
+
 
 class EncoderDecorder(nn.Module):
     def __init__(self):
@@ -130,6 +136,7 @@ class V2VModel(nn.Module):
                 Res3DBlock(32, 32),
                 # Upsample3DBlock(32, 32, 2, 2),
                 nn.Upsample(scale_factor=2, mode='nearest'),
+                # nn.Upsample(scale_factor=(1, 2, 2), mode='nearest'),
                 Basic3DBlock(32, 32, 1),
                 Basic3DBlock(32, 32, 1),
             )
