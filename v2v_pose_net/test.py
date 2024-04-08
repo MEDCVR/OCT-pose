@@ -36,6 +36,16 @@ class Config(BaseConfig):
 
     mixed_loss: bool = False
 
+    cache_dir: str = None
+    random_flip: bool = False
+    remove_bright_voxels: bool = False
+    signal_loss_depthwise: bool = False
+    gaussian_noise: bool = False
+    speckle_noise: bool = False
+    rescale_to_oct: bool = False
+
+    slices28: bool = False  # Real-time OCT scanner will produce 28x1152x1936 volumes
+
 
 if __name__ == '__main__':
     config = Config()
