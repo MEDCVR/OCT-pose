@@ -7,6 +7,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
+from scipy.ndimage import zoom
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -53,6 +54,8 @@ def transform_keypoints(volume, keypoints, volume_path, config):
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
+    if config.slices28:
+        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -99,6 +102,8 @@ def transform_regression(volume, keypoints, volume_path, config):
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
+    if config.slices28:
+        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:

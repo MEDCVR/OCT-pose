@@ -64,12 +64,14 @@ class BaseConfig:
 
     # Data Augmentation and Preprocessing to make the data more realistic
     cache_dir: str = '/gpfs/space/home/zaliznyi/data/cache/STLs V3'
-    random_flip: bool = False
-    remove_bright_voxels: bool = False
-    signal_loss_depthwise: bool = False
-    gaussian_noise: bool = False
-    speckle_noise: bool = False
-    rescale_to_oct: bool = False
+    random_flip: bool = True
+    remove_bright_voxels: bool = True
+    signal_loss_depthwise: bool = True
+    gaussian_noise: bool = True
+    speckle_noise: bool = True
+    rescale_to_oct: bool = True
+
+    slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     def __post_init__(self):
         if self.device == torch.device('cuda'):
