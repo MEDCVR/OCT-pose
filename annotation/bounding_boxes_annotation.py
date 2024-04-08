@@ -236,21 +236,18 @@ class Visualization(HasTraits):
         return os.path.exists(self.data_path.replace(".npy", ".json"))
 
     def _load_npy(self):
-        VOXEL_DEPTH = 13.481
-        VOXEL_HEIGHT = 9.375
-        VOXEL_WIDTH = 15.876
-
         vol_np = np.load(self.data_path)
-        vol_np = adjust_black_white_levels(vol_np, 130, 160)
 
-        old_shape = vol_np.shape
-        new_shape = old_shape * np.array([VOXEL_HEIGHT, VOXEL_DEPTH, VOXEL_WIDTH]) / 10
-        vol_np = zoom(vol_np, new_shape / old_shape, order=3)
+        new_shape = np.array(vol_np.shape)
+        new_shape[0] *= 7.8
+        new_shape[1] /= 5
+        new_shape[2] /= 5
+        vol_np = zoom(vol_np, new_shape / vol_np.shape, order=3)
 
-        # TODO: perhaps we should save a copy of the volume which we were annotating?
-        #  Otherwise, we might forget we did the following transformations.
-        vol_np = np.transpose(vol_np, (2, 0, 1))
+        vol_np = np.transpose(vol_np, (0, 2, 1))
         vol_np = np.flip(vol_np, axis=1)
+
+        vol_np = adjust_black_white_levels(vol_np, 130, 160)
 
         vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
         # vol_np[:, :60, :] = 0  # Remove the noise at the bot of volume
@@ -271,5 +268,5 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("D:\\UofT\\code libs\\pose\\ISMR Data Downsampled\\bot_1_downsample\\set1_1.npy")
+    visualization = Visualization("C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set1_1.npy")
     visualization.configure_traits()
