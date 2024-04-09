@@ -240,13 +240,13 @@ class Visualization(HasTraits):
     def _load_npy(self):
         vol_np = np.load(self.data_path)
 
-        new_shape = np.array(vol_np.shape)
-        new_shape[0] *= 7.8
-        new_shape[1] /= 5
-        new_shape[2] /= 5
-        vol_np = zoom(vol_np, new_shape / vol_np.shape, order=3)
+        # new_shape = np.array(vol_np.shape)
+        # new_shape[0] *= 7.8
+        # new_shape[1] /= 5
+        # new_shape[2] /= 5
+        # vol_np = zoom(vol_np, new_shape / vol_np.shape, order=3)
 
-        vol_np = np.transpose(vol_np, (0, 2, 1))
+        vol_np = np.transpose(vol_np, (2, 0, 1))
         vol_np = np.flip(vol_np, axis=1)
 
         vol_np = adjust_black_white_levels(vol_np, 130, 160)
@@ -274,7 +274,7 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    filepath = "C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set10_1.npy"
+    filepath = "C:/Data/OCT/ISMR 2023-10-01/side_1_downsample/set2_1_13.npy"
     visualization = Visualization(filepath)
     visualization.configure_traits()
 
