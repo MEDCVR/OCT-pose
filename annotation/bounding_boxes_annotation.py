@@ -27,9 +27,11 @@ def bbox_ui(num):
         spinner(f'x{num}', f'X{num}', 0, 300),
         spinner(f'y{num}', f'Y{num}', 0, 300),
         spinner(f'z{num}', f'Z{num}', 0, 300),
+        Spring(springy=False, width=50),
         spinner(f'w{num}', f'Width{num}', 0, 300),
         spinner(f'h{num}', f'Height{num}', 0, 300),
         spinner(f'd{num}', f'Depth{num}', 0, 300),
+        Spring(springy=False, width=50),
         spinner(f'rx{num}', f'RX{num}', -180, 180),
         spinner(f'ry{num}', f'RY{num}', -180, 180),
         spinner(f'rz{num}', f'RZ{num}', -180, 180),
@@ -61,15 +63,13 @@ class Visualization(HasTraits):
     def __init__(self, path):
         HasTraits.__init__(self)
 
-        # TODO:
-        #  - if stl_path is a directory, process STLs one by one.
-        #  - Add file selector (e.g. by index)
-
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
         self.data_path = path
         assert self.data_path.endswith(".npy")
 
         volume = self._load_npy()
+
+        self.volume_shape = volume.shape
 
         # Create volume and keypoints plots
         white_voxel_coords = np.column_stack(np.where(volume > 0))
@@ -169,7 +169,8 @@ class Visualization(HasTraits):
 
     @staticmethod
     def _get_vertices(x, y, z, w, h, d, rx, ry, rz):
-        x_min, x_max, y_min, y_max, z_min, z_max = x, x + w, y, y + h, z, z + d
+        w_half, h_half = w / 2, h / 2
+        x_min, x_max, y_min, y_max, z_min, z_max = x - w_half, x + w_half, y - h_half, y + h_half, z, z + d
         vertices = np.array([
             [x_min, y_min, z_min],
             [x_max, y_min, z_min],
@@ -202,6 +203,7 @@ class Visualization(HasTraits):
                 "rx": self.rx2, "ry": self.ry2, "rz": self.rz2,
             },
             "path": self.data_path,
+            "volume_size": self.volume_shape,
             "commit_hash": self.commit_hash,
         }
         with open(self.data_path.replace(".npy", ".json"), "w") as f:
@@ -268,5 +270,17 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set1_1.npy")
+    import time
+
+    start = time.time()
+
+    filepath = "C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set10_1.npy"
+    visualization = Visualization(filepath)
     visualization.configure_traits()
+
+    end = time.time()
+    elapsed_mins = (end - start) / 60
+    print(f"Execution time: {elapsed_mins:.2f} minutes")
+
+    with open("labeling_time_bboxes.txt", "a") as f:
+        f.write(f"{elapsed_mins:.2f} - {filepath}\n")

@@ -27,7 +27,9 @@ def keypoints_ui(num):
         spinner(f'x{num}', f'X{num}', 0, 300),
         spinner(f'y{num}', f'Y{num}', 0, 300),
         spinner(f'z{num}', f'Z{num}', 0, 300),
+        Spring(springy=False, width=50),
         spinner(f'len{num}', f'Lengths{num}', 1, 300),
+        Spring(springy=False, width=50),
         spinner(f'rx{num}', f'RX{num}', -180, 180),
         spinner(f'ry{num}', f'RY{num}', -180, 180),
         # spinner(f'rz{num}', f'RZ{num}', -180, 180),  # RZ is not needed as all lines can be defined with RX and RY
@@ -153,6 +155,7 @@ class Visualization(HasTraits):
             },
             "keypoints": self._get_keypoints().tolist(),
             "path": self.data_path,
+            "volume_size": self.volume_shape,
             "commit_hash": self.commit_hash,
         }
         with open(self.data_path.replace(".npy", ".json"), "w") as f:
@@ -221,5 +224,17 @@ class Visualization(HasTraits):
 
 
 if __name__ == "__main__":
-    visualization = Visualization("C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set1_1.npy")
+    import time
+
+    start = time.time()
+
+    filepath = "C:/Data/OCT/ISMR 28/bot_1_rt_28_vol/set10_1.npy"
+    visualization = Visualization(filepath)
     visualization.configure_traits()
+
+    end = time.time()
+    elapsed_mins = (end - start) / 60
+    print(f"Execution time: {elapsed_mins:.2f} minutes")
+
+    with open("labeling_time_keypoints.txt", "a") as f:
+        f.write(f"{elapsed_mins:.2f} - {filepath}\n")
