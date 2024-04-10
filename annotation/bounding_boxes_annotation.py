@@ -59,11 +59,12 @@ class Visualization(HasTraits):
     saveBtn = Button('Save')
     loadBtn = Button('Load')
 
-    def __init__(self, path):
+    def __init__(self, data_path, label_path):
         HasTraits.__init__(self)
 
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
-        self.data_path = path
+        self.data_path = data_path
+        self.label_path = label_path
         assert self.data_path.endswith(".npy")
 
         volume = load_npy(self.data_path)
@@ -205,9 +206,9 @@ class Visualization(HasTraits):
             "volume_size": self.volume_shape,
             "commit_hash": self.commit_hash,
         }
-        with open(self.data_path.replace(".npy", ".json"), "w") as f:
+        with open(self.label_path, "w") as f:
             json.dump(data, f)
-        print(f"Saved metadata to {self.data_path.replace('.npy', '.json')}")
+        print(f"Saved metadata to {self.label_path}")
 
     @on_trait_change('loadBtn')
     def _load_metadata(self):
@@ -227,7 +228,7 @@ class Visualization(HasTraits):
 
             return coords[0], coords[1], coords[2], w, h, d, rx, ry, rz
 
-        with open(self.data_path.replace(".npy", ".json")) as f:
+        with open(self.label_path) as f:
             data = json.load(f)
 
             bbox0 = data["bbox0"]
@@ -244,7 +245,7 @@ class Visualization(HasTraits):
                 load_bbox_data(bbox2, volume_size, self.volume_shape)
 
     def _is_annotated(self):
-        return os.path.exists(self.data_path.replace(".npy", ".json"))
+        return os.path.exists(self.label_path)
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
@@ -264,8 +265,11 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    filepath = "C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set10_1_138.npy"
-    visualization = Visualization(filepath)
+    dir_path = "C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/"
+    data_path = os.path.join(dir_path, "set10_1_138.npy")
+    label_path = os.path.join(dir_path, "bboxes", os.path.basename(data_path).replace(".npy", ".json"))
+
+    visualization = Visualization(data_path, label_path)
     visualization.configure_traits()
 
     end = time.time()
@@ -273,4 +277,4 @@ if __name__ == "__main__":
     print(f"Execution time: {elapsed_mins:.2f} minutes")
 
     with open("labeling_time_bboxes.txt", "a") as f:
-        f.write(f"{elapsed_mins:.2f} - {filepath}\n")
+        f.write(f"{elapsed_mins:.2f} - {data_path}\n")
