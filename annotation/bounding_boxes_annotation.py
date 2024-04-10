@@ -5,7 +5,6 @@ import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
 from mayavi.tools.mlab_scene_model import MlabSceneModel
-from scipy.ndimage import zoom
 from traits.api import HasTraits, Int, Instance, on_trait_change, Button, Str
 from traitsui.api import Spring
 from traitsui.api import View, Item, HGroup
@@ -15,6 +14,7 @@ from tvtk.pyface.scene_editor import SceneEditor
 
 from keypoints.keypoint_calculations import calc_angle_between_vectors_np
 from utils.preprocessing import adjust_black_white_levels
+from utils.preprocessing import rescale_oct_to_norm
 from utils.util import rotate_3d_points
 
 
@@ -215,6 +215,19 @@ class Visualization(HasTraits):
         if not self._is_annotated():
             return
 
+        def load_bbox_data(bbox, old_volume_size, new_volume_size):
+            x, y, z, w, h, d, rx, ry, rz = bbox["x"], bbox["y"], bbox["z"], bbox["w"], bbox["h"], bbox["d"], \
+                bbox["rx"], bbox["ry"], bbox["rz"]
+
+            coords = np.array([x, y, z])
+            coords = np.round(coords / old_volume_size * new_volume_size).astype(np.int32)
+
+            start = np.array([x - w / 2, y - h / 2, z]) / old_volume_size * new_volume_size
+            end = np.array([x + w / 2, y + h / 2, z + d]) / old_volume_size * new_volume_size
+            w, h, d = np.round(end - start).astype(np.int32)
+
+            return coords[0], coords[1], coords[2], w, h, d, rx, ry, rz
+
         with open(self.data_path.replace(".npy", ".json")) as f:
             data = json.load(f)
 
@@ -222,17 +235,14 @@ class Visualization(HasTraits):
             bbox1 = data["bbox1"]
             bbox2 = data["bbox2"]
 
-            self.x0, self.y0, self.z0 = bbox0["x"], bbox0["y"], bbox0["z"]
-            self.w0, self.h0, self.d0 = bbox0["w"], bbox0["h"], bbox0["d"]
-            self.rx0, self.ry0, self.rz0 = bbox0["rx"], bbox0["ry"], bbox0["rz"]
+            volume_size = data["volume_size"]
 
-            self.x1, self.y1, self.z1 = bbox1["x"], bbox1["y"], bbox1["z"]
-            self.w1, self.h1, self.d1 = bbox1["w"], bbox1["h"], bbox1["d"]
-            self.rx1, self.ry1, self.rz1 = bbox1["rx"], bbox1["ry"], bbox1["rz"]
-
-            self.x2, self.y2, self.z2 = bbox2["x"], bbox2["y"], bbox2["z"]
-            self.w2, self.h2, self.d2 = bbox2["w"], bbox2["h"], bbox2["d"]
-            self.rx2, self.ry2, self.rz2 = bbox2["rx"], bbox2["ry"], bbox2["rz"]
+            self.x0, self.y0, self.z0, self.w0, self.h0, self.d0, self.rx0, self.ry0, self.rz0 = \
+                load_bbox_data(bbox0, volume_size, self.volume_shape)
+            self.x1, self.y1, self.z1, self.w1, self.h1, self.d1, self.rx1, self.ry1, self.rz1 = \
+                load_bbox_data(bbox1, volume_size, self.volume_shape)
+            self.x2, self.y2, self.z2, self.w2, self.h2, self.d2, self.rx2, self.ry2, self.rz2 = \
+                load_bbox_data(bbox2, volume_size, self.volume_shape)
 
     def _is_annotated(self):
         return os.path.exists(self.data_path.replace(".npy", ".json"))
@@ -240,14 +250,12 @@ class Visualization(HasTraits):
     def _load_npy(self):
         vol_np = np.load(self.data_path)
 
-        # new_shape = np.array(vol_np.shape)
-        # new_shape[0] *= 7.8
-        # new_shape[1] /= 5
-        # new_shape[2] /= 5
-        # vol_np = zoom(vol_np, new_shape / vol_np.shape, order=3)
-
-        vol_np = np.transpose(vol_np, (2, 0, 1))
+        vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth
         vol_np = np.flip(vol_np, axis=1)
+
+        vol_np = vol_np / 255.0
+        vol_np = rescale_oct_to_norm(vol_np, target_depth_resolution=300)
+        vol_np = (vol_np * 255.0).astype(np.uint8)
 
         vol_np = adjust_black_white_levels(vol_np, 130, 160)
 
@@ -274,7 +282,7 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    filepath = "C:/Data/OCT/ISMR 2023-10-01/side_1_downsample/set2_1_13.npy"
+    filepath = "C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/set10_1_138.npy"
     visualization = Visualization(filepath)
     visualization.configure_traits()
 
