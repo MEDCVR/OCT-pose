@@ -12,9 +12,8 @@ from traitsui.group import VGroup
 from traitsui.item import Spring
 from tvtk.pyface.scene_editor import SceneEditor
 
+from annotation.util import load_npy
 from keypoints.keypoint_calculations import calc_targets_np
-from utils.preprocessing import adjust_black_white_levels
-from utils.preprocessing import rescale_oct_to_norm
 from utils.util import rotate_3d_points
 
 
@@ -64,7 +63,7 @@ class Visualization(HasTraits):
         self.data_path = path
         assert self.data_path.endswith(".npy")
 
-        volume = self._load_npy()
+        volume = load_npy(self.data_path)
 
         self.volume_shape = volume.shape
 
@@ -199,23 +198,6 @@ class Visualization(HasTraits):
 
     def _is_annotated(self):
         return os.path.exists(self.data_path.replace(".npy", ".json"))
-
-    def _load_npy(self):
-        vol_np = np.load(self.data_path)
-
-        vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth
-        vol_np = np.flip(vol_np, axis=1)
-
-        vol_np = vol_np / 255.0
-        vol_np = rescale_oct_to_norm(vol_np, target_depth_resolution=300)
-        vol_np = (vol_np * 255.0).astype(np.uint8)
-
-        vol_np = adjust_black_white_levels(vol_np, 130, 160)
-
-        vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
-        # vol_np[:, :60, :] = 0  # Remove the noise at the bot of volume
-
-        return vol_np
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
