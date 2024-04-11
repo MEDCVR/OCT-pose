@@ -45,9 +45,9 @@ class Visualization(HasTraits):
     x1, y1, z1 = Int(0), Int(0), Int(0)
     x2, y2, z2 = Int(0), Int(0), Int(0)
 
-    w0, h0, d0 = Int(10), Int(10), Int(10)
-    w1, h1, d1 = Int(10), Int(10), Int(10)
-    w2, h2, d2 = Int(10), Int(10), Int(10)
+    w0, h0, d0 = Int(52), Int(44), Int(58)
+    w1, h1, d1 = Int(50), Int(44), Int(159)
+    w2, h2, d2 = Int(50), Int(22), Int(84)
 
     rx0, ry0, rz0 = Int(0), Int(0), Int(0)
     rx1, ry1, rz1 = Int(0), Int(0), Int(0)
@@ -57,7 +57,7 @@ class Visualization(HasTraits):
     theta2 = Str("")
 
     saveBtn = Button('Save')
-    loadBtn = Button('Load')
+    loadBtn = Button('Re-Load Metadata')
 
     def __init__(self, data_path, label_path):
         HasTraits.__init__(self)
@@ -68,6 +68,7 @@ class Visualization(HasTraits):
         assert self.data_path.endswith(".npy")
 
         volume = load_npy(self.data_path)
+        os.makedirs(os.path.dirname(self.label_path), exist_ok=True)
 
         self.volume_shape = volume.shape
 
