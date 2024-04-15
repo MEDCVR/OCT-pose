@@ -221,8 +221,8 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/"
-    data_path = os.path.join(dir_path, "set10_1_138.npy")
+    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Bot1"
+    data_path = os.path.join(dir_path, "set10_1.npy")
     label_path = os.path.join(dir_path, "keypoints", os.path.basename(data_path).replace(".npy", ".json"))
 
     visualization = Visualization(data_path, label_path)
