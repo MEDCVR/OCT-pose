@@ -2,15 +2,7 @@ import json
 import os
 
 import numpy as np
-from scipy.ndimage import zoom
-from stl import mesh as stl_mesh
 from torch.utils.data import Dataset
-
-from keypoints.keypoint_model import get_keypoints
-from keypoints.keypoint_calculations import calc_targets_np
-from utils.preprocessing import adjust_black_white_levels
-from utils.util import rotate_3d_points
-from utils.vis_util import visualize_volume
 
 
 class RealDataset(Dataset):
@@ -59,6 +51,9 @@ class RealDataset(Dataset):
 
 
 if __name__ == '__main__':
+    from utils.preprocessing import adjust_black_white_levels
+    from utils.vis_util import visualize_volume
+
     dataset = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='keypoints')
 
     volume, keypoints = dataset[10]
