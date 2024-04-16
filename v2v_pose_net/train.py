@@ -8,7 +8,7 @@ import torch.nn as nn
 import torch.optim as optim
 import wandb
 from scipy.ndimage import zoom
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 from tqdm import tqdm
 
 from config import BaseConfig
@@ -28,6 +28,12 @@ from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot,
 
 
 def uniform_split(dataset, validation_size, corrupt_indices=None):
+    if validation_size == 0:
+        empty_dataset = Subset(dataset, [])
+        if corrupt_indices:
+            return Subset(dataset, [idx for idx in range(len(dataset)) if idx not in corrupt_indices]), empty_dataset
+        return dataset, empty_dataset
+
     train_indices = []
     val_indices = []
 
@@ -43,8 +49,8 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
         else:
             train_indices.append(idx)
 
-    train_dataset = torch.utils.data.Subset(dataset, train_indices)
-    val_dataset = torch.utils.data.Subset(dataset, val_indices)
+    train_dataset = Subset(dataset, train_indices)
+    val_dataset = Subset(dataset, val_indices)
 
     return train_dataset, val_dataset
 
