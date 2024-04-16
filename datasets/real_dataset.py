@@ -14,11 +14,10 @@ from utils.vis_util import visualize_volume
 
 
 class RealDataset(Dataset):
-    def __init__(self, data_root, labels_dir=None, transform=None, downsample_factor=2):
+    def __init__(self, data_root, labels_dir=None, transform=None):
         self.data_root = data_root
         self.labels_dir = labels_dir
         self.transform = transform
-        self.downsample_factor = downsample_factor
 
         self.data = []
         self._load_data()
@@ -35,10 +34,6 @@ class RealDataset(Dataset):
         volume = np.load(volume_path) / 255.0
         volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
         volume = np.flip(volume, axis=1)
-
-        # 157, 165, 277 -> 28, 82, 138
-        volume = volume[::int(volume.shape[0] / 28), ::self.downsample_factor, ::self.downsample_factor]
-        volume = volume[:28, :, :]
 
         with open(metadata_path, "r") as f:
             data_json = json.load(f)

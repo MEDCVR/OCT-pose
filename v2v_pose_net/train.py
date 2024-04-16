@@ -56,7 +56,9 @@ def transform_keypoints(volume, keypoints, volume_path, config):
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
-        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -104,7 +106,9 @@ def transform_regression(volume, keypoints, volume_path, config):
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
-        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
