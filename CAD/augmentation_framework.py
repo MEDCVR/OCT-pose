@@ -151,13 +151,48 @@ if __name__ == '__main__':
     #     generate_sample_partial(filename, uid)
     #     uid += 1
 
-    import multiprocessing
+    # Generate samples using multiprocessing
+    # import multiprocessing
 
-    num_cores = multiprocessing.cpu_count()
+    # num_cores = 8  # multiprocessing.cpu_count()
+    # print(f"Using {num_cores} cores.")
+    #
+    # start = 4756
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # files, uids = files[start:], uids[start:]
+    # with multiprocessing.Pool(num_cores) as pool:
+    #     pool.starmap(generate_sample_partial, zip(files, uids))
 
-    start = 1270
+    # Generate samples that are missing (e.g. in case of multithreading restarting)
     files = os.listdir(input_dir)
     uids = list(range(len(files)))
-    files, uids = files[start:], uids[start:]
-    with multiprocessing.Pool(num_cores) as pool:
-        pool.starmap(generate_sample_partial, zip(files, uids))
+    present_files = os.listdir(output_dir)
+    for i in range(len(files)):
+        if f"{uids[i]}.npy" not in present_files:
+            generate_sample_partial(files[i], uids[i])
+            print(f"Generated {uids[i]}")
+
+    # Check if all metadata files are valid, delete otherwise
+    print(len(os.listdir(input_dir)) * 3)
+    print(len(os.listdir(output_dir)))
+    for filename in tqdm(os.listdir(output_dir)):
+        if filename.endswith(".json"):
+            try:
+                _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
+                _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
+                with open(os.path.join(output_dir, filename)) as f:
+                    metadata = json.load(f)
+                    _ = np.array(metadata["keypoints"])
+                    _ = np.array(metadata["volume_size"])
+            except:
+                print(f"Deleting {filename}")
+                os.remove(os.path.join(output_dir, filename))
+                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
+                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
+
+    out_files = os.listdir(output_dir)
+    for filename in os.listdir("C:/Data/OCT/STLs V3"):
+        if filename not in out_files:
+            print(f"Missing {filename}")
+
