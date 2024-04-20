@@ -6,7 +6,7 @@ import numpy as np
 from keypoints.keypoint_calculations import calc_targets_np
 
 
-def calc_avg(targets):
+def calc_mean(targets):
     position = np.mean([target[0] for target in targets], axis=0)
     orientation = np.mean([target[1] for target in targets], axis=0)
     theta1 = np.mean([target[2] for target in targets])
@@ -18,10 +18,13 @@ def calc_avg(targets):
 if __name__ == "__main__":
     data_path = "C:/Data/OCT/ISMR OCT Data - Downsampled Labels/"
     people = ["Anton", "Erik"]
-    annotation_type = "keypoints"
+    annotation_type = "bounding boxes"
     directories = ["Bot1", "Bot2", "Side1", "Side2", "Top1", "Top2"]
 
     num_files = 0
+
+    keypoints_avg_error = np.array([0] * 6, dtype=np.float32)
+
     position_avg_error = 0
     orientation_avg_error = 0
     theta1_avg_error = 0
@@ -34,47 +37,57 @@ if __name__ == "__main__":
             annotations = []
             for person in people:
                 with open(os.path.join(data_path, person, annotation_type, directory, filename), "r") as f:
-                    annotations.append(json.load(f))
+                    data = json.load(f)
+                    keypoints = np.array(data["keypoints"])
+                    annotations.append(keypoints)
+
+            keypoints_error = np.array([0] * 6, dtype=np.float32)
+            annotations_avg = np.mean(annotations, axis=0)
+            for i in range(len(annotations)):
+                for j in range(len(annotations[i])):
+                    keypoints_error[j] += np.linalg.norm(annotations[i][j] - annotations_avg[j], axis=0)
+            keypoints_avg_error += keypoints_error / len(annotations)
 
             targets = []
             for annotation in annotations:
-                targets.append(calc_targets_np(np.array(annotation["keypoints"])))
+                targets.append(list(calc_targets_np(annotation)))
 
-            position_error = []
-            orientation_error = []
-            theta1_error = []
-            theta2_error = []
+            # for i in range(len(targets)):
+            #     targets[i][2] = np.abs(targets[i][2])
+            #     targets[i][3] = np.abs(targets[i][3])
 
-            targets_avg = calc_avg(targets)
+            position_error = 0.0
+            orientation_error = 0.0
+            theta1_error = 0.0
+            theta2_error = 0.0
+
+            targets_mean = calc_mean(targets)
             for i in range(len(targets)):
-                position_error.append(np.linalg.norm(targets[i][0] - targets_avg[0], axis=0))
-                orientation_error.append(np.linalg.norm(targets[i][1] - targets_avg[1], axis=0))
-                theta1_error.append(np.abs(targets[i][2] - targets_avg[2]))
-                theta2_error.append(np.abs(targets[i][3] - targets_avg[3]))
+                position_error += np.linalg.norm(targets[i][0] - targets_mean[0], axis=0)
+                orientation_error += np.linalg.norm(targets[i][1] - targets_mean[1], axis=0)
+                theta1_error += np.abs(targets[i][2] - targets_mean[2])
+                theta2_error += np.abs(targets[i][3] - targets_mean[3])
 
-            position_avg_error += np.mean(position_error)
-            orientation_avg_error += np.mean(orientation_error)
-            theta1_avg_error += np.mean(theta1_error)
-            theta2_avg_error += np.mean(theta2_error)
+            # if np.mean(theta1_error) > 2:
+            #     print(filename, directory, np.mean(theta1_error))
+
+            position_avg_error += position_error / len(targets)
+            orientation_avg_error += orientation_error / len(targets)
+            theta1_avg_error += theta1_error / len(targets)
+            theta2_avg_error += theta2_error / len(targets)
+
+    keypoints_avg_error /= num_files
 
     position_avg_error /= num_files
     orientation_avg_error /= num_files
     theta1_avg_error /= num_files
     theta2_avg_error /= num_files
 
+    for i in range(len(keypoints_avg_error)):
+        print(f"Keypoint {i} average error: {keypoints_avg_error[i]}")
+
+    print()
     print(f"Position average error: {position_avg_error}")
     print(f"Orientation average error: {orientation_avg_error}")
     print(f"Theta1 average error: {theta1_avg_error}")
     print(f"Theta2 average error: {theta2_avg_error}")
-
-# Keypoints
-# Position average error: 1.5789205067377052
-# Orientation average error: 0.007544013488876021
-# Theta1 average error: 0.7247749085298949
-# Theta2 average error: 0.2860624263389511
-
-# Bounding boxes
-# Position average error: 5.077674999301699
-# Orientation average error: 0.00833267352243591
-# Theta1 average error: 2.1733714806922055
-# Theta2 average error: 0.184965852557236
