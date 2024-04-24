@@ -1,12 +1,13 @@
 import torch
 import torch.nn as nn
 import timm
+import torch.nn.functional as F
 
 class Pseudo3DResNet(nn.Module):
 
     def __init__(self, depth_dim, num_boxes):
         super().__init__()
-        num_points = num_boxes * 8 * 3
+        num_points = num_boxes * 6
 
         # Create transition layers
         transition_layers = []
@@ -47,3 +48,181 @@ class Pseudo3DResNet(nn.Module):
 
         # Pass through pretrained ResNet-50
         return self.resnet(x)
+
+
+
+class ResNet3D_Vanilla(nn.Module):
+    def __init__(self, out_layers):
+        super(ResNet3D_Vanilla, self).__init__()
+        self.first = self.__First_Block(1, 1)
+        self.contr1 = Contracting_Block(1)
+        self.contr2 = Contracting_Block(2)
+        self.contr3 = Contracting_Block(4)
+        
+        # Conv blocks
+        self.conv1 = self.__Later_Conv(8, 16)
+        self.conv2 = self.__Later_Conv(16, 32)
+        self.conv3 = self.__Later_Conv(32, 64)
+        
+        self.fc = nn.Linear(64, out_layers)
+
+    def __First_Block(self, inchannels, outchannels):
+        return nn.Sequential(nn.Conv3d(inchannels, outchannels, kernel_size=3, stride=1, padding=1), 
+                             nn.InstanceNorm3d(outchannels),
+                             nn.ReLU())
+    
+    def __Later_Conv(self, in_channels, out_channels):
+        return nn.Sequential(nn.Conv3d(in_channels, out_channels, kernel_size=3, stride=1, padding=0),
+                             nn.BatchNorm3d(out_channels),
+                             nn.ReLU())
+    
+    def forward(self, x):
+        x = self.first(x)
+        x = self.contr1(x)
+        x = self.contr2(x)
+        x = self.contr3(x)
+
+        x = self.conv1(x)
+        x = self.conv2(x)
+        x = self.conv3(x)
+
+        x = x.squeeze(dim=(2, 3, 4))
+        
+        return self.fc(x)
+    
+class Han_ResNet3D(nn.Module):
+
+    def __init__(self, out_layers):
+        super(Han_ResNet3D, self).__init__()
+        self.firstblock = self.__First_Block(1, 8)
+        self.contr1 = Contracting_Block(8, 8)
+        self.contr2 = Contracting_Block(8, 16)
+        self.contr3 = Contracting_Block(16, 32)
+        self.contr4 = Contracting_Block(32, 64)
+        self.contr5 = Contracting_Block(64, 128)
+        self.contr6 = Contracting_Block(128, 256)
+
+        self.fc = nn.Linear(256, out_layers)
+
+    def __First_Block(self, inchannels, outchannels):
+        return nn.Sequential(nn.Conv3d(inchannels, outchannels, kernel_size=3, stride=1, padding=1), 
+                             nn.InstanceNorm3d(outchannels),
+                             nn.ReLU())
+    
+    def forward(self, x):
+        x = self.firstblock(x)
+        x = self.contr1(x)
+        x = self.contr2(x)
+        x = self.contr3(x)
+        x = self.contr4(x)
+        x = self.contr5(x)
+        x = self.contr6(x)
+        # Global average pooling
+        x = x.mean([2,3,4])
+
+        return self.fc(x)
+
+
+class ResNet3D(nn.Module):
+    def __init__(self, block, layers, num_classes = 10):
+        super(ResNet3D, self).__init__()
+        self.inplanes = 64
+        self.conv1 = nn.Sequential(
+                        nn.Conv3d(1, 64, kernel_size = 3, stride = 1, padding = 1),
+                        nn.InstanceNorm3d(64),
+                        nn.ReLU())
+        
+        
+        self.layer0 = self._make_layer(block, 64, layers[0], stride = 1)
+        self.layer1 = self._make_layer(block, 128, layers[1], stride = 2)
+        self.layer2 = self._make_layer(block, 256, layers[2], stride = 2)
+        self.layer3 = self._make_layer(block, 512, layers[3], stride = 2)
+        self.avgpool = nn.AvgPool3d(7, stride=1)
+        self.fc = nn.Linear(512, num_classes)
+        
+    def _make_layer(self, block, planes, blocks, stride=1):
+        downsample = None
+        if stride != 1 or self.inplanes != planes:
+            
+            downsample = nn.Sequential(
+                nn.Conv3d(self.inplanes, planes, kernel_size=1, stride=stride),
+                nn.InstanceNorm3d(planes),
+            )
+        layers = []
+        layers.append(block(self.inplanes, planes, stride, downsample))
+        self.inplanes = planes
+        for i in range(1, blocks):
+            layers.append(block(self.inplanes, planes))
+
+        return nn.Sequential(*layers)
+    
+    
+    def forward(self, x):
+        x = self.conv1(x)
+        #x = self.maxpool(x)
+
+        x = self.layer0(x)
+        x = self.layer1(x)
+        x = self.layer2(x)
+        x = self.layer3(x)
+
+        x = self.avgpool(x)
+        x = x.view(x.size(0), -1)
+        x = self.fc(x)
+
+        return x
+    
+def get_resnet_layers(num_layers='18'):
+    if num_layers=='18':
+        blocks = [2, 2, 2, 2]
+    elif num_layers=='34':
+        blocks = [3, 4, 6, 3]
+    
+    return blocks
+
+class ResidualBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, stride = 1, downsample = None):
+        super(ResidualBlock, self).__init__()
+        self.conv1 = nn.Sequential(
+                        nn.Conv3d(in_channels, out_channels, kernel_size = 3, stride = stride, padding = 1),
+                        nn.InstanceNorm3d(out_channels),
+                        nn.ReLU())
+        self.conv2 = nn.Sequential(
+                        nn.Conv3d(out_channels, out_channels, kernel_size = 3, stride = 1, padding = 1),
+                        nn.InstanceNorm3d(out_channels))
+        self.downsample = downsample
+        self.relu = nn.ReLU()
+        self.out_channels = out_channels
+        
+    def forward(self, x):
+        residual = x
+        out = self.conv1(x)
+        out = self.conv2(out)
+        if self.downsample:
+            residual = self.downsample(x)
+        out += residual
+        out = self.relu(out)
+        return out
+
+class Contracting_Block(nn.Module):
+    def __init__(self, in_channels):
+        super(Contracting_Block, self).__init__()
+
+        self.conv1 = nn.Conv3d(in_channels, in_channels*2, kernel_size=4, stride=2, padding=1)
+        self.conv2 = nn.Conv3d(in_channels*2, in_channels*2, kernel_size=3, stride=1, padding=1)
+        self.instace_norm1 = nn.InstanceNorm3d(in_channels*2)
+        self.ReLU = nn.ReLU()
+        self.instace_norm2 = nn.InstanceNorm3d(in_channels*2)
+
+    def forward(self, x):
+    
+        x = self.conv1(x)
+        x1 = self.instace_norm1(x)
+        x1 = self.ReLU(x1)
+        x1 = self.conv2(x1)
+        y = x + x1
+        y = self.instace_norm2(y)
+        y = self.ReLU(y)
+        return y
+    
+

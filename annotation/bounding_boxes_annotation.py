@@ -1,6 +1,6 @@
 import json
 import os
-
+import makepath
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
@@ -266,8 +266,8 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:/Data/OCT/ISMR 2023-10-01/bot_1_downsample/"
-    data_path = os.path.join(dir_path, "set10_1_138.npy")
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\ISMR OCT Data - Downsampled x7\\side_2_downsample"
+    data_path = os.path.join(dir_path, "set12_1.npy")
     label_path = os.path.join(dir_path, "bboxes", os.path.basename(data_path).replace(".npy", ".json"))
 
     visualization = Visualization(data_path, label_path)
