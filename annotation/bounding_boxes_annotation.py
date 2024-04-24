@@ -13,7 +13,7 @@ from traitsui.group import VGroup
 from tvtk.pyface.scene_editor import SceneEditor
 
 from annotation.util import load_npy
-from keypoints.keypoint_calculations import calc_angle_between_vectors_np
+from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
 
 
@@ -137,36 +137,28 @@ class Visualization(HasTraits):
         self.update_thetas()
 
     def update_thetas(self):
-        theta1, theta2 = self.compute_thetas()
+        keypoints = self.get_keypoints()
+        _, _, theta1, theta2 = calc_targets_np(keypoints)
         self.theta1 = f"Theta1: {int(theta1)}"
         self.theta2 = f"Theta2: {int(theta2)}"
 
-    def compute_thetas(self):
+    def get_keypoints(self):
         bbox0_p0 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0])
         bbox0_p1 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0 + self.d0])
         bbox0_p0p1 = rotate_3d_points(np.array([bbox0_p0, bbox0_p1]), [self.rx0, self.ry0, self.rz0],
                                       [self.x0, self.y0, self.z0])
-        bbox0_vector = bbox0_p0p1[1] - bbox0_p0p1[0]
-        bbox0_vector /= np.linalg.norm(bbox0_vector)
 
         bbox1_p0 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1])
         bbox1_p1 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1 + self.d1])
         bbox1_p0p1 = rotate_3d_points(np.array([bbox1_p0, bbox1_p1]), [self.rx1, self.ry1, self.rz1],
                                       [self.x1, self.y1, self.z1])
-        bbox1_vector = bbox1_p0p1[1] - bbox1_p0p1[0]
-        bbox1_vector /= np.linalg.norm(bbox1_vector)
 
         bbox2_p0 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2])
         bbox2_p1 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2 + self.d2])
         bbox2_p0p1 = rotate_3d_points(np.array([bbox2_p0, bbox2_p1]), [self.rx2, self.ry2, self.rz2],
                                       [self.x2, self.y2, self.z2])
-        bbox2_vector = bbox2_p0p1[1] - bbox2_p0p1[0]
-        bbox2_vector /= np.linalg.norm(bbox2_vector)
 
-        theta1 = calc_angle_between_vectors_np(bbox0_vector, bbox1_vector)
-        theta2 = calc_angle_between_vectors_np(bbox1_vector, bbox2_vector)
-
-        return theta1, theta2
+        return np.concatenate([bbox0_p0p1, bbox1_p0p1, bbox2_p0p1], axis=0)
 
     @staticmethod
     def _get_vertices(x, y, z, w, h, d, rx, ry, rz):
@@ -203,6 +195,7 @@ class Visualization(HasTraits):
                 "w": self.w2, "h": self.h2, "d": self.d2,
                 "rx": self.rx2, "ry": self.ry2, "rz": self.rz2,
             },
+            "keypoints": self.get_keypoints().tolist(),
             "path": self.data_path,
             "volume_size": self.volume_shape,
             "commit_hash": self.commit_hash,
@@ -266,8 +259,8 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\ISMR OCT Data - Downsampled x7\\side_2_downsample"
-    data_path = os.path.join(dir_path, "set12_1.npy")
+    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Side1"
+    data_path = os.path.join(dir_path, "set10_1.npy")
     label_path = os.path.join(dir_path, "bboxes", os.path.basename(data_path).replace(".npy", ".json"))
 
     visualization = Visualization(data_path, label_path)
