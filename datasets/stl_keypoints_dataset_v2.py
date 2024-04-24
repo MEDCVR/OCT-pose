@@ -1,6 +1,6 @@
 import csv
 import os
-# import makepath
+import makepath
 import numpy as np
 from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
@@ -11,6 +11,8 @@ from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
 from utils.util import rescale_keypoints, trim_volume_to_size
 import open3d as o3d
 import torch
+import io
+import sys
 
 class STLKeypointsDataset(Dataset):
     def __init__(self, root_dir, size=None, resize_to_cube=True, transform=None):
@@ -87,7 +89,8 @@ class STLKeypointsDataset(Dataset):
 
 
 class STLBoundingBoxDataset(Dataset):
-    def __init__(self, root_dir, size=(27, 1151, 1935), resize_to_cube=True, transform=None, device='cuda'):
+    def __init__(self, root_dir, size=(27, 1151, 1935), size_mm=(17.426, 26.136, 10.83), resize_to_cube=True, 
+                 transform=None, device='cuda', show_slice_prints=False):
         '''
         Dataset for STL Data, designed for 28-slice date and bounding boxes.
         Size of downsampled OCT dataset as default, since this is the resolution 
@@ -98,25 +101,41 @@ class STLBoundingBoxDataset(Dataset):
         self.resize_to_cube = resize_to_cube
         self.transform = transform
         self.device = device
-
+        self.show_prints = show_slice_prints
         self.data = []
+        
+        self.size_mm = size_mm
+        size_vox_np = np.array(self.size)
+        size_mm_np = np.array(size_mm)
+        self.mm_per_vox = np.divide(size_mm_np, size_vox_np)
 
         self._load_data()
 
     def __getitem__(self, idx):
-        stl_mesh, keypoints = self.get_stl(idx)
+        stl_mesh, keypoints, box_points = self.get_stl(idx)
+        if self.show_prints:
+            volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
+        else:
+            # Suppress the "Processing layer... prints. These are kind of annoying during training"
+            # create a text trap and redirect stdout
+            text_trap = io.StringIO()
+            sys.stdout = text_trap
 
-        volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
+            # execute our now mute function
+            volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
+
+            # now restore stdout function
+            sys.stdout = sys.__stdout__
         #assert self.size == 88
         #volume = trim_volume_to_size(volume, (56, 35, 88))
         volume = remove_corner_cubes(volume)
         if self.resize_to_cube:
             volume = STLKeypointsDataset._resize(volume, self.size)
 
-        keypoints = rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, volume.shape)
-
+        keypoints_vox = rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, volume.shape)
+        box_points = rescale_keypoints(box_points, stl_mesh.min_, stl_mesh.max_, volume.shape)
         if self.transform:
-            return self.transform(volume, keypoints)
+            return self.transform(volume, keypoints_vox, keypoints, box_points)
         # Reshape keypoints to be single 1d vector
         
         return volume, keypoints
@@ -129,8 +148,9 @@ class STLBoundingBoxDataset(Dataset):
 
         mesh = stl_mesh.Mesh.from_file(filepath)
         keypoints = get_and_transform_keypoints(theta1, theta2, x, y, z, rx, ry, rz)
+        box_points = get_bbox_coordinates(theta1, theta2, x, y, z, rx, ry, rz)
 
-        return mesh, keypoints
+        return mesh, keypoints, box_points
 
     def get_sample(self, idx):
         return self.data[idx]
@@ -191,7 +211,7 @@ if __name__ == '__main__':
 
     #ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs V2", size=88, resize_to_cube=False)
     #print(f"Len: {len(ds)}")
-    convert_all_meshes_to_global_frame('D:\\UofT\\code libs\\pose\\CAD Data\\Exported Data\\Test Samples 3')
+    convert_all_meshes_to_global_frame('C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD Data\\Train Data1')
     # idx = 9
     #
     # volume, keypoints = ds[idx]
