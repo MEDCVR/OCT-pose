@@ -11,7 +11,11 @@ def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
                       rescale_target_resolution=300, cache_path=None):
     all_true = all([remove_bright_voxels, signal_loss, gaussian_noise, speckle_noise, rescale_to_oct])
     if cache_path is not None and all_true and os.path.exists(cache_path):
-        return np.load(cache_path)
+        try:
+            return np.load(cache_path)
+        except ValueError:
+            print(f"{cache_path} is corrupted. Removing...")
+            os.remove(cache_path)
 
     if remove_bright_voxels:
         volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
