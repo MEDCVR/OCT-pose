@@ -272,3 +272,24 @@ if __name__ == "__main__":
 
     with open("labeling_time_bboxes.txt", "a") as f:
         f.write(f"{elapsed_mins:.2f} - {data_path}\n")
+
+    # dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Bot1"
+    # data_path = os.path.join(dir_path, "set7_1.npy")
+    # label_path = os.path.join(dir_path, "bboxes_nirmal", os.path.basename(data_path).replace(".npy", ".json"))
+    #
+    # with open(label_path) as f:
+    #     data = json.load(f)
+    #     keypoints_a = np.array(data["keypoints"])
+    # with open(label_path.replace("_nirmal", "")) as f:
+    #     data = json.load(f)
+    #     keypoints = np.array(data["keypoints"])
+    # targets_a = calc_targets_np(keypoints_a)
+    # targets = calc_targets_np(keypoints)
+    #
+    # print("Targets A", targets_a)
+    # print("Targets B", targets)
+    #
+    # print(f"Position error: {np.abs(np.linalg.norm(targets[0] - targets_a[0])):.2f}")
+    # print(f"Orientation error: {np.abs(np.linalg.norm(targets[1] - targets_a[1])):.2f}")
+    # print(f"Theta1 error: {np.abs(targets[2] - targets_a[2]):.2f}")
+    # print(f"Theta2 error: {np.abs(targets[3] - targets_a[3]):.2f}")

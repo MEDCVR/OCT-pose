@@ -17,7 +17,11 @@ def calc_mean(targets):
 
 if __name__ == "__main__":
     data_path = "C:/Data/OCT/ISMR OCT Data - Downsampled Labels/"
-    people = ["Anton", "Erik"]
+    people = [
+        "Anton",
+        # "Erik",
+        "Nirmal"
+    ]
     annotation_type = "bounding boxes"
     directories = ["Bot1", "Bot2", "Side1", "Side2", "Top1", "Top2"]
 
@@ -68,8 +72,8 @@ if __name__ == "__main__":
                 theta1_error += np.abs(targets[i][2] - targets_mean[2])
                 theta2_error += np.abs(targets[i][3] - targets_mean[3])
 
-            # if np.mean(theta1_error) > 2:
-            #     print(filename, directory, np.mean(theta1_error))
+            # if theta1_error / len(targets) > 2.0:
+            #     print(filename, directory, theta1_error / len(targets))
 
             position_avg_error += position_error / len(targets)
             orientation_avg_error += orientation_error / len(targets)
