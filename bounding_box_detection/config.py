@@ -6,61 +6,42 @@ from dataclasses import dataclass
 import git
 import torch
 import torch.backends.cudnn as cudnn
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(description='Pose Estimation using OCT ICRA 2025')
-    parser.add_argument('--resume', '-r', default=-1, type=int, help='resume after epoch')
-    args = parser.parse_args()
-    return args
+import os
 
 
 @dataclass(frozen=True)
-class BaseConfig:
-    date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
-    commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
+class BoxConfig:
 
-    data_root: str = "/gpfs/space/home/zaliznyi/data/STLs V3"
-    # data_root: str = "C:/Data/OCT/STLs V3"
+    root_path: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose'
+    data_root: str = os.path.join(root_path, 'CAD Data\\Train Data1')
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
 
-    args = parse_args()
-    resume_train: bool = args.resume >= 0
-    resume_after_epoch: int = args.resume
-    start_epoch: int = args.resume if args.resume > 0 else 0
-
     loader_num_workers: int = 6 if platform.system() != 'Windows' else 0
 
-    keypoints: bool = True
-
     save_checkpoint: bool = True
-    checkpoint_per_epochs: int = 1
-    checkpoint_dir: str = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
+    checkpoint_interval: int = 1 # Saves every nth interval
+    checkpoint_dir: str = os.path.join(root_path, 'bounding_box_detection\\saved_models')
+    load_checkpoint: str = os.path.join(checkpoint_dir, 'ResNet18-3D_He_8.pth')
+    output_dir : str = os.path.join(root_path, 'bounding_box_detection\\Output')
 
-    epochs_num: int = 5
+    # Scan sizes
+    voxel_volume_shape: tuple = (27, 223, 223)
+    physical_volume_shape: tuple = (17.426, 26.136, 10.83)
+
+
+    # Hyperparameters
+    epochs_num: int = 50
     batch_size: int = 25
     lr: float = 1e-4
     val_split: float = 0.2
 
+    # Preprocessing stuff
     input_size: int = 88
     resize_to_cube: bool = False
     coordinate_adjuster_scale_factor: float = 1.5
-    output_channels: int = 6 if keypoints else 8
-
-    # Mixed Loss is only supported for the keypoints model.
-    # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
-    # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss: bool = False and keypoints
-    softargmax_softmax_temperature_init: float = 1000.0
-    one_hot_heatmap: bool = False and mixed_loss
-    heatmap_weight: float = 1.0
-    keypoint_weight: float = 0.0
-    position_weight: float = 0.0
-    orientation_weight: float = 0.0
-    theta1_weight: float = 0.0
-    theta2_weight: float = 0.0
+    num_boxes : int = 3
 
     # Data Augmentation and Preprocessing to make the data more realistic
     cache_dir: str = '/gpfs/space/home/zaliznyi/data/cache/STLs V3'

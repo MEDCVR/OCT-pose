@@ -20,8 +20,8 @@ class BaseConfig:
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
-    data_root: str = "/gpfs/space/home/zaliznyi/data/STLs V3"
-    # data_root: str = "C:/Data/OCT/STLs V3"
+    data_root: str = "/gpfs/space/home/zaliznyi/data/ISMR OCT Data - Downsampled"
+    # data_root: str = "C:/Data/OCT/ISMR OCT Data - Downsampled"
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
@@ -33,20 +33,21 @@ class BaseConfig:
 
     loader_num_workers: int = 6 if platform.system() != 'Windows' else 0
 
+    is_data_real: bool = True
     keypoints: bool = True
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 1
     checkpoint_dir: str = r'./checkpoint/keypoints' if keypoints else r'./checkpoint/regression'
 
-    epochs_num: int = 5
+    epochs_num: int = 25
     batch_size: int = 25
     lr: float = 1e-4
     val_split: float = 0.2
 
     input_size: int = 88
     resize_to_cube: bool = False
-    coordinate_adjuster_scale_factor: float = 1.5
+    coordinate_adjuster_scale_factor: float = 1.0
     output_channels: int = 6 if keypoints else 8
 
     # Mixed Loss is only supported for the keypoints model.
@@ -63,14 +64,14 @@ class BaseConfig:
     theta2_weight: float = 0.0
 
     # Data Augmentation and Preprocessing to make the data more realistic
-    cache_dir: str = '/gpfs/space/home/zaliznyi/data/cache/STLs V3'
-    random_flip: bool = True
-    remove_bright_voxels: bool = True
-    signal_loss_depthwise: bool = True
-    gaussian_noise: bool = True
-    speckle_noise: bool = True
-    rescale_to_oct: bool = True
+    cache_dir: str = '/gpfs/space/home/zaliznyi/data/cache/STLs V3' if not is_data_real else None
+    remove_bright_voxels: bool = True and not is_data_real
+    signal_loss_depthwise: bool = True and not is_data_real
+    gaussian_noise: bool = True and not is_data_real
+    speckle_noise: bool = True and not is_data_real
+    rescale_to_oct: bool = True and not is_data_real
 
+    random_flip: bool = True
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     def __post_init__(self):

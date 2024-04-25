@@ -14,3 +14,6 @@ wandb/
 CAD/OCT Bounding Box Model/~$*
 ~$*
 *.json
+*.pth
+*.png
+*.env

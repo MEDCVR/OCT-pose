@@ -70,6 +70,9 @@ class MetricsCalcKeypoints:
     def log_epoch(self):
         self.epoch += 1
 
+        if not self.losses:
+            return 0
+
         epoch_loss = np.mean(self.losses)
 
         self.wandb_run.log({

@@ -30,7 +30,8 @@ def generate_heatmap(keypoint_coordinates, input_size, coordinate_adjuster, std)
     center_offset = 0.5  # use center of cell TODO: check performance without center_offset
     for i in range(keypoint_coordinates.shape[0]):
         xi, yi, zi = keypoint_coordinates[i]
-        assert 0 <= xi < output_size[0] and 0 <= yi < output_size[1] and 0 <= zi < output_size[2]
+        assert 0 <= xi < output_size[0] and 0 <= yi < output_size[1] and 0 <= zi < output_size[2], \
+            f"keypoint {i} ({keypoint_coordinates[i]}) is out of bounds for volume size {output_size}"
         heatmap[i] = np.exp(-(
                 np.power((d3output_x + center_offset - xi) / std, 2) / 2 +
                 np.power((d3output_y + center_offset - yi) / std, 2) / 2 +
