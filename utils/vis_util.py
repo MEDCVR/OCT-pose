@@ -1,7 +1,7 @@
 import numpy as np
 from mayavi import mlab
 from stl import mesh
-
+import torch
 from utils.preprocessing import adjust_black_white_levels
 
 
@@ -94,6 +94,15 @@ def visualize_volume(vol_np_original: np.ndarray,
     mlab.view(azimuth=0, elevation=180)
 
     mlab.show()
+
+def visualize_tensor_volume_with_bounding_boxes(vol_original: torch.tensor, box_points: np.ndarray):
+    """
+    Wrapper for visualize_volume_with_bounding_boxes that first converts from a tensor to a numpy array. 
+    """
+    vol_np = vol_original.detach().cpu().numpy()
+    # Remove Channel dim
+    vol_np = vol_np.squeeze()
+    visualize_volume_with_bounding_boxes(vol_np, box_points)
 
 def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
                      box_points: np.ndarray = None, point_3d_mode: str = "point", text: str = None, adjust_black_white: bool = True):

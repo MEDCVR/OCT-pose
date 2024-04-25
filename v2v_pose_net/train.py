@@ -8,12 +8,13 @@ import torch.nn as nn
 import torch.optim as optim
 import wandb
 from scipy.ndimage import zoom
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 from tqdm import tqdm
 
 from config import BaseConfig
 from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
+from datasets.real_dataset import RealDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
@@ -27,6 +28,12 @@ from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot,
 
 
 def uniform_split(dataset, validation_size, corrupt_indices=None):
+    if validation_size == 0:
+        empty_dataset = Subset(dataset, [])
+        if corrupt_indices:
+            return Subset(dataset, [idx for idx in range(len(dataset)) if idx not in corrupt_indices]), empty_dataset
+        return dataset, empty_dataset
+
     train_indices = []
     val_indices = []
 
@@ -42,8 +49,8 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
         else:
             train_indices.append(idx)
 
-    train_dataset = torch.utils.data.Subset(dataset, train_indices)
-    val_dataset = torch.utils.data.Subset(dataset, val_indices)
+    train_dataset = Subset(dataset, train_indices)
+    val_dataset = Subset(dataset, val_indices)
 
     return train_dataset, val_dataset
 
@@ -55,7 +62,9 @@ def transform_keypoints(volume, keypoints, volume_path, config):
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
-        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -103,7 +112,9 @@ def transform_regression(volume, keypoints, volume_path, config):
         config.rescale_to_oct, rescale_target_resolution=config.input_size,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
-        volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     if config.random_flip:
@@ -163,9 +174,10 @@ if __name__ == '__main__':
     transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
     # dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
     #                               transform=transform_partial)
-    dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)
+    # dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)
+    dataset = RealDataset(config.data_root, labels_dir="keypoints", transform=transform_partial)
 
-    train_set, val_set = uniform_split(dataset, config.val_split, {62, 299, 368, 401, 405, 442, 562, 618})
+    train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
 

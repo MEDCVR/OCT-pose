@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import datetime
+from functools import partial
 
 import git
 import numpy as np
@@ -31,7 +32,6 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     for i in range(max_iterations):
         x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
         rx, ry, rz = np.random.randint(0, 360, size=3)
-        rx, rz = 0, 0
 
         out_keypoints = keypoints.copy()
         out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
@@ -62,7 +62,9 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     return volume, keypoints
 
 
-def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash):
+def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time, commit_hash):
+    filepath = os.path.join(input_dir, filename)
+
     # Given a voxel volume, aligned keypoints and volume size.
     uid = str(uid)
     mesh_volume_size = np.array([17.5, 10.9, 26.2])
@@ -127,23 +129,70 @@ def generate_sample(filepath, target_size, output_dir, uid, date_time, commit_ha
 
 if __name__ == '__main__':
     input_dir = "C:/Data/OCT/STLs Raw/"
-    output_dir = "C:/Data/OCT/STLs V3 Small RY only/"
+    output_dir = "C:/Data/OCT/STLs for real data pretraining/"
     num_generations_per_sample = 1
-    target_size = calc_volume_size(88)
+    target_size = calc_volume_size(373)
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
-    # generate_sample("C:/Data/OCT/STLs Raw/w30_f50.STL", target_size, output_dir, 0, date_time, commit_hash)
+    generate_sample_partial = partial(generate_sample, target_size=target_size, input_dir=input_dir,
+                                      output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
+
+    # generate_sample_partial("C:/Data/OCT/STLs Raw/w30_f50.STL", 0)
 
     # uid = 0
     # for filename in tqdm(os.listdir(input_dir)):
     #     for _ in range(num_generations_per_sample):
-    #         filepath = os.path.join(input_dir, filename)
-    #         generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
+    #         generate_sample_partial(filename, uid)
     #         uid += 1
 
-    for uid in tqdm(range(1000)):
-        filename = f"w{np.random.randint(0, 90)}_f{np.random.randint(0, 60)}.STL"
-        filepath = os.path.join(input_dir, filename)
-        generate_sample(filepath, target_size, output_dir, uid, date_time, commit_hash)
-        uid += 1
+    # for uid in tqdm(range(1000)):
+    #     filename = f"w{np.random.randint(0, 90)}_f{np.random.randint(0, 60)}.STL"
+    #     generate_sample_partial(filename, uid)
+    #     uid += 1
+
+    # Generate samples using multiprocessing
+    # import multiprocessing
+
+    # num_cores = 8  # multiprocessing.cpu_count()
+    # print(f"Using {num_cores} cores.")
+    #
+    # start = 4756
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # files, uids = files[start:], uids[start:]
+    # with multiprocessing.Pool(num_cores) as pool:
+    #     pool.starmap(generate_sample_partial, zip(files, uids))
+
+    # Generate samples that are missing (e.g. in case of multithreading restarting)
+    files = os.listdir(input_dir)
+    uids = list(range(len(files)))
+    present_files = os.listdir(output_dir)
+    for i in range(len(files)):
+        if f"{uids[i]}.npy" not in present_files:
+            generate_sample_partial(files[i], uids[i])
+            print(f"Generated {uids[i]}")
+
+    # Check if all metadata files are valid, delete otherwise
+    print(len(os.listdir(input_dir)) * 3)
+    print(len(os.listdir(output_dir)))
+    for filename in tqdm(os.listdir(output_dir)):
+        if filename.endswith(".json"):
+            try:
+                _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
+                _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
+                with open(os.path.join(output_dir, filename)) as f:
+                    metadata = json.load(f)
+                    _ = np.array(metadata["keypoints"])
+                    _ = np.array(metadata["volume_size"])
+            except:
+                print(f"Deleting {filename}")
+                os.remove(os.path.join(output_dir, filename))
+                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
+                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
+
+    out_files = os.listdir(output_dir)
+    for filename in os.listdir("C:/Data/OCT/STLs V3"):
+        if filename not in out_files:
+            print(f"Missing {filename}")
+
