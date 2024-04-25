@@ -1,0 +1,34 @@
+2.29 - D:\UofT\code libs\pose\Data\ISMR OCT Data - 28 Slices\bot_1_rt_28_vol\set1_1.npy
+14.43 - D:\UofT\code libs\pose\Data\ISMR OCT Data - 28 Slices\bot_1_rt_28_vol\set1_1.npy
+1.61 - D:\UofT\code libs\pose\Data\ISMR OCT Data - 28 Slices\side_1_rt_28_vol\set1_1.npy
+0.33 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\side_1_downsample\set1_1.npy
+0.13 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\side_1_downsample\set2_1.npy
+1.22 - D:\UofT\code libs\pose\Data\ISMR OCT Data - 28 Slices\side_1_rt_28_vol\set2_1.npy
+11.77 - D:\UofT\code libs\pose\Data\ISMR OCT Data - 28 Slices\side_1_rt_28_vol\set6_1.npy
+3.08 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set6_1.npy
+16.69 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set1_1.npy
+23.67 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set2_1.npy
+6.18 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set3_1.npy
+8.97 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set3_1.npy
+8.21 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set4_1.npy
+7.79 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set5_1.npy
+8.79 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set6_1.npy
+7.20 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set7_1.npy
+8.50 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set8_1.npy
+8.43 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set9_1.npy
+6.92 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set10_1.npy
+0.30 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\side_1_downsample\set1_1.npy
+7.86 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\side_1_downsample\set7_1.npy
+6.83 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set1_1.npy
+4.21 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set2_1.npy
+5.29 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set3_1.npy
+6.53 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set4_1.npy
+4.36 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set5_1.npy
+5.91 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set6_1.npy
+8.37 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set7_1.npy
+3.95 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set8_1.npy
+5.27 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set9_1.npy
+5.07 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set10_1.npy
+2.04 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_2_downsample\set10_1.npy
+0.17 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set10_1.npy
+0.34 - D:\UofT\code libs\pose\Data\ISMR Data - Downsampled x7\bot_1_downsample\set1_1.npy
