@@ -12,8 +12,8 @@ import os
 @dataclass(frozen=True)
 class BoxConfig:
 
-    root_path: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose'
-    data_root: str = os.path.join(root_path, 'CAD Data\\Train Data1')
+    root_path: str = 'D:\\UofT\\code libs\\pose'
+    data_root: str = os.path.join(root_path, 'CAD Data\\Train Data2')
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
@@ -23,7 +23,7 @@ class BoxConfig:
     save_checkpoint: bool = True
     checkpoint_interval: int = 1 # Saves every nth interval
     checkpoint_dir: str = os.path.join(root_path, 'bounding_box_detection\\saved_models')
-    load_checkpoint: str = os.path.join(checkpoint_dir, 'ResNet18-3D_He_8.pth')
+    load_checkpoint: str = None #os.path.join(checkpoint_dir, 'ResNet18-3D_He_8.pth')
     output_dir : str = os.path.join(root_path, 'bounding_box_detection\\Output')
 
     # Scan sizes
@@ -32,10 +32,10 @@ class BoxConfig:
 
 
     # Hyperparameters
-    epochs_num: int = 50
-    batch_size: int = 25
+    epochs_num: int = 30
+    batch_size: int = 8
     lr: float = 1e-4
-    val_split: float = 0.2
+    val_split: float = 0.1
 
     # Preprocessing stuff
     input_size: int = 88

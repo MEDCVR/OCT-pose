@@ -132,11 +132,14 @@ class ResNet3D(nn.Module):
                         nn.InstanceNorm3d(64),
                         nn.ReLU())
         
+        make_layer = self._make_layer
+        if block == Contracting_Block:
+            make_layer = self._make_layer_Han
         
-        self.layer0 = self._make_layer(block, 64, layers[0], stride = 1)
-        self.layer1 = self._make_layer(block, 128, layers[1], stride = 2)
-        self.layer2 = self._make_layer(block, 256, layers[2], stride = 2)
-        self.layer3 = self._make_layer(block, 512, layers[3], stride = 2)
+        self.layer0 = make_layer(block, 64, layers[0], stride = 1)
+        self.layer1 = make_layer(block, 128, layers[1], stride = 2)
+        self.layer2 = make_layer(block, 256, layers[2], stride = 2)
+        self.layer3 = make_layer(block, 512, layers[3], stride = 2)
         self.avgpool = nn.AvgPool3d(7, stride=1)
         self.fc = nn.Linear(512, num_classes)
         
@@ -156,6 +159,15 @@ class ResNet3D(nn.Module):
 
         return nn.Sequential(*layers)
     
+    def _make_layer_Han(self, block, planes, blocks, stride=1):
+
+        layers = []
+        layers.append(block(self.inplanes, planes, stride=stride))
+        self.inplanes = planes
+        for i in range(1, blocks):
+            layers.append(block(self.inplanes, planes))
+
+        return nn.Sequential(*layers)    
     
     def forward(self, x):
         x = self.conv1(x)
@@ -205,24 +217,24 @@ class ResidualBlock(nn.Module):
         return out
 
 class Contracting_Block(nn.Module):
-    def __init__(self, in_channels):
+    def __init__(self, in_channels, out_channels, stride = 1):
         super(Contracting_Block, self).__init__()
 
-        self.conv1 = nn.Conv3d(in_channels, in_channels*2, kernel_size=4, stride=2, padding=1)
-        self.conv2 = nn.Conv3d(in_channels*2, in_channels*2, kernel_size=3, stride=1, padding=1)
-        self.instace_norm1 = nn.InstanceNorm3d(in_channels*2)
+        self.conv1 = nn.Conv3d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1)
+        self.conv2 = nn.Conv3d(out_channels, out_channels, kernel_size=3, stride=1, padding=1)
+        self.instace_norm = nn.InstanceNorm3d(out_channels)
         self.ReLU = nn.ReLU()
-        self.instace_norm2 = nn.InstanceNorm3d(in_channels*2)
+        
 
     def forward(self, x):
     
-        x = self.conv1(x)
-        x1 = self.instace_norm1(x)
-        x1 = self.ReLU(x1)
-        x1 = self.conv2(x1)
-        y = x + x1
-        y = self.instace_norm2(y)
-        y = self.ReLU(y)
-        return y
+        residual = self.conv1(x)
+        x = self.instace_norm(residual)
+        x = self.ReLU(x)
+        x = self.conv2(x)
+        x += residual
+        x = self.instace_norm(x)
+        x = self.ReLU(x)
+        return x
     
 

@@ -1,7 +1,7 @@
 import models
 import torch
 from torch.utils.data import DataLoader
-import makepath
+#import makepath
 from datasets.stl_keypoints_dataset_v2 import STLBoundingBoxDataset
 import numpy as np
 from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
@@ -103,8 +103,8 @@ print('Train Data Size:', len(train_data))
 print('Valid Data Size:', len(val_data))
 print('Volume shape:', example['volume'].shape)
 
-layers = models.get_resnet_layers('18')
-resblock = models.ResidualBlock
+layers = models.get_resnet_layers('34')
+resblock = models.Contracting_Block
 model = models.ResNet3D(resblock, layers, num_classes=6*config.num_boxes)
 model.to(config.device)
 model.train()
@@ -113,4 +113,4 @@ model.train()
 optimizer = torch.optim.Adam(params=model.parameters(), lr=config.lr)
 criterion = torch.nn.SmoothL1Loss()
 trainer = Trainer(config, model, optimizer, criterion, check_metrics=True)
-trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet18-3D_He')
+trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet34_ContrBlock')
