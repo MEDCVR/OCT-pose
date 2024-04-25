@@ -17,3 +17,4 @@ CAD/OCT Bounding Box Model/~$*
 *.pth
 *.png
 *.env
+config_local.py

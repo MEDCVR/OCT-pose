@@ -7,14 +7,12 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from scipy.ndimage import zoom
 from torch.utils.data import DataLoader, Subset
 from tqdm import tqdm
 
 from config import BaseConfig
-from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
-from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from datasets.real_dataset import RealDataset
+from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
@@ -59,7 +57,7 @@ def transform_keypoints(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
         volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
@@ -109,7 +107,7 @@ def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.input_size,
+        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
     if config.slices28:
         volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
@@ -150,13 +148,14 @@ class Config(BaseConfig):
 
 if __name__ == '__main__':
     config = Config()
+    print(asdict(config))
 
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
         name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
         config=asdict(config),
         tags=["synthetic-dataset", "V2V Pose Net"],
-        # mode="disabled",
+        mode="online" if config.logging_enabled else "disabled",
     )
 
     #######################################################################################
@@ -172,10 +171,12 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
-    # dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
-    #                               transform=transform_partial)
-    # dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)
-    dataset = RealDataset(config.data_root, labels_dir="keypoints", transform=transform_partial)
+    if config.is_data_real:
+        print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+        dataset = RealDataset(config.data_root, labels_dir="keypoints", transform=transform_partial)
+    else:
+        print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
+        dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])

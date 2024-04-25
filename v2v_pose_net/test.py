@@ -64,7 +64,7 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
-    dataset = STLKeypointsDataset(config.data_root, config.input_size, config.resize_to_cube,
+    dataset = STLKeypointsDataset(config.data_root, config.rescale_target_resolution, config.resize_to_cube,
                                   transform=transform_partial)
     _, test_set = uniform_split(dataset, config.val_split, {62, 299, 368, 401, 405, 442, 562, 618})
     test_loader = DataLoader(test_set, batch_size=config.batch_size,
