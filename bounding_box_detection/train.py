@@ -84,33 +84,35 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
 
     return train_dataset, val_dataset
 
-config = BoxConfig()
 
-# Load data
-box_transform = partial(transform, config=config, is3DResNet=False)
-dataset = STLBoundingBoxDataset(config.data_root, size=(55, 55, 55), resize_to_cube=False, transform=box_transform) #size=(162, 101, 243)
-train_data, val_data = uniform_split(dataset, config.val_split)
-train_loader = DataLoader(train_data, batch_size=config.batch_size, shuffle=True)
-val_loader = DataLoader(val_data, batch_size=config.batch_size, shuffle=True)
+if __name__=='__main__':
+    config = BoxConfig()
+
+    # Load data
+    box_transform = partial(transform, config=config, is3DResNet=False)
+    dataset = STLBoundingBoxDataset(config.data_root, size=(55, 55, 55), resize_to_cube=False, transform=box_transform) #size=(162, 101, 243)
+    train_data, val_data = uniform_split(dataset, config.val_split)
+    train_loader = DataLoader(train_data, batch_size=config.batch_size, shuffle=True)
+    val_loader = DataLoader(val_data, batch_size=config.batch_size, shuffle=True)
 
 
-example = train_data[0]
-visualize_tensor_volume_with_bounding_boxes(example['volume'], example['box points'])
+    example = train_data[0]
+    visualize_tensor_volume_with_bounding_boxes(example['volume'], example['box points'])
 
-# Some prints
-print('Device:', config.device)
-print('Train Data Size:', len(train_data))
-print('Valid Data Size:', len(val_data))
-print('Volume shape:', example['volume'].shape)
+    # Some prints
+    print('Device:', config.device)
+    print('Train Data Size:', len(train_data))
+    print('Valid Data Size:', len(val_data))
+    print('Volume shape:', example['volume'].shape)
 
-layers = models.get_resnet_layers('34')
-resblock = models.Contracting_Block
-model = models.ResNet3D(resblock, layers, num_classes=6*config.num_boxes)
-model.to(config.device)
-model.train()
+    layers = models.get_resnet_layers('34')
+    resblock = models.Contracting_Block
+    model = models.ResNet3D(resblock, layers, num_classes=6*config.num_boxes)
+    model.to(config.device)
+    model.train()
 
-# Train the network...
-optimizer = torch.optim.Adam(params=model.parameters(), lr=config.lr)
-criterion = torch.nn.SmoothL1Loss()
-trainer = Trainer(config, model, optimizer, criterion, check_metrics=True)
-trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet34_ContrBlock')
+    # Train the network...
+    optimizer = torch.optim.Adam(params=model.parameters(), lr=config.lr)
+    criterion = torch.nn.SmoothL1Loss()
+    trainer = Trainer(config, model, optimizer, criterion, check_metrics=True)
+    trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet34_ContrBlock')
