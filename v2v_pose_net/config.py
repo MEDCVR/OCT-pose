@@ -43,7 +43,7 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 1
-    checkpoint_dir: str = f'./checkpoint-{date_time}'
+    checkpoint_dir: str = f'./checkpoints/{date_time}'
 
     epochs_num: int = 25
     batch_size: int = 25

@@ -6,7 +6,7 @@ PointClouds/
 *.ply*
 *zip
 .idea
-checkpoint/
+checkpoints/
 *.out
 wandb/
 *.STL
