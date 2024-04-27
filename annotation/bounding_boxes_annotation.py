@@ -45,9 +45,9 @@ class Visualization(HasTraits):
     x1, y1, z1 = Int(0), Int(0), Int(0)
     x2, y2, z2 = Int(0), Int(0), Int(0)
 
-    w0, h0, d0 = Int(52), Int(44), Int(58)
-    w1, h1, d1 = Int(50), Int(44), Int(159)
-    w2, h2, d2 = Int(50), Int(22), Int(84)
+    w0, h0, d0 = Int(55), Int(44), Int(58)
+    w1, h1, d1 = Int(52), Int(44), Int(159)
+    w2, h2, d2 = Int(52), Int(22), Int(84)
 
     rx0, ry0, rz0 = Int(0), Int(0), Int(0)
     rx1, ry1, rz1 = Int(0), Int(0), Int(0)
@@ -266,7 +266,7 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Bot1"
+    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Side1"
     data_path = os.path.join(dir_path, "set1_1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
