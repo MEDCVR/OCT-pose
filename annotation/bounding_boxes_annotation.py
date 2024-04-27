@@ -104,6 +104,11 @@ class Visualization(HasTraits):
         self.bbox2 = self.scene.mlab.triangular_mesh(vertices2[:, 0], vertices2[:, 1], vertices2[:, 2], faces,
                                                      color=(0, 0, 1), opacity=0.3)
 
+        keypoints = self.get_keypoints()
+        self.points_plot = self.scene.mlab.points3d(
+            keypoints[:, 0], keypoints[:, 1], keypoints[:, 2], color=(0, 1, 0), mode='sphere', scale_factor=5
+        )
+
         self.text = self.scene.mlab.text(0.01, 0.01, self.data_path, width=0.3, line_width=0.1, color=(0, 0, 1))
 
         self.scene.mlab.outline(extent=[0, volume.shape[0], 0, volume.shape[1], 0, volume.shape[2]], color=(1, 1, 1))
@@ -138,23 +143,25 @@ class Visualization(HasTraits):
 
     def update_thetas(self):
         keypoints = self.get_keypoints()
+        self.points_plot.mlab_source.trait_set(x=keypoints[:, 0], y=keypoints[:, 1], z=keypoints[:, 2])
+
         _, _, theta1, theta2 = calc_targets_np(keypoints)
         self.theta1 = f"Theta1: {int(theta1)}"
         self.theta2 = f"Theta2: {int(theta2)}"
 
     def get_keypoints(self):
-        bbox0_p0 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0])
-        bbox0_p1 = np.array([self.x0 + self.w0 / 2, self.y0 + self.h0 / 2, self.z0 + self.d0])
+        bbox0_p0 = np.array([self.x0, self.y0, self.z0])
+        bbox0_p1 = np.array([self.x0, self.y0, self.z0 + self.d0])
         bbox0_p0p1 = rotate_3d_points(np.array([bbox0_p0, bbox0_p1]), [self.rx0, self.ry0, self.rz0],
                                       [self.x0, self.y0, self.z0])
 
-        bbox1_p0 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1])
-        bbox1_p1 = np.array([self.x1 + self.w1 / 2, self.y1 + self.h1 / 2, self.z1 + self.d1])
+        bbox1_p0 = np.array([self.x1, self.y1, self.z1])
+        bbox1_p1 = np.array([self.x1, self.y1, self.z1 + self.d1])
         bbox1_p0p1 = rotate_3d_points(np.array([bbox1_p0, bbox1_p1]), [self.rx1, self.ry1, self.rz1],
                                       [self.x1, self.y1, self.z1])
 
-        bbox2_p0 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2])
-        bbox2_p1 = np.array([self.x2 + self.w2 / 2, self.y2 + self.h2 / 2, self.z2 + self.d2])
+        bbox2_p0 = np.array([self.x2, self.y2, self.z2])
+        bbox2_p1 = np.array([self.x2, self.y2, self.z2 + self.d2])
         bbox2_p0p1 = rotate_3d_points(np.array([bbox2_p0, bbox2_p1]), [self.rx2, self.ry2, self.rz2],
                                       [self.x2, self.y2, self.z2])
 
@@ -259,9 +266,9 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Side1"
-    data_path = os.path.join(dir_path, "set10_1.npy")
-    label_path = os.path.join(dir_path, "bboxes", os.path.basename(data_path).replace(".npy", ".json"))
+    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Bot1"
+    data_path = os.path.join(dir_path, "set1_1.npy")
+    label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     visualization = Visualization(data_path, label_path)
     visualization.configure_traits()

@@ -19,7 +19,7 @@ if __name__ == "__main__":
     data_path = "C:/Data/OCT/ISMR OCT Data - Downsampled Labels/"
     people = [
         "Anton",
-        # "Erik",
+        "Erik",
         "Nirmal"
     ]
     annotation_type = "bounding boxes"
@@ -88,10 +88,11 @@ if __name__ == "__main__":
     theta2_avg_error /= num_files
 
     for i in range(len(keypoints_avg_error)):
-        print(f"Keypoint {i} average error: {keypoints_avg_error[i]}")
+        print(f"Keypoint {i} average error: {keypoints_avg_error[i]:.2f}")
+    print(f"All Keypoints average error: {np.mean(keypoints_avg_error):.2f}")
 
     print()
-    print(f"Position average error: {position_avg_error}")
-    print(f"Orientation average error: {orientation_avg_error}")
-    print(f"Theta1 average error: {theta1_avg_error}")
-    print(f"Theta2 average error: {theta2_avg_error}")
+    print(f"Position average error: {position_avg_error:.2f}")
+    print(f"Orientation average error: {orientation_avg_error:.3f}")
+    print(f"Theta1 average error: {theta1_avg_error:.2f}")
+    print(f"Theta2 average error: {theta2_avg_error:.2f}")
