@@ -55,16 +55,26 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
 
 def transform_keypoints(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
+
+    # If the data is synthetic, apply the following preprocessing to make it more realistic
     volume = synthetic_to_real(
         volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
         config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    )
+
+    # Downsample the volume
+    if config.random_downsample_offset:
+        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
+        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
+    else:
+        volume = volume[::config.downsample_factor, ::config.downsample_factor, ::config.downsample_factor]
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[::int(volume.shape[0] / 28), ::, ::]
         volume = volume[:28, :, :]
-        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
+    # Apply augmentations
     if config.random_flip:
         volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
 
@@ -173,7 +183,7 @@ if __name__ == '__main__':
     transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root, labels_dir="keypoints", transform=transform_partial)
+        dataset = RealDataset(config.data_root, labels_dir="keypoints_anton", transform=transform_partial)
     else:
         print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
         dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)

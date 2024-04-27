@@ -39,6 +39,7 @@ class BaseConfig(LocalConfig):
     data_root: str = os.path.join(LocalConfig.data_directory, "ISMR OCT Data - Downsampled")
 
     output_channels: int = 6 if keypoints else 8
+    downsample_factor: int = 2 if is_data_real else 2
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     save_checkpoint: bool = True
@@ -79,6 +80,7 @@ class BaseConfig(LocalConfig):
 
     # Data Augmentation
     random_flip: bool = True
+    random_downsample_offset: bool = True
 
     def __post_init__(self):
         if self.device == torch.device('cuda'):
