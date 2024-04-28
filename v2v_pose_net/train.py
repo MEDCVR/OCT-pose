@@ -194,18 +194,21 @@ if __name__ == '__main__':
     if config.random_contrast:
         augmentations.append(RandomContrast())
 
-    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression,
-                                config=config, augmentations=augmentations)
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root, labels_dir="keypoints_anton", transform=transform_partial)
+        dataset = RealDataset(config.data_root, labels_dir="keypoints_anton")
     else:
         print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
-        dataset = STLKeypointsDatasetV3(config.data_root, transform=transform_partial)
+        dataset = STLKeypointsDatasetV3(config.data_root)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
+
+    train_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
+                                          config=config, augmentations=augmentations)
+    val_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
+                                        config=config, augmentations=[])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers)
