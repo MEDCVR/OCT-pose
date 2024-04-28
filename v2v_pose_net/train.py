@@ -67,12 +67,15 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     # Downsample the volume
     if config.random_downsample_offset:
         xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
     else:
-        volume = volume[::config.downsample_factor, ::config.downsample_factor, ::config.downsample_factor]
+        xo, yo, zo = 0, 0, 0
+
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), ::, ::]
+        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
         volume = volume[:28, :, :]
+    else:
+        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
+
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     # Apply augmentations
