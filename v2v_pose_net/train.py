@@ -14,6 +14,7 @@ from config import BaseConfig
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from keypoints.keypoint_calculations import calc_targets_np
+from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
@@ -53,7 +54,7 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
     return train_dataset, val_dataset
 
 
-def transform_keypoints(volume, keypoints, volume_path, config):
+def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     volume_old_shape = volume.shape
 
     # If the data is synthetic, apply the following preprocessing to make it more realistic
@@ -75,8 +76,8 @@ def transform_keypoints(volume, keypoints, volume_path, config):
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
     # Apply augmentations
-    if config.random_flip:
-        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+    for augmentation in augmentations:
+        volume, keypoints = augmentation(volume, keypoints)
 
     # V2V Network requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
@@ -180,7 +181,18 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression, config=config)
+    augmentations = []
+    if config.random_flip:
+        augmentations.append(RandomFlip())
+    if config.random_shift:
+        augmentations.append(RandomShift())
+    if config.random_intensity:
+        augmentations.append(RandomIntensity())
+    if config.random_contrast:
+        augmentations.append(RandomContrast())
+
+    transform_partial = partial(transform_keypoints if config.keypoints else transform_regression,
+                                config=config, augmentations=augmentations)
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
         dataset = RealDataset(config.data_root, labels_dir="keypoints_anton", transform=transform_partial)
