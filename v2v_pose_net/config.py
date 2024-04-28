@@ -80,7 +80,10 @@ class BaseConfig(LocalConfig):
 
     # Data Augmentation
     random_flip: bool = True
-    random_downsample_offset: bool = True
+    random_shift: bool = True
+    random_intensity: bool = False
+    random_contrast: bool = False
+    random_downsample_offset: bool = False
 
     def __post_init__(self):
         if self.device == torch.device('cuda'):

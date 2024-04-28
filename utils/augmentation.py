@@ -1,0 +1,90 @@
+from abc import ABC, abstractmethod
+
+import numpy as np
+
+from datasets.real_dataset import RealDataset
+from utils.preprocessing import flip_volume_and_keypoints
+
+
+class Augmentation(ABC):
+    @abstractmethod
+    def __call__(self, volume, keypoints):
+        pass
+
+
+class RandomFlip(Augmentation):
+    def __call__(self, volume, keypoints):
+        return flip_volume_and_keypoints(volume, keypoints)
+
+
+class RandomShift(Augmentation):
+    def __init__(self, out_of_view_tolerance_percentage=0.0, max_iterations=10_000):
+        self.tolerance = out_of_view_tolerance_percentage
+        self.max_iterations = max_iterations
+
+    def __call__(self, volume, keypoints):
+        volume_size = np.array(volume.shape)
+        min_allowed_coords = -volume_size * self.tolerance
+        max_allowed_coords = volume_size * (1 + self.tolerance)
+        min_x, min_y, min_z = keypoints.min(axis=0)
+        max_x, max_y, max_z = keypoints.max(axis=0)
+        for i in range(self.max_iterations):
+            x = np.random.randint(-(min_x - min_allowed_coords[0]), max_allowed_coords[0] - max_x)
+            y = np.random.randint(-(min_y - min_allowed_coords[1]), max_allowed_coords[1] - max_y)
+            z = np.random.randint(-(min_z - min_allowed_coords[2]), max_allowed_coords[2] - max_z)
+
+            keypoints += np.array([x, y, z])  # apply the shift
+
+            if np.all(keypoints > min_allowed_coords) and np.all(keypoints < max_allowed_coords):
+                return self.shift_volume(volume, x, y, z), keypoints
+
+            keypoints -= np.array([x, y, z])  # undo the shift
+
+        print(f"[RandomShift] Reached max iterations {self.max_iterations}. Returning original volume and keypoints.")
+        return volume, keypoints
+
+    @staticmethod
+    def shift_volume(volume, x, y, z):
+        total_shift = (x, y, z)
+        volume = np.roll(volume, total_shift, axis=(0, 1, 2))
+        return volume
+
+
+class RandomIntensity(Augmentation):
+    def __init__(self, intensity_factor_low=0.8, intensity_factor_high=1.2):
+        self.intensity_factor_low = intensity_factor_low
+        self.intensity_factor_high = intensity_factor_high
+
+    def __call__(self, volume, keypoints):
+        intensity_factor = np.random.uniform(self.intensity_factor_low, self.intensity_factor_high)
+        volume = volume * intensity_factor
+        volume = np.clip(volume, 0.0, 1.0)
+        return volume, keypoints
+
+
+class RandomContrast(Augmentation):
+    def __init__(self, contrast_factor_low=0.8, contrast_factor_high=1.2):
+        self.contrast_factor_low = contrast_factor_low
+        self.contrast_factor_high = contrast_factor_high
+
+    def __call__(self, volume, keypoints):
+        contrast_factor = np.random.uniform(self.contrast_factor_low, self.contrast_factor_high)
+        mean_intensity = np.mean(volume)
+        volume = (volume - mean_intensity) * contrast_factor + mean_intensity
+        volume = np.clip(volume, 0.0, 1.0)
+        return volume, keypoints
+
+
+if __name__ == '__main__':
+    from utils.vis_util import visualize_volume
+
+    ds = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='keypoints_anton')
+    volume, keypoints = ds[30]
+    # visualize_volume(volume, keypoints)
+
+    volume0, keypoints = RandomShift()(volume, keypoints)
+    visualize_volume(volume0, keypoints)
+    # volume1, keypoints = RandomIntensity()(volume, keypoints)
+    # visualize_volume(volume1, keypoints)
+    # volume2, keypoints = RandomContrast()(volume, keypoints)
+    # visualize_volume(volume2, keypoints)

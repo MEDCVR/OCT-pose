@@ -30,7 +30,7 @@ def visualize_volume(vol_np_original: np.ndarray,
     """
     vol_np_original = (vol_np_original * 255).astype(np.uint8)
     if adjust_black_white:
-        vol_np_original = adjust_black_white_levels(vol_np_original, black_threshold=0, white_threshold=128)
+        vol_np_original = adjust_black_white_levels(vol_np_original, black_threshold=130, white_threshold=160)
 
     white_voxel_coords = np.column_stack(np.where(vol_np_original > 0))
     print("Unique voxel values in 3D array:", np.unique(vol_np_original))
