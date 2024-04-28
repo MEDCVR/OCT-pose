@@ -47,7 +47,7 @@ class BaseConfig(LocalConfig):
     checkpoint_dir: str = f'./checkpoints/{date_time}'
 
     epochs_num: int = 25
-    batch_size: int = 25
+    # batch_size: int = 25 - defined in LocalConfig
     lr: float = 1e-4
     val_split: float = 0.2
 
