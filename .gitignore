@@ -17,6 +17,5 @@ CAD/OCT Bounding Box Model/~$*
 *.pth
 *.png
 *.env
-config_local.py
 labeling_time_bboxes.txt
 labeling_time_keypoints.txt

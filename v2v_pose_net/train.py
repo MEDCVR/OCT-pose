@@ -204,6 +204,8 @@ if __name__ == '__main__':
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
+    print(f"Train set indices: {train_set.indices}")
+    print(f"Val set indices: {val_set.indices}")
 
     train_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
                                           config=config, augmentations=augmentations)
