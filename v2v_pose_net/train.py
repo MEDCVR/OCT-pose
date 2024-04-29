@@ -184,16 +184,6 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    augmentations = []
-    if config.random_flip:
-        augmentations.append(RandomFlip())
-    if config.random_shift:
-        augmentations.append(RandomShift())
-    if config.random_intensity:
-        augmentations.append(RandomIntensity())
-    if config.random_contrast:
-        augmentations.append(RandomContrast())
-
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
         dataset = RealDataset(config.data_root, labels_dir="keypoints_anton")
@@ -206,6 +196,16 @@ if __name__ == '__main__':
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
+
+    augmentations = []
+    if config.random_flip:
+        augmentations.append(RandomFlip())
+    if config.random_shift:
+        augmentations.append(RandomShift(dataset.get_input_size()))
+    if config.random_intensity:
+        augmentations.append(RandomIntensity())
+    if config.random_contrast:
+        augmentations.append(RandomContrast())
 
     train_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
                                           config=config, augmentations=augmentations)
