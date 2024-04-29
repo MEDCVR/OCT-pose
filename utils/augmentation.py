@@ -98,6 +98,50 @@ class RandomContrast(Augmentation):
         return volume, keypoints
 
 
+class RandomOcclusion(Augmentation):
+    def __init__(self, occlusion_factor_low=0.1, occlusion_factor_high=0.4,
+                 num_occlusions_low=0, num_occlusions_high=5, near_keypoint_probability=0.0):
+        self.occlusion_factor_low = occlusion_factor_low
+        self.occlusion_factor_high = occlusion_factor_high
+        self.num_occlusions_low = num_occlusions_low
+        self.num_occlusions_high = num_occlusions_high
+        self.near_keypoint_probability = near_keypoint_probability
+
+    def __call__(self, volume, keypoints):
+        num_occlusions = np.random.randint(self.num_occlusions_low, self.num_occlusions_high + 1)
+        for _ in range(num_occlusions):
+            volume = self.generate_occlusion(volume, keypoints)
+        return volume, keypoints
+
+    def generate_occlusion(self, volume, keypoints):
+        volume_size = np.array(volume.shape)
+        occlusion_factor = np.random.uniform(self.occlusion_factor_low, self.occlusion_factor_high, size=3)
+        occlusion_size = (volume_size * occlusion_factor).astype(np.int32)
+
+        if np.random.rand() < self.near_keypoint_probability:
+            occlusion_start = keypoints[np.random.randint(0, len(keypoints))].astype(np.int32)
+            occlusion_start -= occlusion_size // 2  # center the occlusion around the keypoint
+            occlusion_start += np.random.randint(-occlusion_size // 2, occlusion_size // 2)  # add some randomness
+            occlusion_start = np.clip(occlusion_start, 0, volume_size - occlusion_size)  # make sure it's inside
+        else:
+            occlusion_start = np.random.randint(0, volume_size - occlusion_size)
+
+        volume[
+            occlusion_start[0]:occlusion_start[0] + occlusion_size[0],
+            occlusion_start[1]:occlusion_start[1] + occlusion_size[1],
+            occlusion_start[2]:occlusion_start[2] + occlusion_size[2]
+        ] = 1.0
+
+        # all voxels below the occlusion are set to 0
+        volume[
+            occlusion_start[0]:occlusion_start[0] + occlusion_size[0],
+            :occlusion_start[1],
+            occlusion_start[2]:occlusion_start[2] + occlusion_size[2]
+        ] = 0.0
+
+        return volume
+
+
 if __name__ == '__main__':
     from utils.vis_util import visualize_volume
 
@@ -105,9 +149,11 @@ if __name__ == '__main__':
     volume, keypoints = ds[np.random.randint(0, len(ds))]
     # visualize_volume(volume, keypoints)
 
-    volume0, keypoints = RandomShift(volume.shape)(volume, keypoints)
-    visualize_volume(volume0, keypoints)
+    # volume0, keypoints = RandomShift(volume.shape)(volume, keypoints)
+    # visualize_volume(volume0, keypoints)
     # volume1, keypoints = RandomIntensity()(volume, keypoints)
     # visualize_volume(volume1, keypoints)
     # volume2, keypoints = RandomContrast()(volume, keypoints)
     # visualize_volume(volume2, keypoints)
+    volume3, keypoints = RandomOcclusion()(volume, keypoints)
+    visualize_volume(volume3, keypoints)

@@ -83,6 +83,7 @@ class BaseConfig(LocalConfig):
     random_shift: bool = True
     random_intensity: bool = False
     random_contrast: bool = False
+    random_occlusion: bool = False
     random_downsample_offset: bool = False
 
     def __post_init__(self):

@@ -14,7 +14,7 @@ from config import BaseConfig
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from keypoints.keypoint_calculations import calc_targets_np
-from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast
+from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
@@ -206,6 +206,8 @@ if __name__ == '__main__':
         augmentations.append(RandomIntensity())
     if config.random_contrast:
         augmentations.append(RandomContrast())
+    if config.random_occlusion:
+        augmentations.append(RandomOcclusion())
 
     train_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
                                           config=config, augmentations=augmentations)
