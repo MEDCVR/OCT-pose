@@ -18,9 +18,17 @@ class RandomFlip(Augmentation):
 
 
 class RandomShift(Augmentation):
-    def __init__(self, out_of_view_tolerance_percentage=0.0, max_iterations=10_000):
+    def __init__(self, volume_size, out_of_view_tolerance_percentage=0.0, max_iterations=10_000):
         self.tolerance = out_of_view_tolerance_percentage
         self.max_iterations = max_iterations
+
+        self.noise = np.load("noise.npy")
+        self.noise = np.tile(self.noise, (
+            int(np.ceil(volume_size[0] / self.noise.shape[0])),
+            int(np.ceil(volume_size[1] / self.noise.shape[1])),
+            int(np.ceil(volume_size[2] / self.noise.shape[2]))
+        ))
+        self.noise = self.noise[:volume_size[0], :volume_size[1], :volume_size[2]]
 
     def __call__(self, volume, keypoints):
         volume_size = np.array(volume.shape)
@@ -43,10 +51,25 @@ class RandomShift(Augmentation):
         print(f"[RandomShift] Reached max iterations {self.max_iterations}. Returning original volume and keypoints.")
         return volume, keypoints
 
-    @staticmethod
-    def shift_volume(volume, x, y, z):
+    def shift_volume(self, volume, x, y, z):
         total_shift = (x, y, z)
         volume = np.roll(volume, total_shift, axis=(0, 1, 2))
+
+        # Fill the empty space with noise
+        np.random.shuffle(self.noise)
+        if x > 0:
+            volume[:x, :, :] = self.noise[:x, :, :]
+        elif x < 0:
+            volume[x:, :, :] = self.noise[x:volume.shape[0], :, :]
+        if y > 0:
+            volume[:, :y, :] = self.noise[:, :y, :]
+        elif y < 0:
+            volume[:, y:, :] = self.noise[:, y:volume.shape[1], :]
+        if z > 0:
+            volume[:, :, :z] = self.noise[:, :, :z]
+        elif z < 0:
+            volume[:, :, z:] = self.noise[:, :, z:volume.shape[2]]
+
         return volume
 
 
@@ -79,10 +102,10 @@ if __name__ == '__main__':
     from utils.vis_util import visualize_volume
 
     ds = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='keypoints_anton')
-    volume, keypoints = ds[30]
+    volume, keypoints = ds[np.random.randint(0, len(ds))]
     # visualize_volume(volume, keypoints)
 
-    volume0, keypoints = RandomShift()(volume, keypoints)
+    volume0, keypoints = RandomShift(volume.shape)(volume, keypoints)
     visualize_volume(volume0, keypoints)
     # volume1, keypoints = RandomIntensity()(volume, keypoints)
     # visualize_volume(volume1, keypoints)
