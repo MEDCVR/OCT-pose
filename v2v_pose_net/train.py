@@ -8,6 +8,7 @@ import torch.nn as nn
 import torch.optim as optim
 import wandb
 from torch.utils.data import DataLoader, Subset
+from torch.utils.data import default_collate
 from tqdm import tqdm
 
 from config import BaseConfig
@@ -18,6 +19,7 @@ from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomC
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
 from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from v2v_pose_net.lib.mixup import Mixup
 from v2v_pose_net.lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
@@ -214,8 +216,14 @@ if __name__ == '__main__':
     val_set.dataset.transform = partial(transform_keypoints if config.keypoints else transform_regression,
                                         config=config, augmentations=[])
 
+    if config.mixup:
+        mixup = Mixup(config.mixup_alpha)
+        collate = lambda batch: mixup(*default_collate(batch))
+    else:
+        collate = None
+
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
-                              shuffle=True, num_workers=config.loader_num_workers)
+                              shuffle=True, num_workers=config.loader_num_workers, collate_fn=collate)
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers)
 
@@ -270,7 +278,7 @@ if __name__ == '__main__':
         if config.keypoints else MetricsCalcRegression("val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
-                    wandb_run=run, metrics_calc=metrics_calc_train)
+                    wandb_run=run, metrics_calc=metrics_calc_train if not config.mixup else None)
         metrics_calc_train.log_epoch()
 
         val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
