@@ -18,19 +18,10 @@ class Mixup:
         idx = torch.randperm(batch_size)
         # idx = list(range(batch_size))[::-1]
 
-        mixed_inputs, mixed_targets, mixed_extras = [], [], []
-        for i in range(batch_size):
-            data1, target1 = inputs[i], targets[i]
-            data2, target2 = inputs[idx[i]], targets[idx[i]]
+        mixed_inputs = lam * inputs + (1 - lam) * inputs[idx, :]
+        mixed_targets = lam * targets + (1 - lam) * targets[idx, :]
 
-            mixed_data = lam * data1 + (1 - lam) * data2
-            mixed_target = lam * target1 + (1 - lam) * target2
-
-            mixed_inputs.append(mixed_data)
-            mixed_targets.append(mixed_target)
-            mixed_extras.append(None)
-
-        return mixed_inputs, mixed_targets, mixed_extras
+        return mixed_inputs, mixed_targets, [None] * batch_size
 
 
 if __name__ == "__main__":
