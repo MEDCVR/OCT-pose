@@ -7,7 +7,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from torch.utils.data import DataLoader, Subset
+from torch.utils.data import DataLoader, Subset, random_split
 from torch.utils.data import default_collate
 from tqdm import tqdm
 
@@ -240,6 +240,10 @@ if __name__ == '__main__':
                              coordinate_adjuster, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
 
+    if config.load_checkpoint is not None:
+        checkpoint = torch.load(config.load_checkpoint)
+        net.load_state_dict(checkpoint['model_state_dict'])
+
     if config.mixed_loss:
         criterion = MixedLoss(config.one_hot_heatmap, config.heatmap_weight, config.keypoint_weight,
                               config.position_weight, config.orientation_weight,
@@ -247,7 +251,7 @@ if __name__ == '__main__':
     else:
         criterion = nn.MSELoss()
 
-    optimizer = optim.Adam(net.parameters(), lr=config.lr)
+    optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     # scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=1)
     # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
     # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)

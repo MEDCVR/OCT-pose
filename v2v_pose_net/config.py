@@ -36,6 +36,7 @@ class BaseConfig(LocalConfig):
     is_data_real: bool = True
     keypoints: bool = True
 
+    # "STLs for real data pretraining"
     data_root: str = os.path.join(LocalConfig.data_directory, "ISMR OCT Data - Downsampled")
 
     output_channels: int = 6 if keypoints else 8
@@ -43,13 +44,18 @@ class BaseConfig(LocalConfig):
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     save_checkpoint: bool = True
-    checkpoint_per_epochs: int = 1
+    checkpoint_per_epochs: int = 100
     checkpoint_dir: str = f'./checkpoints/{date_time}'
 
-    epochs_num: int = 25
+    # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
+    # ./checkpoints/keypoints-157x164x277/epoch14.pth
+    load_checkpoint: str = "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
+
+    epochs_num: int = 500
     # batch_size: int = 25 - defined in LocalConfig
-    lr: float = 1e-4
+    lr: float = 1e-5
     val_split: float = 0.2
+    weight_decay: float = 0  # 1e-3
 
     coordinate_adjuster_scale_factor: float = 1.2
 
