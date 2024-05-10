@@ -89,15 +89,16 @@ class MetricsCalcKeypoints:
         self.theta1_errors = []
         self.theta2_errors = []
 
-        _, ax = plt.subplots()
-        for i in range(len(self.accuracies)):
-            ax.plot(self.distances, self.accuracies[i], label=f"{i}")
-        ax.legend()
-        ax.set_xlabel('Maximum allowed distance to GT (mm)')
-        ax.set_ylabel('Fraction of samples within distance')
-        self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
+        if self.epoch % 50 == 0:
+            _, ax = plt.subplots()
+            for i in range(len(self.accuracies)):
+                ax.plot(self.distances, self.accuracies[i], label=f"{i}")
+            ax.legend()
+            ax.set_xlabel('Maximum allowed distance to GT (mm)')
+            ax.set_ylabel('Fraction of samples within distance')
+            self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
 
-        self.accuracies = None
+            self.accuracies = None
 
         return epoch_loss
 
