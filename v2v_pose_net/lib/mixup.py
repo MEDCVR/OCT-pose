@@ -44,13 +44,15 @@ if __name__ == "__main__":
 
     dataset = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='keypoints_anton',
                           transform=partial(transform_keypoints, config=Config(), augmentations=[]))
-    mixup = Mixup(alpha=0.6)
+    mixup = Mixup(alpha=0.2)
 
     v1, h1, e1 = dataset[np.random.randint(0, len(dataset))]
     v2, h2, e2 = dataset[np.random.randint(0, len(dataset))]
+    visualize_volume(v1[0].numpy(), [(e1["keypoints"], (0, 1, 0))], heatmaps=h1.numpy())
+    visualize_volume(v2[0].numpy(), [(e2["keypoints"], (0, 1, 0))], heatmaps=h2.numpy())
 
-    v_mix, h_mix, _ = mixup([v1, v2], [h1, h2], [e1, e2])[0]
-    v_mix, h_mix = v_mix[0].numpy(), h_mix.numpy()
+    v_mix, h_mix, _ = mixup(torch.stack([v1, v2]), torch.stack([h1, h2]), [e1, e2])
+    v_mix, h_mix = v_mix[0][0].numpy(), h_mix[0].numpy()
 
     v_mix[:, -10:, :] = 0
-    visualize_volume(v_mix, heatmaps=h_mix)
+    visualize_volume(v_mix, [(e1["keypoints"], (0, 1, 0)), (e2["keypoints"], (0, 1, 0))], heatmaps=h_mix)

@@ -25,6 +25,7 @@ class RealDataset(Dataset):
 
         volume = np.load(volume_path) / 255.0
         volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
+        # volume = np.transpose(volume[0], (0, 2, 1))  # for full-size volumes
         volume = np.flip(volume, axis=1)
 
         with open(metadata_path, "r") as f:

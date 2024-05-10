@@ -65,6 +65,7 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
         config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
         cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
     )
+    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
 
     # Downsample the volume
     if config.random_downsample_offset:
