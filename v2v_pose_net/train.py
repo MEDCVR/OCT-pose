@@ -189,7 +189,7 @@ if __name__ == '__main__':
 
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root, labels_dir="keypoints_anton")
+        dataset = RealDataset(config.data_root, labels_dir="all")
     else:
         print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
         dataset = STLKeypointsDatasetV3(config.data_root)

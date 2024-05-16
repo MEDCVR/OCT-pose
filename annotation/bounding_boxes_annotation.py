@@ -1,6 +1,6 @@
 import json
 import os
-import makepath
+
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
@@ -15,6 +15,7 @@ from tvtk.pyface.scene_editor import SceneEditor
 from annotation.util import load_npy
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
+from v2v_pose_net.demo import predict
 
 
 def spinner(value, label, low, high):
@@ -59,7 +60,7 @@ class Visualization(HasTraits):
     saveBtn = Button('Save')
     loadBtn = Button('Re-Load Metadata')
 
-    def __init__(self, data_path, label_path):
+    def __init__(self, data_path, label_path, model_path=None):
         HasTraits.__init__(self)
 
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
@@ -114,7 +115,11 @@ class Visualization(HasTraits):
         self.scene.mlab.outline(extent=[0, volume.shape[0], 0, volume.shape[1], 0, volume.shape[2]], color=(1, 1, 1))
         self.scene.background = (0, 0, 0)
 
-        self._load_metadata()
+        if self._is_annotated():
+            self._load_metadata()
+        elif model is not None:
+            pred_keypoints = predict(model_path, self.data_path) * volume.shape
+            self.load_keypoints(pred_keypoints)
 
     @on_trait_change('scene.activated')
     def _setup(self):
@@ -166,6 +171,45 @@ class Visualization(HasTraits):
                                       [self.x2, self.y2, self.z2])
 
         return np.concatenate([bbox0_p0p1, bbox1_p0p1, bbox2_p0p1], axis=0)
+
+    def load_keypoints(self, keypoints):
+        def rotation_matrix_from_vectors(source, target):
+            """
+            Calculate the rotation matrix that aligns the source vector with the target vector.
+            """
+            source = source / np.linalg.norm(source)  # unit vector
+            target = target / np.linalg.norm(target)  # unit vector
+            v = np.cross(source, target)
+            s = np.linalg.norm(v)
+            c = np.dot(source, target)
+            vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+            rotation_matrix = np.eye(3) + vx + np.dot(vx, vx) * ((1 - c) / (s ** 2))
+            return rotation_matrix
+
+        def rotation_angles_from_matrix(rotation_matrix):
+            """
+            Extract rotation angles from the rotation matrix.
+            """
+            rx = np.arctan2(rotation_matrix[2, 1], rotation_matrix[2, 2])
+            ry = np.arctan2(-rotation_matrix[2, 0], np.sqrt(rotation_matrix[2, 1] ** 2 + rotation_matrix[2, 2] ** 2))
+            rz = np.arctan2(rotation_matrix[1, 0], rotation_matrix[0, 0])
+            return (np.round(np.degrees(rx)).astype(np.int32),
+                    np.round(np.degrees(ry)).astype(np.int32),
+                    np.round(np.degrees(rz).astype(np.int32)))
+
+        def compute_rotation_angles(center, rotated_point, depth):
+            point_before_rotation = center.copy()
+            point_before_rotation[2] += depth
+            rotation_matrix = rotation_matrix_from_vectors(point_before_rotation - center, rotated_point - center)
+            return rotation_angles_from_matrix(rotation_matrix)
+
+        self.x0, self.y0, self.z0 = np.round(keypoints[0]).astype(np.int32)
+        self.x1, self.y1, self.z1 = np.round(keypoints[2]).astype(np.int32)
+        self.x2, self.y2, self.z2 = np.round(keypoints[4]).astype(np.int32)
+
+        self.rx0, self.ry0, self.rz0 = compute_rotation_angles(keypoints[0], keypoints[1], self.d0)
+        self.rx1, self.ry1, self.rz1 = compute_rotation_angles(keypoints[2], keypoints[3], self.d1)
+        self.rx2, self.ry2, self.rz2 = compute_rotation_angles(keypoints[4], keypoints[5], self.d2)
 
     @staticmethod
     def _get_vertices(x, y, z, w, h, d, rx, ry, rz):
@@ -270,7 +314,7 @@ if __name__ == "__main__":
     data_path = os.path.join(dir_path, "set1_1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
-    visualization = Visualization(data_path, label_path)
+    visualization = Visualization(data_path, label_path, "../v2v_pose_net/checkpoints/epoch400.pth")
     visualization.configure_traits()
 
     end = time.time()
