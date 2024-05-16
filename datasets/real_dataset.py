@@ -16,6 +16,9 @@ class RealDataset(Dataset):
 
     def __getitem__(self, idx):
         volume_path = self.data[idx]
+        return self._get_item(volume_path)
+
+    def get_item(self, volume_path):
         if self.labels_dir is not None:
             volume_dir = os.path.dirname(volume_path)
             volume_name = os.path.basename(volume_path)
@@ -47,7 +50,7 @@ class RealDataset(Dataset):
     def _load_data(self):
         for root, dirs, files in os.walk(self.data_root):
             for file in files:
-                if file.endswith('_1.npy'):
+                if file.endswith('.npy'):
                     self.data.append(os.path.join(root, file))
 
 
