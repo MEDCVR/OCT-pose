@@ -1,7 +1,7 @@
 import models
 import torch
 from torch.utils.data import DataLoader
-#import makepath
+import makepath
 from datasets.stl_keypoints_dataset_v2 import STLBoundingBoxDataset
 import numpy as np
 from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
@@ -115,4 +115,4 @@ if __name__=='__main__':
     optimizer = torch.optim.Adam(params=model.parameters(), lr=config.lr)
     criterion = torch.nn.SmoothL1Loss()
     trainer = Trainer(config, model, optimizer, criterion, check_metrics=True)
-    trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet34_ContrBlock')
+    trainer.train(train_loader, train_data, val_loader, val_data, 'ResNet34_ContrBlock2')

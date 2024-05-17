@@ -12,7 +12,7 @@ import os
 @dataclass(frozen=True)
 class BoxConfig:
 
-    root_path: str = 'D:\\UofT\\code libs\\pose'
+    root_path: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose'
     data_root: str = os.path.join(root_path, 'CAD Data\\Train Data2')
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
@@ -32,8 +32,8 @@ class BoxConfig:
 
 
     # Hyperparameters
-    epochs_num: int = 30
-    batch_size: int = 8
+    epochs_num: int = 40
+    batch_size: int = 25
     lr: float = 1e-4
     val_split: float = 0.1
 
