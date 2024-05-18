@@ -16,6 +16,7 @@ from gessert.config.base_config import BaseConfig
 from gessert.models.inception import Inception3D
 from gessert.models.resnext import ResNeXt3D
 from keypoints.keypoint_calculations import calc_targets_np
+from lib.metrics import MetricsCalcRegression
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.util import rescale_keypoints, pad_volume_until_divisible_by
 from lib.solver import train_epoch, val_epoch
@@ -55,7 +56,7 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     target[6] = theta1
     target[7] = theta2
 
-    return torch.from_numpy(volume), target[config.target_range], {
+    return torch.from_numpy(volume), target, {
         "keypoints": keypoints,
         "position": position,
         "orientation": orientation,
@@ -129,9 +130,9 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     if config.model_type == 'inception':
-        net = Inception3D(1, len(config.target_range), config.model_config)
+        net = Inception3D(1, 8, config.model_config)
     elif config.model_type == 'resnext':
-        net = ResNeXt3D(1, len(config.target_range), config.model_config)
+        net = ResNeXt3D(1, 8, config.model_config)
     else:
         raise ValueError(f"Invalid model type: {config.model_type}")
     net = net.to(config.device, config.dtype)
@@ -165,12 +166,16 @@ if __name__ == '__main__':
     # Train and Validate
     print('==> Training ..')
 
+    metrics_calc_train = MetricsCalcRegression(run, "train")
+    metrics_calc_val = MetricsCalcRegression(run, "val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
-        train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
-                    wandb_run=run, metrics_calc=None)
+        train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
+                    logger=metrics_calc_train)
+        metrics_calc_train.log_epoch()
 
-        val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
-                  wandb_run=run, metrics_calc=None)
+        val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype,
+                  logger=metrics_calc_val)
+        metrics_calc_val.log_epoch()
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')

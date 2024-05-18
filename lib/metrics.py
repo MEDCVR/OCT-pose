@@ -15,7 +15,6 @@ class MetricsCalcKeypoints:
         self.epoch = 0
 
         self.losses = []
-
         self.position_errors = []
         self.orientation_errors = []
         self.theta1_errors = []
@@ -25,8 +24,6 @@ class MetricsCalcKeypoints:
         self.accuracies = None
 
     def __call__(self, outputs, targets, extras, loss):
-        self.losses.append(loss)
-
         target_position, target_orientation, target_theta1, target_theta2 = \
             extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
         target_position, target_orientation, target_theta1, target_theta2 = \
@@ -48,6 +45,7 @@ class MetricsCalcKeypoints:
         theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
         theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
 
+        self.losses.append(loss)
         self.position_errors.append(position_avg_dist_error)
         self.orientation_errors.append(orientation_avg_error)
         self.theta1_errors.append(theta1_avg_error)
@@ -60,12 +58,13 @@ class MetricsCalcKeypoints:
         else:
             self.accuracies = np.mean(np.array([self.accuracies, accuracies]), axis=0)
 
-        return {
+        self.wandb_run.log({
+            f"{self.subset}/loss": loss,
             f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
             f"{self.subset}/orientation_avg_error": orientation_avg_error,
             f"{self.subset}/theta1_avg_error": theta1_avg_error,
             f"{self.subset}/theta2_avg_error": theta2_avg_error,
-        }
+        })
 
     def log_epoch(self):
         self.epoch += 1
@@ -73,9 +72,8 @@ class MetricsCalcKeypoints:
         if not self.losses:
             return 0
 
-        epoch_loss = np.mean(self.losses)
-
         self.wandb_run.log({
+            f"{self.subset}/loss_epoch": np.mean(self.losses),
             f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
             f"{self.subset}/orientation_avg_error_epoch": np.mean(self.orientation_errors),
             f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
@@ -83,7 +81,6 @@ class MetricsCalcKeypoints:
         })
 
         self.losses = []
-
         self.position_errors = []
         self.orientation_errors = []
         self.theta1_errors = []
@@ -100,26 +97,25 @@ class MetricsCalcKeypoints:
 
             self.accuracies = None
 
-        return epoch_loss
-
 
 class MetricsCalcRegression:
-    def __init__(self, subset):
+    def __init__(self, wandb_run, subset):
+        self.wandb_run = wandb_run
         self.subset = subset
 
         self.losses = []
+        self.position_errors = []
+        self.orientation_errors = []
+        self.theta1_errors = []
+        self.theta2_errors = []
 
     def __call__(self, outputs, targets, extras, loss):
-        self.losses.append(loss)
-
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
-        target_position, target_orientation, target_theta1, target_theta2 = \
-            target_position.detach().cpu().numpy(), target_orientation.detach().cpu().numpy(), \
-            target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
+        target_position = extras["position"].detach().cpu().numpy()
+        target_orientation = extras["orientation"].detach().cpu().numpy()
+        target_theta1 = extras["theta1"].detach().cpu().numpy()
+        target_theta2 = extras["theta2"].detach().cpu().numpy()
 
         outputs = outputs.detach().cpu().numpy()
-
         position = outputs[:, :3]
         orientation = outputs[:, 3:6]
         theta1 = outputs[:, 6]
@@ -130,19 +126,37 @@ class MetricsCalcRegression:
         theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
         theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
 
-        return {
+        self.losses.append(loss)
+        self.position_errors.append(position_avg_dist_error)
+        self.orientation_errors.append(orientation_avg_error)
+        self.theta1_errors.append(theta1_avg_error)
+        self.theta2_errors.append(theta2_avg_error)
+
+        self.wandb_run.log({
+            f"{self.subset}/loss": loss,
             f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
             f"{self.subset}/orientation_avg_error": orientation_avg_error,
             f"{self.subset}/theta1_avg_error": theta1_avg_error,
             f"{self.subset}/theta2_avg_error": theta2_avg_error,
-        }
+        })
 
     def log_epoch(self):
-        epoch_loss = np.mean(self.losses)
+        if not self.losses:
+            return 0
+
+        self.wandb_run.log({
+            f"{self.subset}/loss_epoch": np.mean(self.losses),
+            f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
+            f"{self.subset}/orientation_avg_error_epoch": np.mean(self.orientation_errors),
+            f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
+            f"{self.subset}/theta2_avg_error_epoch": np.mean(self.theta2_errors),
+        })
 
         self.losses = []
-
-        return epoch_loss
+        self.position_errors = []
+        self.orientation_errors = []
+        self.theta1_errors = []
+        self.theta2_errors = []
 
 
 def compute_dist_acc(pred, gt, dist):
