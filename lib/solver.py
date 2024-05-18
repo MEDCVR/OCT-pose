@@ -3,10 +3,8 @@ import torch.optim as optim
 from tqdm import tqdm
 
 
-def train_epoch(model, criterion, optimizer, train_loader, epoch,
-                device=torch.device('cuda'), dtype=torch.float, metrics_calc=None, wandb_run=None):
+def train_epoch(model, criterion, optimizer, train_loader, device=torch.device('cuda'), dtype=torch.float, logger=None):
     model.train()
-    train_loss = 0
 
     for batch_idx, (inputs, targets, extras) in tqdm(
             enumerate(train_loader), total=len(train_loader), desc="Batches", leave=False):
@@ -17,22 +15,12 @@ def train_epoch(model, criterion, optimizer, train_loader, epoch,
         loss.backward()
         optimizer.step()
 
-        train_loss += loss.item()
-        metrics = {}
-        if metrics_calc:
-            metrics = metrics_calc(outputs, targets, extras, train_loss / (batch_idx + 1))
-
-        if wandb_run:
-            wandb_run.log({
-                "train/loss": train_loss / (batch_idx + 1),
-                **metrics,
-            })
+        if logger:
+            logger(outputs, targets, extras, loss.item())
 
 
-def val_epoch(model, criterion, val_loader, epoch,
-              device=torch.device('cuda'), dtype=torch.float, metrics_calc=None, wandb_run=None):
+def val_epoch(model, criterion, val_loader, device=torch.device('cuda'), dtype=torch.float, logger=None):
     model.eval()
-    val_loss = 0
 
     with torch.no_grad():
         for batch_idx, (inputs, targets, extras) in tqdm(
@@ -41,16 +29,8 @@ def val_epoch(model, criterion, val_loader, epoch,
             outputs = model(inputs)
             loss = criterion(outputs, targets)
 
-            val_loss += loss.item()
-            metrics = {}
-            if metrics_calc:
-                metrics = metrics_calc(outputs, targets, extras, val_loss / (batch_idx + 1))
-
-            if wandb_run:
-                wandb_run.log({
-                    "val/loss": val_loss / (batch_idx + 1),
-                    **metrics,
-                })
+            if logger:
+                logger(outputs, targets, extras, loss.item())
 
 
 def test_epoch(model, test_loader, result_collector,

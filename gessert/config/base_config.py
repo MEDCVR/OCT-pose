@@ -16,8 +16,6 @@ from gessert.config.resnext_config import ResNeXtConfig
 
 @dataclass(frozen=True)
 class BaseConfig(LocalConfig):
-    target_range = np.array([0, 1, 2])
-
     model_type: str = 'inception'  # 'inception', 'resnext'
     model_config: Union[InceptionConfig, ResNeXtConfig] = \
         InceptionConfig() if model_type == 'inception' else ResNeXtConfig()

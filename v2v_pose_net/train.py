@@ -19,8 +19,8 @@ from keypoints.keypoint_calculations import calc_targets_np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-from lib import MetricsCalcKeypoints, MetricsCalcRegression
-from lib import Mixup
+from lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from lib.mixup import Mixup
 from lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
@@ -255,12 +255,11 @@ if __name__ == '__main__':
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
         if config.keypoints else MetricsCalcRegression("val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
-        train_epoch(net, criterion, optimizer, train_loader, epoch, device=config.device, dtype=config.dtype,
-                    wandb_run=run, metrics_calc=metrics_calc_train if not config.mixup else None)
+        train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
+                    logger=metrics_calc_train if not config.mixup else None)
         metrics_calc_train.log_epoch()
 
-        val_epoch(net, criterion, val_loader, epoch, device=config.device, dtype=config.dtype,
-                  wandb_run=run, metrics_calc=metrics_calc_val)
+        val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
         # scheduler.step(val_epoch_loss)
