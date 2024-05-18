@@ -19,9 +19,9 @@ from keypoints.keypoint_calculations import calc_targets_np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
-from v2v_pose_net.lib.mixup import Mixup
-from v2v_pose_net.lib.solver import train_epoch, val_epoch
+from lib import MetricsCalcKeypoints, MetricsCalcRegression
+from lib import Mixup
+from lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead

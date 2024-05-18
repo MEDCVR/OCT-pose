@@ -18,7 +18,7 @@ from gessert.models.resnext import ResNeXt3D
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.util import rescale_keypoints, pad_volume_until_divisible_by
-from v2v_pose_net.lib.solver import train_epoch, val_epoch
+from lib.solver import train_epoch, val_epoch
 
 
 def transform_regression(volume, keypoints, volume_path, config, augmentations):

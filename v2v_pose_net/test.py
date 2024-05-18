@@ -1,4 +1,3 @@
-import os
 import time
 from dataclasses import dataclass, asdict
 from functools import partial
@@ -14,7 +13,7 @@ from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from keypoints.keypoint_calculations import calc_targets_np
 from train import transform_keypoints, uniform_split, transform_regression
 from utils.vis_util import visualize_volume
-from v2v_pose_net.lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from lib import MetricsCalcKeypoints, MetricsCalcRegression
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output

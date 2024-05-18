@@ -26,7 +26,7 @@ class Mixup:
 
 if __name__ == "__main__":
     import sys
-    sys.path.insert(1, '../')  # due to transform_keypoints import
+    sys.path.insert(1, '../v2v_pose_net/')  # due to transform_keypoints import
 
     from datasets.real_dataset import RealDataset
     from utils.vis_util import visualize_volume
