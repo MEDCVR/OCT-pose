@@ -220,6 +220,10 @@ class Contracting_Block(nn.Module):
     def __init__(self, in_channels, out_channels, stride = 1):
         super(Contracting_Block, self).__init__()
 
+        self.identity = True
+        if stride != 1:
+            self.identity = False
+
         self.conv1 = nn.Conv3d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1)
         self.conv2 = nn.Conv3d(out_channels, out_channels, kernel_size=3, stride=1, padding=1)
         self.instace_norm = nn.InstanceNorm3d(out_channels)
@@ -227,9 +231,13 @@ class Contracting_Block(nn.Module):
         
 
     def forward(self, x):
-    
-        residual = self.conv1(x)
-        x = self.instace_norm(residual)
+        if self.identity:
+            residual = x
+            x = self.conv1(x)
+        else:
+            x = self.conv1(x)
+            residual = x
+        x = self.instace_norm(x)
         x = self.ReLU(x)
         x = self.conv2(x)
         x += residual
