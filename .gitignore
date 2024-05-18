@@ -19,3 +19,4 @@ CAD/OCT Bounding Box Model/~$*
 *.env
 labeling_time_bboxes.txt
 labeling_time_keypoints.txt
+*.pcd
