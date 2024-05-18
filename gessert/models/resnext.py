@@ -53,7 +53,7 @@ class ResNeXtBlock(nn.Module):
 
 
 class ResNeXt3D(nn.Module):
-    def __init__(self, in_channels, config: ResNeXtConfig):
+    def __init__(self, in_channels, out_num, config: ResNeXtConfig):
         super(ResNeXt3D, self).__init__()
         self.cardinality = config.cardinality
 
@@ -75,7 +75,7 @@ class ResNeXt3D(nn.Module):
                 ))
 
         self.global_pool = nn.AdaptiveAvgPool3d(1)
-        self.fc = nn.Linear(output_fm, len(config.tar_range))
+        self.fc = nn.Linear(output_fm, out_num)
 
         self._initialize_weights()
 
@@ -100,5 +100,5 @@ class ResNeXt3D(nn.Module):
 
 if __name__ == '__main__':
     config = ResNeXtConfig()
-    model = ResNeXt3D(1, config)
-    print(model(torch.randn(1, 1, 64, 64, 64)))
+    model = ResNeXt3D(1, 3, config)
+    print(model(torch.randn(1, 1, 32, 88, 144)))

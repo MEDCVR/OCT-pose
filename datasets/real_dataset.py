@@ -16,7 +16,7 @@ class RealDataset(Dataset):
 
     def __getitem__(self, idx):
         volume_path = self.data[idx]
-        return self._get_item(volume_path)
+        return self.get_item(volume_path)
 
     def get_item(self, volume_path):
         if self.labels_dir is not None:

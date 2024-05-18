@@ -1,4 +1,3 @@
-import argparse
 import datetime
 import os
 import platform
@@ -8,14 +7,7 @@ import git
 import torch
 import torch.backends.cudnn as cudnn
 
-from config_local import LocalConfig
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(description='Pose Estimation using OCT ICRA 2025')
-    parser.add_argument('--resume', '-r', default=-1, type=int, help='resume after epoch')
-    args = parser.parse_args()
-    return args
+from config_local import LocalConfig, parse_args
 
 
 @dataclass(frozen=True)
