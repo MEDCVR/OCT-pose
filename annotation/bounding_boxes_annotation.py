@@ -117,7 +117,7 @@ class Visualization(HasTraits):
 
         if self._is_annotated():
             self._load_metadata()
-        elif model is not None:
+        elif model_path is not None:
             pred_keypoints = predict(model_path, self.data_path) * volume.shape
             self.load_keypoints(pred_keypoints)
 
@@ -311,7 +311,7 @@ if __name__ == "__main__":
     start = time.time()
 
     dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Side1"
-    data_path = os.path.join(dir_path, "set1_1.npy")
+    data_path = os.path.join(dir_path, "set6_1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     visualization = Visualization(data_path, label_path, "../v2v_pose_net/checkpoints/epoch400.pth")

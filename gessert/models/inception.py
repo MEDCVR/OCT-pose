@@ -114,7 +114,7 @@ class InceptionModule(nn.Module):
 
 
 class Inception3D(nn.Module):
-    def __init__(self, in_channels, config: InceptionConfig):
+    def __init__(self, in_channels, out_num, config: InceptionConfig):
         super(Inception3D, self).__init__()
 
         self.layers = nn.ModuleList()
@@ -135,7 +135,7 @@ class Inception3D(nn.Module):
         self.fc = nn.Linear(config.inception_dims[-1][0] +
                             config.inception_dims[-1][2] +
                             config.inception_dims[-1][4],
-                            len(config.tar_range))
+                            out_num)
 
     def forward(self, x):
         for layer in self.layers:
@@ -158,5 +158,5 @@ class Inception3D(nn.Module):
 
 if __name__ == '__main__':
     config = InceptionConfig()
-    model = Inception3D(1, config)
-    print(model(torch.randn(1, 1, 64, 64, 64)))
+    model = Inception3D(1, 3, config)
+    print(model(torch.randn(1, 1, 32, 88, 144)))

@@ -7,13 +7,14 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import wandb
-from torch.utils.data import DataLoader, Subset, random_split
+from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
 from tqdm import tqdm
 
 from config import BaseConfig
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
+from datasets.utils import uniform_split
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
@@ -26,34 +27,6 @@ from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
-
-
-def uniform_split(dataset, validation_size, corrupt_indices=None):
-    if validation_size == 0:
-        empty_dataset = Subset(dataset, [])
-        if corrupt_indices:
-            return Subset(dataset, [idx for idx in range(len(dataset)) if idx not in corrupt_indices]), empty_dataset
-        return dataset, empty_dataset
-
-    train_indices = []
-    val_indices = []
-
-    total_size = len(dataset)
-    val_size = int(total_size * validation_size)
-    val_every_nth = total_size // val_size
-
-    for idx in range(len(dataset)):
-        if corrupt_indices and idx in corrupt_indices:
-            continue  # Skip corrupt indices
-        if idx % val_every_nth == 0:
-            val_indices.append(idx)
-        else:
-            train_indices.append(idx)
-
-    train_dataset = Subset(dataset, train_indices)
-    val_dataset = Subset(dataset, val_indices)
-
-    return train_dataset, val_dataset
 
 
 def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
