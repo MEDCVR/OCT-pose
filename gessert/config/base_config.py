@@ -33,14 +33,17 @@ class BaseConfig(LocalConfig):
 
     loader_num_workers: int = 12 if platform.system() != 'Windows' else 0
 
-    data_root: str = os.path.join(LocalConfig.data_directory, "ISMR OCT Data - Downsampled")
+    is_data_real: bool = True
+
+    # "ISMR OCT Data - Downsampled"
+    data_root: str = os.path.join(LocalConfig.data_directory, "STLs for real data pretraining")
 
     downsample_factor: int = 2
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = f'./checkpoints/gessert-{date_time}'
+    checkpoint_dir: str = f'./checkpoints/{model_type}-{date_time}'
 
     load_checkpoint: str = None
 
@@ -49,6 +52,18 @@ class BaseConfig(LocalConfig):
     lr: float = 1e-4
     val_split: float = 0.2
     weight_decay: float = 0  # 1e-3
+
+    # Preprocessing to make data more realistic
+    remove_bright_voxels: bool = True and not is_data_real
+    signal_loss_depthwise: bool = True and not is_data_real
+    gaussian_noise: bool = True and not is_data_real
+    speckle_noise: bool = True and not is_data_real
+    rescale_to_oct: bool = True and not is_data_real
+    rescale_target_resolution: int = 277
+
+    cache_dir: str = os.path.join(LocalConfig.data_directory, 'cache',
+                                  f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
+        if not is_data_real and not LocalConfig.is_local_dev else None
 
     # Data Augmentation
     random_flip: bool = True

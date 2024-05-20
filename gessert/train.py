@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from datasets.real_dataset import RealDataset
+from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from datasets.utils import uniform_split
 from gessert.config.base_config import BaseConfig
 from gessert.models.inception import Inception3D
@@ -18,13 +19,21 @@ from gessert.models.resnext import ResNeXt3D
 from keypoints.keypoint_calculations import calc_targets_np
 from lib.metrics import MetricsCalcRegression
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
+from utils.preprocessing import synthetic_to_real
 from utils.util import rescale_keypoints, pad_volume_until_divisible_by
 from lib.solver import train_epoch, val_epoch
 
 
 def transform_regression(volume, keypoints, volume_path, config, augmentations):
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
     volume_old_shape = volume.shape
+
+    # If the data is synthetic, apply the following preprocessing to make it more realistic
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    )
+    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
 
     # Downsample the volume
     if config.random_downsample_offset:
@@ -97,8 +106,12 @@ if __name__ == '__main__':
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = RealDataset(config.data_root, labels_dir="all")
+    if config.is_data_real:
+        print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+        dataset = RealDataset(config.data_root, labels_dir="all")
+    else:
+        print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
+        dataset = STLKeypointsDatasetV3(config.data_root)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
