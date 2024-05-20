@@ -116,10 +116,10 @@ class MetricsCalcRegression:
         target_theta2 = extras["theta2"].detach().cpu().numpy()
 
         outputs = outputs.detach().cpu().numpy()
-        position = outputs[:, :3]
+        position = outputs[:, :3] * np.array([dim[0].detach().cpu().numpy() for dim in extras["volume_size"]])
         orientation = outputs[:, 3:6]
-        theta1 = outputs[:, 6]
-        theta2 = outputs[:, 7]
+        theta1 = outputs[:, 6] * 90.0
+        theta2 = outputs[:, 7] * 90.0
 
         position_avg_dist_error = np.mean(np.linalg.norm(position - target_position, axis=1))
         orientation_avg_error = np.mean(np.linalg.norm(orientation - target_orientation, axis=1))
