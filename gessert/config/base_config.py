@@ -46,7 +46,7 @@ class BaseConfig(LocalConfig):
 
     epochs_num: int = 500
     # batch_size: int = 25 - defined in LocalConfig
-    lr: float = 1e-5
+    lr: float = 1e-4
     val_split: float = 0.2
     weight_decay: float = 0  # 1e-3
 

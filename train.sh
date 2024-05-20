@@ -25,4 +25,5 @@ gcc --version
 
 export PYTHONPATH=/gpfs/space/home/zaliznyi/projects/pose
 
-$CONDA_ENV_PATH/bin/python ./v2v_pose_net/train.py
+# $CONDA_ENV_PATH/bin/python ./v2v_pose_net/train.py
+$CONDA_ENV_PATH/bin/python ./gessert/train.py
