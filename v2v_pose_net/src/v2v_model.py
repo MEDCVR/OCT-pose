@@ -219,7 +219,7 @@ if __name__ == '__main__':
                 skip_first = False
                 continue
             time_accum += time.time() - time_start
-    print(f"Execution Time Average: {time_accum / num_samples}")
+    print(f"Execution Time Average: {time_accum / num_samples}")  # 0.006833250522613525
 
     # No Upsampling/DeConv
     # 88  - 0.008
@@ -235,3 +235,10 @@ if __name__ == '__main__':
     # 88  - 0.010
     # 128 - 0.014
     # 256 - 0.012
+
+    # import torchsummary
+    # device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    # model = V2VModel(1, 8, keypoints=True)
+    # model.to(device)
+    # print(model(torch.randn(1, 1, 32, 88, 144).to(device)))
+    # torchsummary.summary(model, (1, 32, 88, 144))

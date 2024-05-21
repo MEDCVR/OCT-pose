@@ -99,6 +99,42 @@ class ResNeXt3D(nn.Module):
 
 
 if __name__ == '__main__':
-    config = ResNeXtConfig()
-    model = ResNeXt3D(1, 3, config)
-    print(model(torch.randn(1, 1, 32, 88, 144)))
+    import torch.backends.cudnn as cudnn
+    from tqdm import tqdm
+    import time
+
+    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+    dtype = torch.float32
+
+    if device == torch.device('cuda'):
+        torch.backends.cudnn.enabled = True
+        cudnn.benchmark = True
+    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
+    print('cudnn.benchmark: ', cudnn.benchmark)
+
+    model = ResNeXt3D(1, 3, ResNeXtConfig())
+    model = model.to(device, dtype)
+    model.eval()
+
+    num_samples = 200
+    time_accum = 0
+    skip_first = True
+    with torch.no_grad():
+        for _ in tqdm(range(num_samples)):
+            x = torch.randn(1, 1, 88, 88, 88, dtype=dtype)
+            x = x.to(device, dtype)
+
+            time_start = time.time()
+            y = model(x)
+            if skip_first:
+                skip_first = False
+                continue
+            time_accum += time.time() - time_start
+    print(f"Execution Time Average: {time_accum / num_samples}")  # 0.06024766683578491
+
+    # import torchsummary
+    # device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    # model = ResNeXt3D(1, 3, ResNeXtConfig())
+    # model.to(device)
+    # print(model(torch.randn(1, 1, 32, 88, 144).to(device)))
+    # torchsummary.summary(model, (1, 32, 88, 144))
