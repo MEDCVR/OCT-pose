@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
-from datasets.utils import uniform_split
+from datasets.util import uniform_split
 from gessert.config.base_config import BaseConfig
 from gessert.models.inception import Inception3D
 from gessert.models.resnext import ResNeXt3D
@@ -158,6 +158,9 @@ if __name__ == '__main__':
     criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+    # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
+    # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
     #######################################################################################
     # Resume
@@ -189,7 +192,11 @@ if __name__ == '__main__':
 
         val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype,
                   logger=metrics_calc_val)
-        metrics_calc_val.log_epoch()
+        val_epoch_loss = metrics_calc_val.log_epoch()
+
+        scheduler.step(val_epoch_loss)
+        # scheduler.step()
+        run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')

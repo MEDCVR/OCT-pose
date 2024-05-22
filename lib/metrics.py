@@ -72,8 +72,10 @@ class MetricsCalcKeypoints:
         if not self.losses:
             return 0
 
+        loss = np.mean(self.losses)
+
         self.wandb_run.log({
-            f"{self.subset}/loss_epoch": np.mean(self.losses),
+            f"{self.subset}/loss_epoch": loss,
             f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
             f"{self.subset}/orientation_avg_error_epoch": np.mean(self.orientation_errors),
             f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
@@ -96,6 +98,8 @@ class MetricsCalcKeypoints:
             self.wandb_run.log({f"{self.subset} Distance Accuracies Epoch {self.epoch}": ax})
 
             self.accuracies = None
+
+        return loss
 
 
 class MetricsCalcRegression:
@@ -144,8 +148,10 @@ class MetricsCalcRegression:
         if not self.losses:
             return 0
 
+        loss = np.mean(self.losses)
+
         self.wandb_run.log({
-            f"{self.subset}/loss_epoch": np.mean(self.losses),
+            f"{self.subset}/loss_epoch": loss,
             f"{self.subset}/position_avg_dist_error_epoch": np.mean(self.position_errors),
             f"{self.subset}/orientation_avg_error_epoch": np.mean(self.orientation_errors),
             f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
@@ -157,6 +163,8 @@ class MetricsCalcRegression:
         self.orientation_errors = []
         self.theta1_errors = []
         self.theta2_errors = []
+
+        return loss
 
 
 def compute_dist_acc(pred, gt, dist):

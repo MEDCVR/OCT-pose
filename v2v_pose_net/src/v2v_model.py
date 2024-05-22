@@ -30,7 +30,7 @@ class Res3DBlock(nn.Module):
         )
 
         if in_planes == out_planes:
-            self.skip_con = nn.Sequential()
+            self.skip_con = nn.Identity()
         else:
             self.skip_con = nn.Sequential(
                 nn.Conv3d(in_planes, out_planes, kernel_size=1, stride=1, padding=0),
