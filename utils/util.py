@@ -119,3 +119,52 @@ def volume_to_depth(volume):
     # volume = signal_loss_depthwise(volume, threshold=0.0, base_attenuation_rate=0.0, depth_attenuation_factor=100)
 
     return depth_map
+
+
+def measure_inference_time(model):
+    import torch
+    import torch.backends.cudnn as cudnn
+    from tqdm import tqdm
+    import time
+
+    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+    dtype = torch.float32
+
+    if device == torch.device('cuda'):
+        torch.backends.cudnn.enabled = True
+        cudnn.benchmark = True
+    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
+    print('cudnn.benchmark: ', cudnn.benchmark)
+
+    model = model.to(device, dtype)
+    model.eval()
+
+    num_samples = 200
+    time_accum = 0
+    total_start_time = time.time()
+    skip_first = True
+    with torch.no_grad():
+        for _ in tqdm(range(num_samples)):
+            x = torch.randn(1, 1, 88, 88, 88, dtype=dtype)
+            x = x.to(device, dtype)
+
+            time_start = time.time()
+            res = model(x)
+            # [DANGER] DO NOT REMOVE THE PRINT STATEMENT BELOW. It forces CUDA synchronization.
+            # On CUDA, res = model(x) is executed asynchronously. I.e., the input is queued for GPU execution and the
+            # control is returned to CPU. If the result is never used, CPU will never wait for GPU to finish execution
+            # and thus time measurement will depict the amount of time it takes to QUEUE the input and not the amount
+            # of time it takes to RUN the model.
+            print(res.view(-1)[0])
+            time_end = time.time()
+
+            if skip_first:
+                skip_first = False
+                continue
+
+            time_accum += time_end - time_start
+            # print(f"Execution Time: {time_end - time_start}")
+
+    total_end_time = time.time()
+    print(f"Total Execution Time: {total_end_time - total_start_time}")
+    print(f"Execution Time Average: {time_accum / (num_samples - 1)}")

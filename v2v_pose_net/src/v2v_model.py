@@ -188,57 +188,11 @@ class V2VModel(nn.Module):
 
 
 if __name__ == '__main__':
-    import torch.backends.cudnn as cudnn
-    from tqdm import tqdm
-    import time
-
-    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype = torch.float32
-
-    if device == torch.device('cuda'):
-        torch.backends.cudnn.enabled = True
-        cudnn.benchmark = True
-    print('cudnn.enabled: ', torch.backends.cudnn.enabled)
-    print('cudnn.benchmark: ', cudnn.benchmark)
-
-    model = V2VModel(input_channels=1, output_channels=8, keypoints=True)
-    model = model.to(device, dtype)
-    model.eval()
-
-    num_samples = 200
-    time_accum = 0
-    skip_first = True
-    with torch.no_grad():
-        for _ in tqdm(range(num_samples)):
-            x = torch.randn(1, 1, 88, 88, 88, dtype=dtype)
-            x = x.to(device, dtype)
-
-            time_start = time.time()
-            y = model(x)
-            if skip_first:
-                skip_first = False
-                continue
-            time_accum += time.time() - time_start
-    print(f"Execution Time Average: {time_accum / num_samples}")  # 0.006833250522613525
-
-    # No Upsampling/DeConv
-    # 88  - 0.008
-    # 128 - 0.011
-    # 256 - 0.010
-
-    # Upsample
-    # 88  - 0.009
-    # 128 - 0.012
-    # 256 - 0.012
-
-    # DeConv
-    # 88  - 0.010
-    # 128 - 0.014
-    # 256 - 0.012
+    from utils.util import measure_inference_time
+    measure_inference_time(V2VModel(1, 8, keypoints=True))
 
     # import torchsummary
-    # device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    # device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     # model = V2VModel(1, 8, keypoints=True)
     # model.to(device)
-    # print(model(torch.randn(1, 1, 32, 88, 144).to(device)))
     # torchsummary.summary(model, (1, 32, 88, 144))
