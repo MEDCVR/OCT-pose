@@ -137,6 +137,8 @@ class Inception3D(nn.Module):
                             config.inception_dims[-1][4],
                             out_num)
 
+        self._initialize_weights()
+
     def forward(self, x):
         for layer in self.layers:
             x = layer(x)
