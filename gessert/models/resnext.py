@@ -52,10 +52,62 @@ class ResNeXtBlock(nn.Module):
         return out
 
 
+class ResNeXtGroupConvBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, bottleneck_size, stride, cardinality):
+        super(ResNeXtGroupConvBlock, self).__init__()
+        self.cardinality = cardinality
+        self.stride = stride
+        self.increase_dim = out_channels > in_channels
+        self.bottleneck_size = bottleneck_size
+
+        assert self.stride in [1, 2]
+
+        self.conv1 = nn.Conv3d(in_channels, bottleneck_size * cardinality, kernel_size=1, stride=1, bias=False)
+        self.bn1 = nn.BatchNorm3d(bottleneck_size * cardinality)
+
+        self.conv2 = nn.Conv3d(bottleneck_size * cardinality, bottleneck_size * cardinality,
+                               kernel_size=3, stride=stride, padding=1, groups=cardinality, bias=False)
+        self.bn2 = nn.BatchNorm3d(bottleneck_size * cardinality)
+
+        self.conv3 = nn.Conv3d(bottleneck_size * cardinality, out_channels, kernel_size=1, stride=1, bias=False)
+        self.bn3 = nn.BatchNorm3d(out_channels)
+
+        if self.increase_dim or stride != 1:
+            self.adjusted_input = nn.Sequential(
+                nn.Conv3d(in_channels, in_channels, kernel_size=3, stride=2, padding=1, bias=False),
+                nn.BatchNorm3d(in_channels),
+                nn.ReLU(inplace=True),
+                nn.Conv3d(in_channels, out_channels, kernel_size=1, stride=1, bias=False),
+                nn.BatchNorm3d(out_channels)
+            )
+        else:
+            self.adjusted_input = nn.Identity()
+
+    def forward(self, x):
+        residual = self.adjusted_input(x)
+
+        out = self.conv1(x)
+        out = self.bn1(out)
+        out = F.relu(out)
+
+        out = self.conv2(out)
+        out = self.bn2(out)
+        out = F.relu(out)
+
+        out = self.conv3(out)
+        out = self.bn3(out)
+
+        out += residual
+        out = F.relu(out)
+        return out
+
+
 class ResNeXt3D(nn.Module):
     def __init__(self, in_channels, out_num, config: ResNeXtConfig):
         super(ResNeXt3D, self).__init__()
         self.cardinality = config.cardinality
+
+        block = ResNeXtGroupConvBlock if config.use_group_conv else ResNeXtBlock
 
         self.layers = nn.ModuleList()
         self.layers.append(initial_layer(in_channels))
@@ -70,7 +122,7 @@ class ResNeXt3D(nn.Module):
                     block_stride = config.ResNeXt3D_Stride[i]
                 else:
                     block_stride = 1
-                self.layers.append(ResNeXtBlock(
+                self.layers.append(block(
                     output_fm // 2 if j == 0 else output_fm, output_fm, reduced_fm, block_stride, self.cardinality
                 ))
 

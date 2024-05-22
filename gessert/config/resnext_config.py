@@ -15,3 +15,5 @@ class ResNeXtConfig:
     ResNeXt3D_Red_FM: int = 12
     # Cardinality, see paper for details
     cardinality: int = 16
+    # Whether to use group convolutions
+    use_group_conv: bool = True
