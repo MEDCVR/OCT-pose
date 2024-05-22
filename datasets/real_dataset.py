@@ -58,7 +58,7 @@ if __name__ == '__main__':
     from utils.preprocessing import adjust_black_white_levels
     from utils.vis_util import visualize_volume
 
-    dataset = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='keypoints')
+    dataset = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='all')
 
     volume, keypoints = dataset[10]
     print(volume.shape, keypoints.shape)

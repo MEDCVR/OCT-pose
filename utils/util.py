@@ -94,3 +94,28 @@ def calc_volume_size(depth: int):
     width_new = round(WIDTH * depth_new / DEPTH)
 
     return np.array([width_new, height_new, depth_new])
+
+
+def volume_to_depth(volume):
+    # volume[:, -10:, :] = 0  # Remove the noise at the top of volume
+
+    width, height, depth = volume.shape
+    depth_map = np.full((width, depth), height, dtype=np.float32)
+
+    for x in range(width):
+        for z in range(depth):
+            for y in range(height - 1, -1, -1):
+                if volume[x, y, z] > 0:
+                    depth_map[x, z] = height - y
+                    break
+
+    import matplotlib.pyplot as plt
+    plt.imshow(depth_map, cmap='gray')
+    plt.colorbar(label='Depth')
+    plt.title('Depth Map')
+    plt.show()
+
+    # from utils.preprocessing import signal_loss_depthwise
+    # volume = signal_loss_depthwise(volume, threshold=0.0, base_attenuation_rate=0.0, depth_attenuation_factor=100)
+
+    return depth_map
