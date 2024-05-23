@@ -60,10 +60,10 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
     target = np.zeros(8, dtype=np.float64)
-    target[:3] = position / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+    target[:3] = position  # / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
     target[3:6] = orientation  # already normalized unit vector
-    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+    target[6] = theta1  # / 90.0  # normalized [-1.0, 1.0]
+    target[7] = theta2  # / 90.0  # normalized [0.0, 1.0]
 
     return torch.from_numpy(volume), target, {
         "keypoints": keypoints,
@@ -71,7 +71,7 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
         "orientation": orientation,
         "theta1": theta1,
         "theta2": theta2,
-        "volume_size": volume.shape[-3:],
+        # "volume_size": volume.shape[-3:],
     }
 
 
