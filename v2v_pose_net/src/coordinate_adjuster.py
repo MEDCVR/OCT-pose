@@ -38,7 +38,12 @@ class CoordinateAdjuster:
         return (x + self.shift) / self.scale_factor
 
     def unsqueeze(self, y):
-        return y * self.scale_factor - self.shift
+        out = y * self.scale_factor
+        out[..., -3] -= self.shift[-3]
+        out[..., -2] -= self.shift[-2]
+        out[..., -1] -= self.shift[-1]
+        return out
+        # return y * self.scale_factor - shift
 
 
 if __name__ == '__main__':
