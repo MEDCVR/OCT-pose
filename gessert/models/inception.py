@@ -140,19 +140,10 @@ class Inception3D(nn.Module):
         self._initialize_weights()
 
     def forward(self, x):
-        volume_size = torch.tensor(x.shape[-3:], dtype=x.dtype, device=x.device)
-
         for layer in self.layers:
             x = layer(x)
         x = self.global_pool(x)
         x = self.fc(x.view(x.size(0), -1))
-
-        position = F.sigmoid(x[:, :3]) * volume_size  # position must be within the volume
-        orientation = F.normalize(x[:, 3:6], p=2, dim=-1)  # orientation is a normalized vector
-        theta1 = F.tanh(x[:, 6]) * 90.0  # angle must be within range [-90, 90]
-        theta2 = F.sigmoid(x[:, 7]) * 90.0  # angle must be within range [0, 90]
-        x = torch.cat([position, orientation, theta1.unsqueeze(1), theta2.unsqueeze(1)], dim=1)
-
         return x
 
     def _initialize_weights(self):
