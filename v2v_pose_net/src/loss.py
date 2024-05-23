@@ -66,8 +66,8 @@ class MixedLoss(nn.Module):
         self.t1_w = theta1_weight
         self.t2_w = theta2_weight
 
-        if abs(sum([self.hm_w, self.kp_w, self.pos_w, self.ornt_w, self.t1_w, self.t2_w]) - 1.0) > 1e-3:
-            raise ValueError("The sum of the weights should be 1.0")
+        # if abs(sum([self.hm_w, self.kp_w, self.pos_w, self.ornt_w, self.t1_w, self.t2_w]) - 1.0) > 1e-3:
+        #     raise ValueError("The sum of the weights should be 1.0")
 
     def forward(self, output, target):
         heatmap_pred, keypoints_pred, position_pred, orientation_pred, theta1_pred, theta2_pred = output['heatmap'], \
@@ -75,9 +75,10 @@ class MixedLoss(nn.Module):
         heatmap_gt, keypoints_gt, position_gt, orientation_gt, theta1_gt, theta2_gt = target['heatmap'], \
             target['keypoints'], target['position'], target['orientation'], target['theta1'], target['theta2']
 
-        # Normalize and center around 0
-        # keypoints_pred = (keypoints_pred / 88.0) - 0.5
-        # keypoints_gt = (keypoints_gt / 88.0) - 0.5
+        keypoints_pred, keypoints_gt = keypoints_pred / heatmap_gt.shape[-3], keypoints_gt / heatmap_gt.shape[-3]
+        position_pred, position_gt = position_pred / heatmap_gt.shape[-3], position_gt / heatmap_gt.shape[-3]
+        theta1_pred, theta1_gt = theta1_pred / 90.0, theta1_gt / 90.0
+        theta2_pred, theta2_gt = theta2_pred / 90.0, theta2_gt / 90.0
 
         # Heatmap Loss
         N, C = heatmap_pred.shape[0:2]
@@ -87,19 +88,20 @@ class MixedLoss(nn.Module):
         hm_l = self.heatmap_loss(heatmap_pred, heatmap_gt)
 
         # Keypoint Loss
-        kp_l = self.l1_loss(keypoints_pred, keypoints_gt)
+        kp_l = self.mse_loss(keypoints_pred, keypoints_gt)
 
         # Position Loss
-        pos_l = self.l1_loss(position_pred, position_gt)
+        pos_l = self.mse_loss(position_pred, position_gt)
 
         # Orientation Loss
         # Cosine Similarity: 1 - same direction, -1 - opposite direction, 0 - orthogonal
-        ornt_l = (1 - self.cosine_loss(orientation_pred, orientation_gt)).mean()
+        # ornt_l = (1 - self.cosine_loss(orientation_pred, orientation_gt)).mean()
+        ornt_l = self.mse_loss(orientation_pred, orientation_gt)
 
         # Theta1 and Theta2 Losses
         t1_l = self.mse_loss(theta1_pred, theta1_gt)
         t2_l = self.mse_loss(theta2_pred, theta2_gt)
 
-        # TODO: make sure losses are at equal scale
+        # [WARN] The losses are NOT at equal scale
         return self.hm_w * hm_l + self.kp_w * kp_l + \
             self.pos_w * pos_l + self.ornt_w * ornt_l + self.t1_w * t1_l + self.t2_w * t2_l
