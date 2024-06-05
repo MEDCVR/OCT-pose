@@ -97,7 +97,7 @@ def calc_volume_size(depth: int):
 
 
 def volume_to_depth(volume):
-    # volume[:, -10:, :] = 0  # Remove the noise at the top of volume
+    volume[:, -10:, :] = 0  # Remove the noise at the top of volume
 
     width, height, depth = volume.shape
     depth_map = np.full((width, depth), height, dtype=np.float32)
@@ -145,7 +145,7 @@ def measure_inference_time(model):
     skip_first = True
     with torch.no_grad():
         for _ in tqdm(range(num_samples)):
-            x = torch.randn(1, 1, 88, 88, 88, dtype=dtype)
+            x = torch.randn(1, 1, 32, 88, 144, dtype=dtype)
             x = x.to(device, dtype)
 
             time_start = time.time()
