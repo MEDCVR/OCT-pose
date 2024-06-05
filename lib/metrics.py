@@ -1,3 +1,5 @@
+import csv
+
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -190,3 +192,65 @@ def compute_dist_acc(pred, gt, dist):
         acc[:, i] = acc_d
 
     return acc
+
+
+class ResultsCollector:
+    def __init__(self, keypoints, mixed_loss_enabled=False, coordinate_adjuster=None):
+        self.keypoints = keypoints
+        self.mixed_loss_enabled = mixed_loss_enabled
+        self.coordinate_adjuster = coordinate_adjuster
+
+        self.position_errors = []
+        self.orientation_errors = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+    def __call__(self, outputs, targets, extras):
+        # TODO: this was practically copied from metrics.py, refactor this
+        if self.keypoints:
+            target_position, target_orientation, target_theta1, target_theta2 = \
+                extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
+            target_position, target_orientation, target_theta1, target_theta2 = \
+                target_position.detach().cpu().numpy(), target_orientation.detach().cpu().numpy(), \
+                    target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
+
+            if self.mixed_loss_enabled:
+                # outputs = outputs["heatmap"].detach().cpu().numpy()
+                # keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
+                keypoints = outputs["keypoints"].detach().cpu().numpy()
+            else:
+                outputs = outputs.detach().cpu().numpy()
+                keypoints = extract_coord_from_output(outputs, self.coordinate_adjuster)
+
+            position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+        else:
+            target_position = extras["position"].detach().cpu().numpy()
+            target_orientation = extras["orientation"].detach().cpu().numpy()
+            target_theta1 = extras["theta1"].detach().cpu().numpy()
+            target_theta2 = extras["theta2"].detach().cpu().numpy()
+
+            outputs = outputs.detach().cpu().numpy()
+            position = outputs[:, :3] * np.array([dim[0].detach().cpu().numpy() for dim in extras["volume_size"]])
+            orientation = outputs[:, 3:6]
+            theta1 = outputs[:, 6] * 90.0
+            theta2 = outputs[:, 7] * 90.0
+
+        # Compute errors and store them
+        position_avg_dist_error = np.linalg.norm(position - target_position, axis=1)
+        orientation_avg_error = np.linalg.norm(orientation - target_orientation, axis=1)
+        theta1_avg_error = np.abs(theta1 - target_theta1)
+        theta2_avg_error = np.abs(theta2 - target_theta2)
+
+        self.position_errors.extend(position_avg_dist_error.astype(np.float32))
+        self.orientation_errors.extend(orientation_avg_error.astype(np.float32))
+        self.theta1_errors.extend(theta1_avg_error.astype(np.float32))
+        self.theta2_errors.extend(theta2_avg_error.astype(np.float32))
+
+
+def write_results_csv(collector, filepath):
+    with open(filepath, mode='w') as file:
+        writer = csv.writer(file)
+        writer.writerow(['position_error', 'orientation_error', 'theta1_error', 'theta2_error'])
+        for i in range(len(collector.position_errors)):
+            writer.writerow([collector.position_errors[i], collector.orientation_errors[i],
+                             collector.theta1_errors[i], collector.theta2_errors[i]])

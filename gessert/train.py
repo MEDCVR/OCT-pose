@@ -17,11 +17,11 @@ from gessert.config.base_config import BaseConfig
 from gessert.models.inception import Inception3D
 from gessert.models.resnext import ResNeXt3D
 from keypoints.keypoint_calculations import calc_targets_np
-from lib.metrics import MetricsCalcRegression
+from lib.metrics import MetricsCalcRegression, ResultsCollector, write_results_csv
+from lib.solver import train_epoch, val_epoch, test_epoch
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real
 from utils.util import rescale_keypoints, pad_volume_until_divisible_by
-from lib.solver import train_epoch, val_epoch
 
 
 def transform_regression(volume, keypoints, volume_path, config, augmentations):
@@ -206,3 +206,21 @@ if __name__ == '__main__':
                 'epoch': epoch
             }
             torch.save(checkpoint, checkpoint_file)
+
+    #######################################################################################
+    # Test
+    print('==> Testing ..')
+
+    # Training Set (Fitting)
+    print('==> Testing on Training Set ..')
+    collector = ResultsCollector(keypoints=False)
+    test_epoch(net, train_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_train_set.csv'))
+
+    # Validation Set (Generalization)
+    print('==> Testing on Validation Set ..')
+    collector = ResultsCollector(keypoints=False)
+    test_epoch(net, val_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_test_set.csv'))
+
+    print('==> All done.')

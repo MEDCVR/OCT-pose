@@ -16,12 +16,13 @@ from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from datasets.util import uniform_split
 from keypoints.keypoint_calculations import calc_targets_np
+from lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression, ResultsCollector, write_results_csv
+from lib.mixup import Mixup
+from lib.solver import train_epoch, val_epoch, test_epoch
+from src.v2v_util import extract_coord_from_output
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-from lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
-from lib.mixup import Mixup
-from lib.solver import train_epoch, val_epoch
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
@@ -225,7 +226,7 @@ if __name__ == '__main__':
         criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5, cooldown=15, min_lr=1e-6)
     # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
     # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
@@ -251,9 +252,9 @@ if __name__ == '__main__':
     print('==> Training ..')
 
     metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
-        if config.keypoints else MetricsCalcRegression("train")
+        if config.keypoints else MetricsCalcRegression(run, "train")
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
-        if config.keypoints else MetricsCalcRegression("val")
+        if config.keypoints else MetricsCalcRegression(run, "val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
                     logger=metrics_calc_train if not config.mixup else None)
@@ -274,3 +275,21 @@ if __name__ == '__main__':
                 'epoch': epoch
             }
             torch.save(checkpoint, checkpoint_file)
+
+    #######################################################################################
+    # Test
+    print('==> Testing ..')
+
+    # Training Set (Fitting)
+    print('==> Testing on Training Set ..')
+    collector = ResultsCollector(config.keypoints, config.mixed_loss, coordinate_adjuster)
+    test_epoch(net, train_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_train_set.csv'))
+
+    # Validation Set (Generalization)
+    print('==> Testing on Validation Set ..')
+    collector = ResultsCollector(config.keypoints, config.mixed_loss, coordinate_adjuster)
+    test_epoch(net, val_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_test_set.csv'))
+
+    print('==> All done.')
