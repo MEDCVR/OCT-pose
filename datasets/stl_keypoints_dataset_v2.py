@@ -1,6 +1,6 @@
 import csv
 import os
-import makepath
+
 import numpy as np
 from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
@@ -9,7 +9,6 @@ from torch.utils.data import Dataset
 from keypoints.keypoint_model import get_and_transform_keypoints, get_bbox_coordinates
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
 from utils.util import rescale_keypoints, trim_volume_to_size
-#import open3d as o3d
 import torch
 import io
 import sys
@@ -189,6 +188,8 @@ class STLBoundingBoxDataset(Dataset):
 
 
 def convert_mesh_to_global_frame(sample):
+    import open3d as o3d
+
     filepath, x, y, z, rx, ry, rz = sample["filepath"], sample["x"], sample["y"], sample["z"], \
         sample["rx"], sample["ry"], sample["rz"]
 
