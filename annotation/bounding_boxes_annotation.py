@@ -1,6 +1,5 @@
 import json
 import os
-import makepath
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene

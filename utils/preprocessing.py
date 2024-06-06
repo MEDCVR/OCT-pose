@@ -214,14 +214,14 @@ def adjust_black_white_levels(data: np.ndarray, black_threshold: int,
 if __name__ == "__main__":
     from utils.vis_util import visualize_volume
     from keypoints.keypoint_calculations import calc_targets_np
-    from datasets.stl_keypoints_dataset import STLKeypointsDataset
+    from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 
     input_size = 256
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=input_size, resize_to_cube=False)
+    ds = STLKeypointsDatasetV3(root_dir="C:/Data/OCT/STLs for real data pretraining")
 
     # Test flipping ################################################################################
-    volume, keypoints = ds[400]
+    volume, keypoints = ds[0]
     _, _, theta1, _ = calc_targets_np(keypoints)
     print("theta1:", theta1)
     volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
@@ -231,7 +231,6 @@ if __name__ == "__main__":
     ################################################################################################
 
     # Test re-scaling Normalized to OCT ###########################################################
-    volume, _ = ds.prepare_item("C:/Data/OCT/STLs Limited Angles/w30_f2.STL", 30, 2, False)
     volume = rescale_norm_to_oct(volume)
     volume = np.flip(volume, axis=1)
 
