@@ -3,10 +3,20 @@ import numpy as np
 from utils.preprocessing import rescale_oct_to_norm, adjust_black_white_levels
 
 
-def load_npy(data_path):
+def load_npy(data_path, downsample=False):
     vol_np = np.load(data_path)
+    # Note: sometimes scans come out with an extra dimension. Squeeze if that's the case. //Erik
+    
+    if len(vol_np.shape) > 3:
+        vol_np = vol_np.squeeze()
+    vol_shape = vol_np.shape
+    if not(vol_shape[2] > vol_shape[1]):
+        vol_np = np.transpose(vol_np, (0, 2, 1))
+    else:
+        vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth
 
-    vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth
+    if downsample:
+        vol_np = vol_np[::7, ::7, ::7]
     vol_np = np.flip(vol_np, axis=1)
 
     vol_np = vol_np / 255.0
