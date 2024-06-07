@@ -12,6 +12,7 @@ from config_local import LocalConfig, parse_args
 
 @dataclass(frozen=True)
 class BaseConfig(LocalConfig):
+    # datetime and commit hash are logged to keep track when and at what commit the model was trained.
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
@@ -23,22 +24,25 @@ class BaseConfig(LocalConfig):
     resume_after_epoch: int = args.resume
     start_epoch: int = args.resume if args.resume > 0 else 0
 
-    loader_num_workers: int = 12 if platform.system() != 'Windows' else 0
+    loader_num_workers: int = 12 if platform.system() != 'Windows' else 0  # number of workers for the data loader
 
-    is_data_real: bool = True
-    keypoints: bool = True
+    is_data_real: bool = True  # real or synthetic data?
+    keypoints: bool = True  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
 
     # "STLs for real data pretraining"
     data_root: str = os.path.join(LocalConfig.data_directory, "ISMR OCT Data - Downsampled")
 
     output_channels: int = 6 if keypoints else 8
-    downsample_factor: int = 2 if is_data_real else 2
-    slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
+    downsample_factor: int = 2 if is_data_real else 2  # downsample by taking every n-th slice
+    # Real-time OCT scanner will produce 28x1152x1936 volumes,
+    # so we need the first dimension of our data to have 28 slices
+    slices28: bool = True
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
     checkpoint_dir: str = f'./checkpoints/{date_time}'
 
+    # used when loading the pre-trained model. If you want to resume training, use resume_train above
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
@@ -64,7 +68,7 @@ class BaseConfig(LocalConfig):
     theta1_weight: float = 0.0
     theta2_weight: float = 0.0
 
-    # Preprocessing to make data more realistic
+    # Preprocessing to make data more realistic. Disabled for real data.
     remove_bright_voxels: bool = True and not is_data_real
     signal_loss_depthwise: bool = True and not is_data_real
     gaussian_noise: bool = True and not is_data_real
@@ -72,6 +76,9 @@ class BaseConfig(LocalConfig):
     rescale_to_oct: bool = True and not is_data_real
     rescale_target_resolution: int = 277
 
+    # Applying pre-processing to the data takes a significant amount of time, so the training becomes slow.
+    # cache_dir can be used to store the pre-processed data, so that it doesn't have to be re-calculated every time.
+    # Note that it effectively doubles the disk space required for the data.
     cache_dir: str = os.path.join(LocalConfig.data_directory, 'cache',
                                   f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
         if not is_data_real and not LocalConfig.is_local_dev else None
