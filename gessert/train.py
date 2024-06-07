@@ -2,7 +2,6 @@ import os
 from dataclasses import dataclass, asdict
 from functools import partial
 
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -16,63 +15,10 @@ from datasets.util import uniform_split
 from gessert.config.base_config import BaseConfig
 from gessert.models.inception import Inception3D
 from gessert.models.resnext import ResNeXt3D
-from keypoints.keypoint_calculations import calc_targets_np
+from lib.data_transforms import transform_regression
 from lib.metrics import MetricsCalcRegression, ResultsCollector, write_results_csv
 from lib.solver import train_epoch, val_epoch, test_epoch
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
-from utils.preprocessing import synthetic_to_real
-from utils.util import rescale_keypoints, pad_volume_until_divisible_by
-
-
-def transform_regression(volume, keypoints, volume_path, config, augmentations):
-    volume_old_shape = volume.shape
-
-    # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
-
-    # Downsample the volume
-    if config.random_downsample_offset:
-        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
-    else:
-        xo, yo, zo = 0, 0, 0
-
-    if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
-    else:
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
-
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-    # Apply augmentations
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
-
-    # Inception/ResNeXt requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
-    target[3:6] = orientation  # already normalized unit vector
-    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
-
-    return torch.from_numpy(volume), target, {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-        "volume_size": volume.shape[-3:],
-    }
 
 
 #######################################################################################
