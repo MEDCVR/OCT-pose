@@ -34,7 +34,7 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
-        name=f"Gessert {config.model_type} {config.date_time}",
+        name=f"{config.model_type} {config.date_time}",
         config=asdict(config),
         tags=["Gessert"],
         mode="online" if config.logging_enabled else "disabled",
@@ -104,7 +104,7 @@ if __name__ == '__main__':
     criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+    # scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=15)
     # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
     # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
@@ -140,9 +140,9 @@ if __name__ == '__main__':
                   logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
-        scheduler.step(val_epoch_loss)
+        # scheduler.step(val_epoch_loss)
         # scheduler.step()
-        run.log({"lr": scheduler.get_last_lr()[-1]})
+        # run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')

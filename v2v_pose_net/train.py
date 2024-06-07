@@ -38,9 +38,9 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
-        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
+        name=f"{'V2V' if config.keypoints else 'V2V Regression'} {config.date_time}",
         config=asdict(config),
-        tags=["synthetic-dataset", "V2V Pose Net"],
+        tags=["V2V Pose Net"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -104,14 +104,14 @@ if __name__ == '__main__':
     coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
+    if config.load_checkpoint is not None:
+        checkpoint = torch.load(config.load_checkpoint)
+        net.load_state_dict(checkpoint['model_state_dict'])
+
     if config.mixed_loss:
         net = SoftArgMaxHead(net, config.output_channels, dataset.get_input_size(),
                              coordinate_adjuster, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
-
-    if config.load_checkpoint is not None:
-        checkpoint = torch.load(config.load_checkpoint)
-        net.load_state_dict(checkpoint['model_state_dict'])
 
     if config.mixed_loss:
         criterion = MixedLoss(config.one_hot_heatmap, config.heatmap_weight, config.keypoint_weight,
@@ -121,7 +121,7 @@ if __name__ == '__main__':
         criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5, cooldown=15, min_lr=1e-6)
+    # scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=15, cooldown=15, min_lr=1e-6)
     # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
     # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
@@ -158,9 +158,9 @@ if __name__ == '__main__':
         val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
-        scheduler.step(val_epoch_loss)
+        # scheduler.step(val_epoch_loss)
         # scheduler.step()
-        run.log({"lr": scheduler.get_last_lr()[-1]})
+        # run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
