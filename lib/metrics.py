@@ -61,7 +61,7 @@ class MetricsCalcKeypoints:
             self.accuracies = np.mean(np.array([self.accuracies, accuracies]), axis=0)
 
         self.wandb_run.log({
-            f"{self.subset}/loss": loss,
+            f"{self.subset}/loss": np.mean(self.losses),
             f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
             f"{self.subset}/orientation_avg_error": orientation_avg_error,
             f"{self.subset}/theta1_avg_error": theta1_avg_error,
@@ -139,7 +139,7 @@ class MetricsCalcRegression:
         self.theta2_errors.append(theta2_avg_error)
 
         self.wandb_run.log({
-            f"{self.subset}/loss": loss,
+            f"{self.subset}/loss": np.mean(self.losses),
             f"{self.subset}/position_avg_dist_error": position_avg_dist_error,
             f"{self.subset}/orientation_avg_error": orientation_avg_error,
             f"{self.subset}/theta1_avg_error": theta1_avg_error,
