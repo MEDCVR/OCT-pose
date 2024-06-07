@@ -1,8 +1,6 @@
-import json
-import os
-
 import numpy as np
 import torch
+from torch.backends import cudnn
 
 from utils.util import pad_volume_until_divisible_by
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
@@ -10,7 +8,7 @@ from v2v_pose_net.src.v2v_model import V2VModel
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 
 
-class Config():
+class Config:
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
 
