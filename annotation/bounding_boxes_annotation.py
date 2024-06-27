@@ -309,12 +309,13 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "/Users/erikfredin/Desktop/May 22 - Microrobot/occlusion+mirror"
-    data_path = os.path.join(dir_path, "mirror+occlusion.npy")
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 12\\occlusion+mirror+out_of_view"
+    data_path = os.path.join(dir_path, "1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
+    model_path = 'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 
-                                  model_path=None, downsample=True)
+                                  model_path=model_path, downsample=True)
     visualization.configure_traits()
 
     end = time.time()

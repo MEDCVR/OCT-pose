@@ -37,7 +37,13 @@ def predict(model_path, volume_path):
     net.eval()
 
     volume = np.load(volume_path)
-    volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
+    if len(volume.shape) > 3:
+        volume = volume.squeeze()
+    vol_shape = volume.shape
+    if not(vol_shape[2] > vol_shape[1]):
+        volume = np.transpose(volume, (0, 2, 1))
+    else:
+        volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
     volume = np.flip(volume, axis=1)
     volume = volume / 255.0
 
