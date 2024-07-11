@@ -51,7 +51,7 @@ class MixedLoss(nn.Module):
                  position_weight: float, orientation_weight: float, theta1_weight: float, theta2_weight: float):
         super(MixedLoss, self).__init__()
 
-        if one_hot_heatmap:
+        if one_hot_heatmap:  # see generate_heatmap_onehot in v2v_util.py
             self.heatmap_loss = SoftmaxCrossEntropyWithLogits()
         else:
             self.heatmap_loss = nn.MSELoss()

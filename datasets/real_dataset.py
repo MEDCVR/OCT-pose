@@ -36,6 +36,13 @@ class RealDataset(Dataset):
             keypoints = np.array(data_json["keypoints"])
             keypoints = keypoints / data_json["volume_size"] * volume.shape
 
+        # Below is the conversion from volume to voxelized point-cloud and from volume to voxelized depth-map
+        # from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
+        # volume = adjust_black_white_levels(volume * 255.0, 130, 160) / 255.0  # Volume to Point-Cloud
+        # volume[:, -10:, :] = 0  # Remove the noise at the top of volume
+        # Zero-out all voxels below the first bright voxel along the height axis
+        # volume = signal_loss_depthwise(volume, threshold=0.0, base_attenuation_rate=0.0, depth_attenuation_factor=100)
+
         if self.transform:
             return self.transform(volume, keypoints, os.path.basename(volume_path))
         return volume, keypoints

@@ -1,6 +1,5 @@
 import json
 import os
-
 import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
@@ -60,7 +59,7 @@ class Visualization(HasTraits):
     saveBtn = Button('Save')
     loadBtn = Button('Re-Load Metadata')
 
-    def __init__(self, data_path, label_path, model_path=None):
+    def __init__(self, data_path, label_path, model_path=None, downsample=False):
         HasTraits.__init__(self)
 
         self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
@@ -68,7 +67,7 @@ class Visualization(HasTraits):
         self.label_path = label_path
         assert self.data_path.endswith(".npy")
 
-        volume = load_npy(self.data_path)
+        volume = load_npy(self.data_path, downsample=downsample)
         os.makedirs(os.path.dirname(self.label_path), exist_ok=True)
 
         self.volume_shape = volume.shape
@@ -310,11 +309,13 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:/Data/OCT/ISMR OCT Data - Downsampled/Side1"
-    data_path = os.path.join(dir_path, "set6_1.npy")
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 12\\occlusion+mirror+out_of_view"
+    data_path = os.path.join(dir_path, "1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
-    visualization = Visualization(data_path, label_path, "../v2v_pose_net/checkpoints/epoch400.pth")
+    model_path = 'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
+    visualization = Visualization(data_path, label_path, 
+                                  model_path=model_path, downsample=True)
     visualization.configure_traits()
 
     end = time.time()

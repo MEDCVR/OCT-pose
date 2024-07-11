@@ -128,30 +128,34 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
 
 
 if __name__ == '__main__':
-    input_dir = "C:/Data/OCT/STLs Raw/"
+    input_dir = "C:/Data/OCT/All Angles STLs/"
     output_dir = "C:/Data/OCT/STLs for real data pretraining/"
-    num_generations_per_sample = 1
-    target_size = calc_volume_size(373)
+    num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
+    target_size = calc_volume_size(373)  # generated volume size
+    # datetime and commit hash are written into metadata for data lineage/provenance.
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
     generate_sample_partial = partial(generate_sample, target_size=target_size, input_dir=input_dir,
                                       output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
-    # generate_sample_partial("C:/Data/OCT/STLs Raw/w30_f50.STL", 0)
+    # Generate one sample
+    generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
 
+    # # Generate samples for every file in the input directory
     # uid = 0
     # for filename in tqdm(os.listdir(input_dir)):
     #     for _ in range(num_generations_per_sample):
     #         generate_sample_partial(filename, uid)
     #         uid += 1
 
+    # # Generate <N> samples for random files in the input directory
     # for uid in tqdm(range(1000)):
     #     filename = f"w{np.random.randint(0, 90)}_f{np.random.randint(0, 60)}.STL"
     #     generate_sample_partial(filename, uid)
     #     uid += 1
 
-    # Generate samples using multiprocessing
+    # # Generate samples using multiprocessing
     # import multiprocessing
 
     # num_cores = 8  # multiprocessing.cpu_count()
@@ -164,35 +168,35 @@ if __name__ == '__main__':
     # with multiprocessing.Pool(num_cores) as pool:
     #     pool.starmap(generate_sample_partial, zip(files, uids))
 
-    # Generate samples that are missing (e.g. in case of multithreading restarting)
-    files = os.listdir(input_dir)
-    uids = list(range(len(files)))
-    present_files = os.listdir(output_dir)
-    for i in range(len(files)):
-        if f"{uids[i]}.npy" not in present_files:
-            generate_sample_partial(files[i], uids[i])
-            print(f"Generated {uids[i]}")
-
-    # Check if all metadata files are valid, delete otherwise
-    print(len(os.listdir(input_dir)) * 3)
-    print(len(os.listdir(output_dir)))
-    for filename in tqdm(os.listdir(output_dir)):
-        if filename.endswith(".json"):
-            try:
-                _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
-                _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
-                with open(os.path.join(output_dir, filename)) as f:
-                    metadata = json.load(f)
-                    _ = np.array(metadata["keypoints"])
-                    _ = np.array(metadata["volume_size"])
-            except:
-                print(f"Deleting {filename}")
-                os.remove(os.path.join(output_dir, filename))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
-
-    out_files = os.listdir(output_dir)
-    for filename in os.listdir("C:/Data/OCT/STLs V3"):
-        if filename not in out_files:
-            print(f"Missing {filename}")
+    # # Generate samples that are missing (e.g. in case of multithreading restarting)
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # present_files = os.listdir(output_dir)
+    # for i in range(len(files)):
+    #     if f"{uids[i]}.npy" not in present_files:
+    #         generate_sample_partial(files[i], uids[i])
+    #         print(f"Generated {uids[i]}")
+    #
+    # # Check if all metadata files are valid, delete otherwise
+    # print(len(os.listdir(input_dir)) * 3)
+    # print(len(os.listdir(output_dir)))
+    # for filename in tqdm(os.listdir(output_dir)):
+    #     if filename.endswith(".json"):
+    #         try:
+    #             _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
+    #             _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
+    #             with open(os.path.join(output_dir, filename)) as f:
+    #                 metadata = json.load(f)
+    #                 _ = np.array(metadata["keypoints"])
+    #                 _ = np.array(metadata["volume_size"])
+    #         except:
+    #             print(f"Deleting {filename}")
+    #             os.remove(os.path.join(output_dir, filename))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
+    #
+    # out_files = os.listdir(output_dir)
+    # for filename in os.listdir("C:/Data/OCT/STLs V3"):
+    #     if filename not in out_files:
+    #         print(f"Missing {filename}")
 
