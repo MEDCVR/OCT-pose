@@ -3,7 +3,8 @@ import numpy as np
 
 from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
-
+from math import acos, degrees
+from utils.labels_util import convert_box_params_to_mm
 
 class MetricsCalcKeypoints:
     def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
@@ -190,3 +191,73 @@ def compute_dist_acc(pred, gt, dist):
         acc[:, i] = acc_d
 
     return acc
+
+
+#####--------------------- Bounding box related metrics --------------------------------------
+def angle_between_direction_vecs(vec1, vec2):
+
+    return np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2))
+
+
+def metrics_unified_bbox(outputs, targets, mm2vox_ratio):
+    """Calculates the angular and position errors for the unified bounding box
+        [x, y, z, dx, dy, dz, rx, ry, rz]
+    """
+    # Detach stuff to numpy
+    outputs = outputs.detach().cpu().numpy()
+    targets = targets.detach().cpu().numpy()
+
+    # Calculate estimated position and joint angles
+    pos_err = 0
+    ang_err = 0
+    ja_err = 0
+    # Loop through volumes in batch
+    batch_size = outputs.shape[0]
+    for i in range(batch_size):
+        pos_err += np.linalg.norm(outputs[i, 0, :3] - targets[i, 0, :3])
+        ang_err += angle_between_direction_vecs(outputs[i, 0, 6:], targets[i, 0, 6:])
+        theta1_est = angle_between_direction_vecs(outputs[i, 0, 6:], outputs[i, 1, 6:])
+        theta1_gt = angle_between_direction_vecs(targets[i, 0, 6:], targets[i, 1, 6:])
+        theta1_err = abs(theta1_est - theta1_gt)
+        theta2_est = angle_between_direction_vecs(outputs[i, 2, 6:], outputs[i, 1, 6:])
+        theta2_gt = angle_between_direction_vecs(targets[i, 2, 6:], targets[i, 1, 6:])
+        theta2_err = abs(theta2_est - theta2_gt)
+        ang_err += (theta1_err + theta2_err)/2
+
+    return pos_err/batch_size, ang_err/batch_size, ja_err/batch_size
+
+
+def calc_angles_and_pos_box_points(outputs, target, theta1_gt, theta2_gt, mm2vox_ratio):
+    """Calculates joint angles and position error for 8 bounding box points. Not really 
+        in use anymore, since we now use the unified bounding box. 
+    """
+    # Detach stuff to numpy
+    theta1_gt = theta1_gt.detach().cpu().numpy()
+    theta2_gt = theta2_gt.detach().cpu().numpy()
+    outputs = outputs.detach().cpu().numpy()
+    target = target.detach().cpu().numpy()
+    # Calculate estimated position and joint angles
+    num_batches = outputs.shape[0]
+    d_err = 0
+    theta1_err = 0
+    theta2_err = 0
+    for i in range(num_batches):
+        # Convert from voxels to mm
+        outputs_mm = convert_box_params_to_mm(outputs[i, :], mm2vox_ratio)
+        target_mm = convert_box_params_to_mm(target[i, :], mm2vox_ratio)
+        d_err += np.linalg.norm(outputs_mm[:3] - target_mm[:3])
+        r0 = outputs_mm[3:6] - outputs_mm[:3]
+        r1 = outputs_mm[9:12] - outputs_mm[6:9]
+        r2 = outputs_mm[15:18] - outputs_mm[12:15]
+        theta1 = degrees(acos(np.dot(r0, r1)/(np.linalg.norm(r0)*np.linalg.norm(r1))))
+        theta2 = degrees(acos(np.dot(r1, r2)/(np.linalg.norm(r1)*np.linalg.norm(r2))))
+        if theta1 > 90:
+            theta1 = 180 - theta1
+        theta1_err += abs(theta1 - theta1_gt[i])
+        theta2_err += abs(theta2 - theta2_gt[i])
+
+    theta1_err = theta1_err/num_batches
+    theta2_err = theta2_err/num_batches
+    d_err = d_err/num_batches
+
+    return d_err, theta1_err, theta2_err

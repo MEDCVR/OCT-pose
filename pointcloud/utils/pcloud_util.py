@@ -1,0 +1,355 @@
+import numpy as np
+import torch
+from spconv.pytorch.utils import PointToVoxel
+from pointcloud.config import BaseConfig 
+from collections import defaultdict
+
+def transform_bounding_boxes(bboxes: np.ndarray, old_shape: tuple, new_shape: tuple):
+    """
+    Transforms bounding boxes to match the new voxel volume shape.
+    
+    Parameters:
+    - bboxes: list of bounding boxes, each defined as [x, y, z, dx, dy, dz, rx, ry, rz]
+    - old_shape: tuple, shape of the old voxel volume (old_x, old_y, old_z)
+    - new_shape: tuple, shape of the new voxel volume (new_x, new_y, new_z)
+    
+    Returns:
+    - transformed_bboxes: list of transformed bounding boxes
+    """
+    # Compute scaling factors
+    scale_x = new_shape[0] / old_shape[0]
+    scale_y = new_shape[1] / old_shape[1]
+    scale_z = new_shape[2] / old_shape[2]
+
+    transformed_bboxes = []
+    
+    for i in range(bboxes.shape[0]):
+        x, y, z, dx, dy, dz, rx, ry, rz = bboxes[i, :]
+        
+        # Scale position
+        new_x = x * scale_x
+        new_y = y * scale_y
+        new_z = z * scale_z
+        
+        # Scale dimensions
+        new_dx = dx * scale_x
+        new_dy = dy * scale_y
+        new_dz = dz * scale_z
+        
+        # Orientation (rx, ry, rz) typically represents rotation angles and does not need to be scaled
+        
+        # Create transformed bounding box
+        transformed_bbox = [new_x, new_y, new_z, new_dx, new_dy, new_dz, rx, ry, rz]
+        transformed_bboxes.append(transformed_bbox)
+    
+    return np.array(transformed_bboxes)
+
+
+
+def voxelize_point_cloud(points, voxel_size, coors_range, num_point_features, max_points_per_voxel):
+    """
+    Voxelize a point cloud.
+    
+    Parameters:
+    - points: numpy array of shape (N, 3+C) where N is the number of points and C is the number of additional features.
+    - voxel_size: tuple (vx, vy, vz) specifying the size of each voxel.
+    - coors_range: tuple (xmin, ymin, zmin, xmax, ymax, zmax) specifying the range of the coordinates.
+    - max_points_per_voxel: maximum number of points per voxel.
+
+    Returns:
+    - voxels: torch tensor of shape (num_voxels, max_points_per_voxel, 3+C)
+    - voxel_num_points: torch tensor of shape (num_voxels)
+    """
+    cfg = BaseConfig()
+    voxel_generator = PointToVoxel(voxel_size, coors_range, num_point_features, max_num_voxels=20000, 
+                                   max_num_points_per_voxel=max_points_per_voxel, device=cfg.device)
+    voxels, _, num_points, _ = voxel_generator.generate_voxel_with_id(points)
+    
+    voxels_tensor = torch.tensor(voxels, dtype=torch.float32)
+    voxel_num_points_tensor = torch.tensor(num_points, dtype=torch.int32)
+    
+    return voxels_tensor, voxel_num_points_tensor
+
+
+
+def get_pad_params(desired_size, cur_size):
+    """
+    Get padding parameters for np.pad function
+    Args:
+        desired_size: int, Desired padded output size
+        cur_size: int, Current size. Should always be less than or equal to cur_size
+    Returns:
+        pad_params: tuple(int), Number of values padded to the edges (before, after)
+    """
+    assert desired_size >= cur_size
+
+    # Calculate amount to pad
+    diff = desired_size - cur_size
+    pad_params = (0, diff)
+
+    return pad_params
+
+@staticmethod
+def collate_batch(batch_list, _unused=False):
+    data_dict = defaultdict(list)
+    for cur_sample in batch_list:
+        for key, val in cur_sample.items():
+            data_dict[key].append(val)
+    batch_size = len(batch_list)
+    ret = {}
+    batch_size_ratio = 1
+
+    for key, val in data_dict.items():
+        try:
+            if key in ['voxels', 'voxel_num_points']:
+                if isinstance(val[0], list):
+                    batch_size_ratio = len(val[0])
+                    val = [i for item in val for i in item]
+                ret[key] = np.concatenate(val, axis=0)
+            elif key in ['points', 'voxel_coords']:
+                coors = []
+                if isinstance(val[0], list):
+                    val =  [i for item in val for i in item]
+                for i, coor in enumerate(val):
+                    coor_pad = np.pad(coor, ((0, 0), (1, 0)), mode='constant', constant_values=i)
+                    coors.append(coor_pad)
+                ret[key] = np.concatenate(coors, axis=0)
+            elif key in ['gt_boxes']:
+                max_gt = max([len(x) for x in val])
+                batch_gt_boxes3d = np.zeros((batch_size, max_gt, val[0].shape[-1]), dtype=np.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k, :val[k].__len__(), :] = val[k]
+                ret[key] = batch_gt_boxes3d
+
+            elif key in ['roi_boxes']:
+                max_gt = max([x.shape[1] for x in val])
+                batch_gt_boxes3d = np.zeros((batch_size, val[0].shape[0], max_gt, val[0].shape[-1]), dtype=np.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k,:, :val[k].shape[1], :] = val[k]
+                ret[key] = batch_gt_boxes3d
+
+            elif key in ['roi_scores', 'roi_labels']:
+                max_gt = max([x.shape[1] for x in val])
+                batch_gt_boxes3d = np.zeros((batch_size, val[0].shape[0], max_gt), dtype=np.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k,:, :val[k].shape[1]] = val[k]
+                ret[key] = batch_gt_boxes3d
+
+            elif key in ['gt_boxes2d']:
+                max_boxes = 0
+                max_boxes = max([len(x) for x in val])
+                batch_boxes2d = np.zeros((batch_size, max_boxes, val[0].shape[-1]), dtype=np.float32)
+                for k in range(batch_size):
+                    if val[k].size > 0:
+                        batch_boxes2d[k, :val[k].__len__(), :] = val[k]
+                ret[key] = batch_boxes2d
+            elif key in ["images", "depth_maps"]:
+                # Get largest image size (H, W)
+                max_h = 0
+                max_w = 0
+                for image in val:
+                    max_h = max(max_h, image.shape[0])
+                    max_w = max(max_w, image.shape[1])
+
+                # Change size of images
+                images = []
+                for image in val:
+                    pad_h = get_pad_params(desired_size=max_h, cur_size=image.shape[0])
+                    pad_w = get_pad_params(desired_size=max_w, cur_size=image.shape[1])
+                    pad_width = (pad_h, pad_w)
+                    pad_value = 0
+
+                    if key == "images":
+                        pad_width = (pad_h, pad_w, (0, 0))
+                    elif key == "depth_maps":
+                        pad_width = (pad_h, pad_w)
+
+                    image_pad = np.pad(image,
+                                        pad_width=pad_width,
+                                        mode='constant',
+                                        constant_values=pad_value)
+
+                    images.append(image_pad)
+                ret[key] = np.stack(images, axis=0)
+            elif key in ['calib']:
+                ret[key] = val
+            elif key in ["points_2d"]:
+                max_len = max([len(_val) for _val in val])
+                pad_value = 0
+                points = []
+                for _points in val:
+                    pad_width = ((0, max_len-len(_points)), (0,0))
+                    points_pad = np.pad(_points,
+                            pad_width=pad_width,
+                            mode='constant',
+                            constant_values=pad_value)
+                    points.append(points_pad)
+                ret[key] = np.stack(points, axis=0)
+            elif key in ['camera_imgs']:
+                ret[key] = torch.stack([torch.stack(imgs,dim=0) for imgs in val],dim=0)
+            else:
+                ret[key] = np.stack(val, axis=0)
+        except:
+            print('Error in collate_batch: key=%s' % key)
+            raise TypeError
+
+    ret['batch_size'] = batch_size * batch_size_ratio
+    return ret
+
+'''
+def get_pad_params(desired_size, cur_size):
+    pad_total = desired_size - cur_size
+    pad_before = pad_total // 2
+    pad_after = pad_total - pad_before
+    return (pad_before, pad_after)
+'''
+def pad_tensor(data, pad_size, dim=0):
+    """Pad the tensor to the specified size."""
+    pad_sizes = [0] * (len(data.shape) * 2)  # Create a list of zeros for all dimensions
+    pad_index = dim * 2 + 1  # Calculate the index in the pad_sizes list corresponding to 'dim'
+    pad_sizes[pad_index] = pad_size - data.shape[dim]  # Set the padding size for the specified dimension
+    return torch.nn.functional.pad(data, pad=tuple(pad_sizes), mode='constant', value=0)
+
+@staticmethod
+def collate_batch_torch(batch_list, _unused=False):
+    data_dict = defaultdict(list)
+    for cur_sample in batch_list:
+        for key, val in cur_sample.items():
+            data_dict[key].append(val)
+    batch_size = len(batch_list)
+    ret = {}
+    batch_size_ratio = 1
+
+    for key, val in data_dict.items():
+        try:
+            if key in ['voxels', 'voxel_num_points', 'voxel_features']:
+                if isinstance(val[0], list):
+                    batch_size_ratio = len(val[0])
+                    val = [i for item in val for i in item]
+                ret[key] = torch.cat(val, dim=0)
+            elif key in ['points', 'voxel_coords']:
+                coors = []
+                if isinstance(val[0], list):
+                    val = [i for item in val for i in item]
+                for i, coor in enumerate(val):
+                    coor_pad = torch.nn.functional.pad(coor, (1, 0), mode='constant', value=i)
+                    coors.append(coor_pad)
+                ret[key] = torch.cat(coors, dim=0)
+            elif key in ['gt_boxes']:
+                max_gt = max([len(x) for x in val])
+                batch_gt_boxes3d = torch.zeros((batch_size, max_gt, val[0].shape[-1]), dtype=torch.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k, :len(val[k]), :] = val[k]
+                ret[key] = batch_gt_boxes3d
+            elif key in ['roi_boxes']:
+                max_gt = max([x.shape[1] for x in val])
+                batch_gt_boxes3d = torch.zeros((batch_size, val[0].shape[0], max_gt, val[0].shape[-1]), dtype=torch.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k, :, :val[k].shape[1], :] = val[k]
+                ret[key] = batch_gt_boxes3d
+            elif key in ['roi_scores', 'roi_labels']:
+                max_gt = max([x.shape[1] for x in val])
+                batch_gt_boxes3d = torch.zeros((batch_size, val[0].shape[0], max_gt), dtype=torch.float32)
+                for k in range(batch_size):
+                    batch_gt_boxes3d[k, :, :val[k].shape[1]] = val[k]
+                ret[key] = batch_gt_boxes3d
+            elif key in ['gt_boxes2d']:
+                max_boxes = max([len(x) for x in val])
+                batch_boxes2d = torch.zeros((batch_size, max_boxes, val[0].shape[-1]), dtype=torch.float32)
+                for k in range(batch_size):
+                    if val[k].size > 0:
+                        batch_boxes2d[k, :len(val[k]), :] = val[k]
+                ret[key] = batch_boxes2d
+            elif key in ["images", "depth_maps"]:
+                # Get largest image size (H, W)
+                max_h = max([image.shape[0] for image in val])
+                max_w = max([image.shape[1] for image in val])
+
+                # Change size of images
+                images = []
+                for image in val:
+                    pad_h = get_pad_params(max_h, image.shape[0])
+                    pad_w = get_pad_params(max_w, image.shape[1])
+                    pad_width = (pad_h, pad_w)
+                    pad_value = 0
+
+                    if key == "images":
+                        pad_width = (pad_h, pad_w, (0, 0))
+                    elif key == "depth_maps":
+                        pad_width = (pad_h, pad_w)
+
+                    image_pad = torch.nn.functional.pad(torch.tensor(image), pad=pad_width, mode='constant', value=pad_value)
+                    images.append(image_pad)
+                ret[key] = torch.stack(images, dim=0)
+            elif key in ['calib']:
+                ret[key] = val
+            elif key in ["points_2d"]:
+                max_len = max([len(_val) for _val in val])
+                pad_value = 0
+                points = []
+                for _points in val:
+                    pad_width = ((0, max_len-len(_points)), (0, 0))
+                    points_pad = torch.nn.functional.pad(torch.tensor(_points), pad=pad_width, mode='constant', value=pad_value)
+                    points.append(points_pad)
+                ret[key] = torch.stack(points, dim=0)
+            elif key in ['camera_imgs']:
+                ret[key] = torch.stack([torch.stack(imgs, dim=0) for imgs in val], dim=0)
+            elif key in ['voxel_features']:
+                max_features_shape = [0, 0]  # Assuming voxel_features are 2D
+
+                # Collect voxel_features and voxel_coords, and find max shapes
+                for voxel_features in val:
+                    max_features_shape = np.maximum(max_features_shape, voxel_features.shape)
+                # Pad and stack
+                ret[key] = torch.stack([pad_tensor(vf, max_features_shape[0], dim=0) for vf in val])
+            else:
+                ret[key] = torch.stack(val, dim=0)
+        except:
+            print(f'Error in collate_batch: key={key}')
+            raise TypeError
+
+    ret['batch_size'] = batch_size * batch_size_ratio
+    return ret
+
+
+
+def voxelize_points(points, voxel_size, grid_size):
+    """
+    Convert points to voxel grid and aggregate features.
+
+    Parameters:
+    - points: numpy array of shape (n, 4) where each row is [x, y, z, intensity].
+    - voxel_size: numpy array of (vx, vy, vz) specifying the size of each voxel.
+    - grid_size: numpy array of (gx, gy, gz) specifying the grid size.
+
+    Returns:
+    - voxel_features: Tensor of shape (num_voxels, C) with aggregated features.
+    - voxel_coords: Tensor of shape (num_voxels, 3) with voxel coordinates.
+    """
+    # Compute voxel indices for each point
+    voxel_indices = np.floor(points[:, :3] / voxel_size).astype(np.int32)
+
+    # Clip voxel indices to grid size
+    voxel_indices = np.clip(voxel_indices, 0, grid_size - 1)
+
+    # Combine indices to create a unique identifier for each voxel
+    voxel_ids = voxel_indices[:, 0] * (grid_size[1] * grid_size[2]) + voxel_indices[:, 1] * grid_size[2] + voxel_indices[:, 2]
+
+    # Find unique voxel IDs and their counts
+    unique_voxel_ids, inverse_indices, voxel_counts = np.unique(voxel_ids, return_inverse=True, return_counts=True)
+
+    # Aggregate features correctly as before
+    voxel_features = np.zeros((len(unique_voxel_ids), 4))
+    for i in range(points.shape[1]):
+        voxel_features[:, i] = np.bincount(inverse_indices, weights=points[:, i], minlength=len(unique_voxel_ids)) / voxel_counts
+
+    # To get the coordinates of each unique voxel, use the original voxel_indices
+    # Here, we map each unique voxel ID back to its original voxel index
+    unique_voxel_coords = voxel_indices[np.unique(inverse_indices, return_index=True)[1]]
+
+    # Convert to tensors
+    voxel_features = torch.tensor(voxel_features, dtype=torch.float32)
+    voxel_coords = torch.tensor(unique_voxel_coords, dtype=torch.int32)
+
+    return voxel_features, voxel_coords
+

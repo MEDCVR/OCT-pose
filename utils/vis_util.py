@@ -1,9 +1,11 @@
 import numpy as np
 from mayavi import mlab
-from stl import mesh
+#from stl import mesh
 import torch
 from utils.preprocessing import adjust_black_white_levels
-
+import json
+from math import radians as rad
+from annotation.util import load_npy
 
 def visualize_volume(vol_np_original: np.ndarray,
                      keypoints: np.ndarray | list = None, heatmaps: np.ndarray = None,
@@ -95,6 +97,87 @@ def visualize_volume(vol_np_original: np.ndarray,
 
     mlab.show()
 
+
+
+def rotation_matrix(rx, ry, rz):
+    """Compute rotation matrix from Euler angles."""
+    R_x = np.array([[1, 0, 0],
+                    [0, np.cos(rx), -np.sin(rx)],
+                    [0, np.sin(rx), np.cos(rx)]])
+    
+    R_y = np.array([[np.cos(ry), 0, np.sin(ry)],
+                    [0, 1, 0],
+                    [-np.sin(ry), 0, np.cos(ry)]])
+    
+    R_z = np.array([[np.cos(rz), -np.sin(rz), 0],
+                    [np.sin(rz), np.cos(rz), 0],
+                    [0, 0, 1]])
+    
+    R = np.dot(R_z, np.dot(R_y, R_x))
+    return R
+
+def create_bounding_box(box_params):
+    """Create the vertices of the bounding box given its dimensions and rotation."""
+    # Define the 8 vertices of the bounding box
+    x, y, z, dx, dy, dz, rx, ry, rz = box_params
+    vertices = np.array([[dx/2, dy/2, dz],
+                         [-dx/2, dy/2, dz],
+                         [-dx/2, -dy/2, dz],
+                         [dx/2, -dy/2, dz],
+                         [dx/2, dy/2, 0],
+                         [-dx/2, dy/2, 0],
+                         [-dx/2, -dy/2, 0],
+                         [dx/2, -dy/2, 0]])
+    
+    # Create the rotation matrix
+    R = rotation_matrix(rad(rx), rad(ry), rad(rz))
+    
+    # Rotate and translate the vertices
+    rotated_vertices = np.dot(vertices, R.T) + np.array([x, y, z])
+    
+    return rotated_vertices
+
+def plot_bounding_box(vertices):
+    """Plot the bounding box using Mayavi."""
+    edges = [[0, 1], [1, 2], [2, 3], [3, 0],
+             [4, 5], [5, 6], [6, 7], [7, 4],
+             [0, 4], [1, 5], [2, 6], [3, 7]]
+    
+    for edge in edges:
+        p1 = vertices[edge[0]]
+        p2 = vertices[edge[1]]
+        mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5, line_width=1)
+
+
+def box_plot_old(box_points):
+    # Reshape box points to (num_points, 3)
+        #box_points = box_points.reshape((-1, 3))
+        num_boxes = int(box_points.shape[0]/8)
+        # Iterate over boxes and plot
+        for box in range(num_boxes):
+            min_idx = box*8
+            max_idx = box*8 + 8
+            current_box = box_points[min_idx:max_idx, :]
+            for i in range(8):
+                p1 = current_box[i, :]
+                if i < 3:
+                    p2 = current_box[i+1, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                    p2 = current_box[i+4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i == 3:
+                    p2 = current_box[0, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                    p2 = current_box[i+4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i > 3 and i < 7:
+                    p2 = current_box[i+1, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+                elif i == 7:
+                    p2 = current_box[4, :]
+                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+
+
 def visualize_tensor_volume_with_bounding_boxes(vol_original: torch.tensor, box_points: np.ndarray):
     """
     Wrapper for visualize_volume_with_bounding_boxes that first converts from a tensor to a numpy array. 
@@ -122,7 +205,7 @@ def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
     """
     vol_np_original = (vol_np_original * 255).astype(np.uint8)
     if adjust_black_white:
-        vol_np_original = adjust_black_white_levels(vol_np_original, black_threshold=0, white_threshold=128)
+        vol_np_original = adjust_black_white_levels(vol_np_original, black_threshold=130, white_threshold=160)
 
     white_voxel_coords = np.column_stack(np.where(vol_np_original > 0))
     print("Unique voxel values in 3D array:", np.unique(vol_np_original))
@@ -138,32 +221,12 @@ def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
 
     # Plot the keypoints
     if box_points is not None:
-        # Reshape box points to (num_points, 3)
-        #box_points = box_points.reshape((-1, 3))
-        num_boxes = int(box_points.shape[0]/8)
-        # Iterate over boxes and plot
-        for box in range(num_boxes):
-            min_idx = box*8
-            max_idx = box*8 + 8
-            current_box = box_points[min_idx:max_idx, :]
-            for i in range(8):
-                p1 = current_box[i, :]
-                if i < 3:
-                    p2 = current_box[i+1, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
-                    p2 = current_box[i+4, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
-                elif i == 3:
-                    p2 = current_box[0, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
-                    p2 = current_box[i+4, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
-                elif i > 3 and i < 7:
-                    p2 = current_box[i+1, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
-                elif i == 7:
-                    p2 = current_box[4, :]
-                    mlab.plot3d([p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]], color=(1, 0, 0), tube_radius=.5)
+        box0 = create_bounding_box(box_points[0, :])
+        box1 = create_bounding_box(box_points[1, :])
+        box2 = create_bounding_box(box_points[2, :])
+        plot_bounding_box(box0)
+        plot_bounding_box(box1)
+        plot_bounding_box(box2)
 
     # Create an outline around the entire array
     mlab.outline(extent=[0, vol_np_original.shape[0], 0, vol_np_original.shape[1], 0, vol_np_original.shape[2]],
@@ -223,9 +286,25 @@ def visualize_stl(numpy_stl_mesh, keypoints=None):
 
     mlab.show()
 
+def get_box_params_from_json(json_path):
+    f = open(label_path, "r")
+
+    data_json = json.load(f)
+    
+
+    box_params = np.zeros((3, 9))
+    for i in range(3):
+        boxname = "bbox" + str(i)
+        box = data_json[boxname]
+        result = box.items()
+        data = list(result)
+        arr = np.array(data)
+        box_params[i, :] = arr[:, 1].astype(np.float32)
+
+    return box_params
 
 if __name__ == "__main__":
-    pass
+    #pass
 
     # # Loop through files in the directory
     # directory_path = "./PointClouds/"
@@ -241,3 +320,19 @@ if __name__ == "__main__":
     #         # np_file_path = ply_file_path.replace('.ply', '.npy').replace("PointClouds", "Synthetic_OCT")
     #         # print("Visualizing converted point cloud")
     #         # visualize_volume(np_file_path, True)
+
+    # Visualize sample volume instead 
+    vol_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/ISMR Volumes Downsample x7/side_1_downsample/set1_1.npy'
+    label_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/labels all/side_1/set1_1.json'
+
+    # Load volume
+    vol = load_npy(vol_path)
+
+    box_params = get_box_params_from_json(label_path)
+    with open(label_path, "r") as f:
+        data_json = json.load(f)
+        keypoints = np.array(data_json["keypoints"])
+    
+
+    visualize_volume_with_bounding_boxes(vol, box_params)
+    #visualize_volume(vol, keypoints)

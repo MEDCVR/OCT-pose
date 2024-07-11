@@ -1,0 +1,216 @@
+import os
+from dataclasses import dataclass, asdict
+from functools import partial
+
+import numpy as np
+import torch
+import torch.optim as optim
+#import wandb
+from torch.utils.data import DataLoader
+from torch.utils.data import default_collate
+from bounding_box_detection.trainer import Trainer
+
+from config import BaseConfig, pcdet_cfg, DataConfig
+from datasets.real_dataset import PointCloudDataset
+from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
+from datasets.util import uniform_split
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints
+import pointcloud.utils.pcloud_util as pc_util
+from lib.mixup import Mixup
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
+
+from models import build_network, model_fn_decorator
+
+def transform_regression(volume, keypoints, volume_path, config):
+    volume_old_shape = volume.shape
+    volume = synthetic_to_real(
+        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
+    if config.slices28:
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
+    if config.random_flip:
+        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
+
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
+    volume = volume[np.newaxis, :]
+
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position
+    target[3:6] = orientation
+    target[6] = theta1
+    target[7] = theta2
+
+    return torch.from_numpy(volume), torch.from_numpy(target), {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
+
+
+def transform_vox(volume, boxes, config, augmentations=None):
+    """Data transform for voxel-based detectors amoung the kitti models"""
+    volume_old_shape = volume.shape
+
+    if config.slices28:
+        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
+        volume = volume[:28, :, :]
+        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
+        boxes = pc_util.transform_bounding_boxes(boxes, volume_old_shape, volume.shape)
+
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
+    volume = volume[np.newaxis, :]
+
+    return {
+        "voxels" : torch.tensor(volume, dtype=config.dtype).to(config.device),
+        "target" : torch.tensor(boxes, dtype=config.dtype).to(config.device),
+        "voxel_num_points": volume.size
+    }
+
+def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
+    """Data transformation for the point cloud format. This function
+        voxelizes point clouds in the format that PcDet wants. 
+        For now, this works better for the OpenPcDet model.
+
+        Parameters:
+        - Volume: nx4 point cloud data 
+        - boxes: boxes as numpy array
+        - config: Data config for PcDet models (not the regular config)
+        - augmentations: not really immplemented yet. 
+    """
+    voxel_size = data_config.voxel_size.tolist()
+    coors_range = data_config.point_cloud_range.tolist()
+    pcloud = torch.tensor(volume, dtype=config.dtype).to(config.device)
+    voxel, voxel_num_points = pc_util.voxelize_point_cloud(pcloud, voxel_size, coors_range, data_config.num_point_features, 5)
+    voxel_features, voxel_coords = pc_util.voxelize_points(volume, data_config.voxel_size, data_config.grid_size)
+    
+    return {
+        "voxels": voxel.to(config.device),
+        "voxel_num_points": voxel_num_points.to(config.device),
+        "voxel_features": voxel_features.to(config.device),
+        "voxel_coords": voxel_coords.to(config.device),
+        "target": torch.tensor(boxes, dtype=torch.float32).to(config.device)
+    }
+    
+
+######################################################################################
+# Configurations
+@dataclass(frozen=True)
+class Config(BaseConfig):
+    pass
+
+
+if __name__ == '__main__':
+    config = Config()
+    print(asdict(config))
+
+    # Load data config for Kitti Detectors
+    data_config = DataConfig()
+
+    #run = wandb.init(
+    #    project="Pose Estimation using OCT ICRA 2025",
+    #    name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
+    #    config=asdict(config),
+    #    tags=["synthetic-dataset", "V2V Pose Net"],
+    #    mode="online" if config.logging_enabled else "disabled",
+    #)
+
+    #######################################################################################
+    # Data, transform, dataset and loader
+
+    # Data
+    print('==> Preparing data ..')
+
+    if not os.path.exists(config.checkpoint_dir):
+        os.makedirs(config.checkpoint_dir)
+
+    # Dataset and loader
+    print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
+
+    if config.is_data_real:
+        print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+        dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root)
+    else:
+        print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
+        dataset = STLKeypointsDatasetV3(config.data_root)
+
+    train_set, val_set = uniform_split(dataset, config.val_split, {})
+    # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
+    print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
+    print(f"Train set indices: {train_set.indices}")
+    print(f"Val set indices: {val_set.indices}")
+
+    augmentations = []
+    if config.random_flip:
+        augmentations.append(RandomFlip())
+    if config.random_shift:
+        augmentations.append(RandomShift(dataset.get_input_size()))
+    if config.random_intensity:
+        augmentations.append(RandomIntensity())
+    if config.random_contrast:
+        augmentations.append(RandomContrast())
+    if config.random_occlusion:
+        augmentations.append(RandomOcclusion())
+
+    train_set.dataset.transform = partial(transform_pcloud,
+                                          config=config, data_config=data_config, augmentations=None)
+    val_set.dataset.transform = partial(transform_pcloud,
+                                        config=config, data_config=data_config, augmentations=None)
+    
+    # Set grid size in dataset config
+    #data_config.grid_size = np.array(train_set[0]['voxels'].squeeze().shape)
+
+    if config.mixup:
+        mixup = Mixup(config.mixup_alpha)
+        collate = lambda batch: mixup(*default_collate(batch))
+    else:
+        collate = None
+
+    train_loader = DataLoader(train_set, batch_size=config.batch_size,
+                              shuffle=True, num_workers=config.loader_num_workers, 
+                              collate_fn=pc_util.collate_batch_torch)
+    
+    val_loader = DataLoader(val_set, batch_size=config.batch_size,
+                            shuffle=False, num_workers=config.loader_num_workers, 
+                            collate_fn=pc_util.collate_batch_torch)
+
+    #######################################################################################
+    # Model, criterion and optimizer
+    print('==> Constructing model ..')
+
+    #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
+
+    # TODO: Load Kitti Models
+    model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
+
+    example = train_set[0]
+    #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
+
+    # Some prints
+    print('Device:', config.device)
+    print('Train Data Size:', len(train_set))
+    print('Valid Data Size:', len(val_set))
+    print('Volume shape:', example['voxels'].shape)
+
+
+    # Train the network...
+    optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
+    criterion = torch.nn.SmoothL1Loss()
+    trainer = Trainer(config, model, optimizer, criterion, data_config.grid_size)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'VoxelRCNN')
+    
+    
