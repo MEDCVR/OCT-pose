@@ -9,7 +9,7 @@ from torch.utils.data import Dataset
 from keypoints.keypoint_model import get_and_transform_keypoints, get_bbox_coordinates
 from utils.stl_to_oct import convert_stl_to_volume, remove_corner_cubes
 from utils.util import rescale_keypoints, trim_volume_to_size
-#import open3d as o3d
+import open3d as o3d
 import torch
 import io
 import sys

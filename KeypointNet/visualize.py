@@ -4,7 +4,7 @@ import numpy as np
 import seaborn as sns
 import os
 #import makepath
-from utils.vis_util import visualize_volume
+#from utils.vis_util import visualize_volume
 from kputils import get_np_voxel_and_keypoints, naive_read_pcd
 
 
@@ -31,7 +31,7 @@ if __name__ == "__main__":
     class_id = '03001627'
     model_id = '9e3dba0e6fd3408bf382e154aede1b6a'
     
-    path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\KeypointNet\\KeypointNet'
+    path = '/home/erik-fredin/code-libs/pose/KeypointNet'
     labels = json.load(open(os.path.join(path,'annotations/chair.json')))
     label = [label for label in labels if label['model_id'] == model_id][0]
     

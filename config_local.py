@@ -14,9 +14,9 @@ def parse_args():
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_directory: str = "C:/Data/OCT/"
+    data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"
 
-    batch_size: int = 5
+    batch_size: int = 2
 
     logging_enabled: bool = False
 
