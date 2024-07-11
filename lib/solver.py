@@ -33,12 +33,11 @@ def val_epoch(model, criterion, val_loader, device=torch.device('cuda'), dtype=t
                 logger(outputs, targets, extras, loss.item())
 
 
-def test_epoch(model, test_loader, result_collector,
-               device=torch.device('cuda'), dtype=torch.float, wandb_run=None):
+def test_epoch(model, test_loader, result_collector, device=torch.device('cuda'), dtype=torch.float):
     model.eval()
 
     with torch.no_grad():
-        for batch_idx, (inputs, extra) in tqdm(
+        for batch_idx, (inputs, targets, extra) in tqdm(
                 enumerate(test_loader), total=len(test_loader), desc="Batches", leave=False):
             outputs = model(inputs.to(device, dtype))
-            result_collector((inputs, outputs, extra))
+            result_collector(outputs, targets, extra)

@@ -1,6 +1,6 @@
 import csv
 import os
-import makepath
+
 import numpy as np
 from scipy.ndimage import zoom
 from stl import mesh as stl_mesh
@@ -189,6 +189,8 @@ class STLBoundingBoxDataset(Dataset):
 
 
 def convert_mesh_to_global_frame(sample):
+    import open3d as o3d
+
     filepath, x, y, z, rx, ry, rz = sample["filepath"], sample["x"], sample["y"], sample["z"], \
         sample["rx"], sample["ry"], sample["rz"]
 

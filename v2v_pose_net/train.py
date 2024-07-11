@@ -2,7 +2,6 @@ import os
 from dataclasses import dataclass, asdict
 from functools import partial
 
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -15,118 +14,15 @@ from config import BaseConfig
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
 from datasets.util import uniform_split
-from keypoints.keypoint_calculations import calc_targets_np
-from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
-from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-from lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression
+from lib.data_transforms import transform_keypoints, transform_regression
+from lib.metrics import MetricsCalcKeypoints, MetricsCalcRegression, ResultsCollector, write_results_csv
 from lib.mixup import Mixup
-from lib.solver import train_epoch, val_epoch
+from lib.solver import train_epoch, val_epoch, test_epoch
+from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
-from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
-
-
-def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
-    volume_old_shape = volume.shape
-
-    # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
-
-    # Downsample the volume
-    if config.random_downsample_offset:
-        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
-    else:
-        xo, yo, zo = 0, 0, 0
-
-    if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
-    else:
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
-
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-    # Apply augmentations
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
-
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    volume_size = volume.shape[-3:]
-    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
-    if config.one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
-    else:
-        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    if config.mixed_loss:
-        # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
-        target = TensorDict({
-            "heatmap": torch.from_numpy(heatmap),
-            "keypoints": torch.from_numpy(keypoints),
-            "position": torch.from_numpy(position),
-            "orientation": torch.from_numpy(orientation),
-            "theta1": torch.from_numpy(np.array(theta1)),
-            "theta2": torch.from_numpy(np.array(theta2)),
-        })
-    else:
-        target = torch.from_numpy(heatmap)
-
-    return torch.from_numpy(volume), target, {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-    }
-
-
-def transform_regression(volume, keypoints, volume_path, config):
-    volume_old_shape = volume.shape
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
-    if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
-        volume = volume[:28, :, :]
-        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-    if config.random_flip:
-        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
-
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position
-    target[3:6] = orientation
-    target[6] = theta1
-    target[7] = theta2
-
-    return torch.from_numpy(volume), torch.from_numpy(target), {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-    }
 
 
 #######################################################################################
@@ -142,9 +38,9 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
-        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
+        name=f"{'V2V' if config.keypoints else 'V2V Regression'} {config.date_time}",
         config=asdict(config),
-        tags=["synthetic-dataset", "V2V Pose Net"],
+        tags=["V2V Pose Net"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -208,14 +104,14 @@ if __name__ == '__main__':
     coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
+    if config.load_checkpoint is not None:
+        checkpoint = torch.load(config.load_checkpoint)
+        net.load_state_dict(checkpoint['model_state_dict'])
+
     if config.mixed_loss:
         net = SoftArgMaxHead(net, config.output_channels, dataset.get_input_size(),
                              coordinate_adjuster, config.softargmax_softmax_temperature_init)
     net = net.to(config.device, config.dtype)
-
-    if config.load_checkpoint is not None:
-        checkpoint = torch.load(config.load_checkpoint)
-        net.load_state_dict(checkpoint['model_state_dict'])
 
     if config.mixed_loss:
         criterion = MixedLoss(config.one_hot_heatmap, config.heatmap_weight, config.keypoint_weight,
@@ -225,7 +121,7 @@ if __name__ == '__main__':
         criterion = nn.MSELoss()
 
     optimizer = optim.Adam(net.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+    # scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=15, cooldown=15, min_lr=1e-6)
     # scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=5, eta_min=0)
     # scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
 
@@ -251,9 +147,9 @@ if __name__ == '__main__':
     print('==> Training ..')
 
     metrics_calc_train = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "train") \
-        if config.keypoints else MetricsCalcRegression("train")
+        if config.keypoints else MetricsCalcRegression(run, "train")
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
-        if config.keypoints else MetricsCalcRegression("val")
+        if config.keypoints else MetricsCalcRegression(run, "val")
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
                     logger=metrics_calc_train if not config.mixup else None)
@@ -262,9 +158,9 @@ if __name__ == '__main__':
         val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
-        scheduler.step(val_epoch_loss)
+        # scheduler.step(val_epoch_loss)
         # scheduler.step()
-        run.log({"lr": scheduler.get_last_lr()[-1]})
+        # run.log({"lr": scheduler.get_last_lr()[-1]})
 
         if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
             checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
@@ -274,3 +170,21 @@ if __name__ == '__main__':
                 'epoch': epoch
             }
             torch.save(checkpoint, checkpoint_file)
+
+    #######################################################################################
+    # Test
+    print('==> Testing ..')
+
+    # Training Set (Fitting)
+    print('==> Testing on Training Set ..')
+    collector = ResultsCollector(config.keypoints, config.mixed_loss, coordinate_adjuster)
+    test_epoch(net, train_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_train_set.csv'))
+
+    # Validation Set (Generalization)
+    print('==> Testing on Validation Set ..')
+    collector = ResultsCollector(config.keypoints, config.mixed_loss, coordinate_adjuster)
+    test_epoch(net, val_loader, collector, device=config.device, dtype=config.dtype)
+    write_results_csv(collector, os.path.join(config.checkpoint_dir, 'results_test_set.csv'))
+
+    print('==> All done.')

@@ -149,12 +149,12 @@ class TensorDict(dict):
 
 if __name__ == '__main__':
     from utils.vis_util import visualize_volume
-    from datasets.stl_keypoints_dataset import STLKeypointsDataset
+    from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
     from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 
     input_size = 88
 
-    ds = STLKeypointsDataset(root_dir="C:/Data/OCT/STLs Limited Angles", size=input_size, resize_to_cube=True)
+    ds = STLKeypointsDatasetV3(root_dir="C:/Data/OCT/STLs for real data pretraining")
     volume, keypoints = ds[0]
 
     adjuster = CoordinateAdjuster(input_size, scale_factor=1.0)
