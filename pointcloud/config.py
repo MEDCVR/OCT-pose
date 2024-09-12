@@ -4,7 +4,7 @@ import platform
 from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
-import git
+#import git
 import torch
 import torch.backends.cudnn as cudnn
 from config_local import LocalConfig, parse_args
@@ -51,7 +51,7 @@ def calculate_grid_size(point_cloud_range, voxel_size):
     return np.array(grid_size)
 
 # PcDet Model Config
-pcdet_cfg_path : str = '/home/erik-fredin/code-libs/pose/pointcloud/cfg files/voxel_rcnn_car.yaml'
+pcdet_cfg_path : str = '/home/microlab/Erik/pose/pointcloud/cfg files/voxel_rcnn_car.yaml'
 pcdet_cfg = EasyDict()
 pcdet_cfg.ROOT_DIR = (Path(__file__).resolve().parent / '../').resolve()
 pcdet_cfg.LOCAL_RANK = 0
@@ -71,7 +71,7 @@ class DataConfig():
 class BaseConfig(LocalConfig):
 
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
-    commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
+    #commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     dtype: torch.dtype = torch.float
@@ -87,8 +87,8 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/points'
-    label_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/labels'
+    data_root: str = '/home/microlab/Erik/pose/Data/custom/points'
+    label_root: str = '/home/microlab/Erik/pose/Data/custom/labels'
 
     output_channels: int = 6 if keypoints else 8
     downsample_factor: int = 2 if is_data_real else 2

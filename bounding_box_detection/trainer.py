@@ -1,3 +1,5 @@
+#import sys
+#sys.path.append('/home/microlab/Erik/pose')
 import torch
 from tqdm import tqdm
 import matplotlib.pyplot as plt
@@ -37,6 +39,7 @@ class Trainer():
                 target = data['target']
 
                 self.optimizer.zero_grad()
+                #with torch.cuda.amp.autocast(enabled=True):
                 outputs = self.model(data)               
                 loss = self.criterion(outputs, target)
                 train_running_loss += loss.item()
