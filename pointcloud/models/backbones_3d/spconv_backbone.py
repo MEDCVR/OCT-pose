@@ -1,5 +1,5 @@
 from functools import partial
-
+import torch
 import torch.nn as nn
 
 from pointcloud.utils.spconv_utils import replace_feature, spconv
@@ -145,6 +145,11 @@ class VoxelBackBone8x(nn.Module):
             spatial_shape=self.sparse_shape,
             batch_size=batch_size
         )
+
+        # Check for NaNs or Infs in the input tensor
+        if torch.isnan(input_sp_tensor.features).any() or torch.isinf(input_sp_tensor.features).any():
+            raise ValueError("Input tensor contains NaNs or Infs")
+        
 
         x = self.conv_input(input_sp_tensor)
 

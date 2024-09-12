@@ -1,5 +1,5 @@
 DATASET: 'CustomDataset'
-DATA_PATH: '/home/erik-fredin/code-libs/OpenPCDet/data/custom/'
+DATA_PATH: '/home/microlab/Erik/OpenPCDet/data/custom/'
 
 POINT_CLOUD_RANGE: [-75.2, -75.2, -2, 75.2, 75.2, 4]
 
