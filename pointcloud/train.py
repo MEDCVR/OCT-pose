@@ -104,12 +104,16 @@ def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     voxel, voxel_num_points = pc_util.voxelize_point_cloud(pcloud, voxel_size, coors_range, data_config.num_point_features, 5)
     voxel_features, voxel_coords = pc_util.voxelize_points(volume, data_config.voxel_size, data_config.grid_size)
     
+    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
+    voxel_coords_new[:, 0] = voxel_coords[:, 1]
+    voxel_coords_new[:, 2] = voxel_coords[:, 0]
+
     return {
         "voxels": voxel.to(config.device),
         "voxel_num_points": voxel_num_points.to(config.device),
         "voxel_features": voxel_features.to(config.device),
-        "voxel_coords": voxel_coords.to(config.device),
-        "target": torch.tensor(boxes, dtype=torch.float32).to(config.device)
+        "voxel_coords": voxel_coords_new.to(config.device),
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
     }
     
 
@@ -220,6 +224,7 @@ if __name__ == '__main__':
 
 
     # Train the network...
+    model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
     criterion = torch.nn.SmoothL1Loss()
     trainer = Trainer(config, model, optimizer, criterion, data_config.grid_size)

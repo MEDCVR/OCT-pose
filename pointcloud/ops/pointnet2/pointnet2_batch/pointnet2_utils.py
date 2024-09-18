@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 from torch.autograd import Function, Variable
 
-from pointcloud.ops.pointnet2.pointnet2_batch import pointnet2_batch_cuda as pointnet2
+from . import pointnet2_batch_cuda as pointnet2
 
 
 class FarthestPointSampling(Function):

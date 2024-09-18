@@ -82,8 +82,8 @@ class AxisAlignedTargetAssigner(object):
 
                 single_target = self.assign_targets_single(
                     anchors,
-                    cur_gt[mask],
-                    gt_classes=selected_classes,
+                    cur_gt[mask].cuda(),
+                    gt_classes=selected_classes.cuda(),
                     matched_threshold=self.matched_thresholds[anchor_class_name],
                     unmatched_threshold=self.unmatched_thresholds[anchor_class_name]
                 )

@@ -123,6 +123,8 @@ class VoxelBackBone8x(nn.Module):
             'x_conv3': 64,
             'x_conv4': 64
         }
+    
+        #self.cuda()
 
 
 
