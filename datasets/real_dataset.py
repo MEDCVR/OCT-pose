@@ -79,6 +79,7 @@ def load_bbox_from_txt(txt_file):
         parts = line.split()
         # Convert the first 7 parts to floats and exclude the label (last part)
         numbers = list(map(float, parts[:7]))
+        numbers.append(int(parts[7][-1]))
         data.append(numbers)
 
     # Convert the list of lists into a 2D numpy array

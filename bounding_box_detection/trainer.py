@@ -34,7 +34,7 @@ class Trainer():
             counter += 1
             with torch.cuda.device(self.config.device):
                 #image, target = data['voxels'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
-                target = data['target']
+                target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
                 outputs = self.model(data)               

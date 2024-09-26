@@ -40,37 +40,74 @@ MODEL:
 
     MAP_TO_BEV:
         NAME: HeightCompression
-        NUM_BEV_FEATURES: 256
+        NUM_BEV_FEATURES: 896 #256
 
     BACKBONE_2D:
         NAME: BaseBEVBackbone
 
         LAYER_NUMS: [5, 5]
-        LAYER_STRIDES: [1, 2]
+        LAYER_STRIDES: [1, 1]
         NUM_FILTERS: [64, 128]
-        UPSAMPLE_STRIDES: [1, 2]
+        UPSAMPLE_STRIDES: [1, 1]
         NUM_UPSAMPLE_FILTERS: [128, 128]
 
     DENSE_HEAD:
-        NAME: AnchorHeadSingle
+        NAME: AnchorHeadMulti
         CLASS_AGNOSTIC: False
 
         USE_DIRECTION_CLASSIFIER: True
         DIR_OFFSET: 0.78539
-        DIR_LIMIT_OFFSET: 0.0
-        NUM_DIR_BINS: 2
+        DIR_LIMIT_OFFSET: -3.14159
+        NUM_DIR_BINS: 4
+        NUM_CLASSES: 3
 
+        USE_MULTIHEAD: True
+        SEPARATE_MULTIHEAD: False
         ANCHOR_GENERATOR_CONFIG: [
             {
-                'class_name': 'Car',
-                'anchor_sizes': [[3.9, 1.6, 1.56]],
-                'anchor_rotations': [0, 1.57],
-                'anchor_bottom_heights': [-1.78],
+                'class_name': 'box0',
+                'anchor_sizes': [[7, 4.9, 3.8]], #[[3.9, 1.6, 1.56]],
+                'anchor_rotations': [0, 3.14159],
+                'anchor_bottom_heights': [7.7],
                 'align_center': False,
                 'feature_map_stride': 8,
                 'matched_threshold': 0.6,
                 'unmatched_threshold': 0.45
             },
+            {
+                'class_name': 'box1',
+                'anchor_sizes': [[13.9, 4.5, 3.8]], #[[3.9, 1.6, 1.56]],
+                'anchor_rotations': [0, 3.14159],
+                'anchor_bottom_heights': [8.5],
+                'align_center': False,
+                'feature_map_stride': 8,
+                'matched_threshold': 0.6,
+                'unmatched_threshold': 0.45
+            },
+            {
+                'class_name': 'box2',
+                'anchor_sizes': [[7.3, 4.5, 1.9]], #[[3.9, 1.6, 1.56]],
+                'anchor_rotations': [0, 3.14159],
+                'anchor_bottom_heights': [6.8],
+                'align_center': False,
+                'feature_map_stride': 2,
+                'matched_threshold': 0.6,
+                'unmatched_threshold': 0.45
+            },
+        ]
+
+        SHARED_CONV_NUM_FILTER: 64
+
+        RPN_HEAD_CFGS: [
+            {
+                'HEAD_CLS_NAME': ['box0'],
+            },
+            {
+                'HEAD_CLS_NAME': ['box1'],
+            },
+            {
+                'HEAD_CLS_NAME': ['box2'],
+            }
         ]
 
         TARGET_ASSIGNER_CONFIG:

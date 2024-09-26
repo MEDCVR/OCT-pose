@@ -16,7 +16,7 @@ class LocalConfig:
 
     data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"
 
-    batch_size: int = 2
+    batch_size: int = 1
 
     logging_enabled: bool = False
 
