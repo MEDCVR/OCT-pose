@@ -109,17 +109,13 @@ def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     voxel_coords_new[:, 0] = voxel_coords[:, 2]
     voxel_coords_new[:, 2] = voxel_coords[:, 0]
 
-    
-    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
-    voxel_coords_new[:, 0] = voxel_coords[:, 1]
-    voxel_coords_new[:, 2] = voxel_coords[:, 0]
 
     return {
         "voxels": voxel.to(config.device),
         "voxel_num_points": voxel_num_points.to(config.device),
         "voxel_features": voxel_features.to(config.device),
         "voxel_coords": voxel_coords_new.to(config.device),
-        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device)
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device),
         "voxel_coords": voxel_coords_new.to(config.device),
         "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
     }
