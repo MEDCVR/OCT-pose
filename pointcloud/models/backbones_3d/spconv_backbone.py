@@ -124,6 +124,8 @@ class VoxelBackBone8x(nn.Module):
             'x_conv4': 64
         }
 
+        self.cuda()
+
 
 
     def forward(self, batch_dict):
@@ -139,13 +141,43 @@ class VoxelBackBone8x(nn.Module):
         """
         voxel_features, voxel_coords = batch_dict['voxel_features'], batch_dict['voxel_coords']
         batch_size = batch_dict['batch_size']
+
+        ##########
+        '''
+        import torch
+        input_channels=4
+        # Define minimal input
+        voxel_features = torch.rand((10, input_channels), dtype=torch.float32).cuda()
+        voxel_coords = torch.randint(0, 10, (10, 4), dtype=torch.int32).cuda()
+        voxel_coords[:, 0] = 0  # Set batch indices to 0 if batch_size is 1
+
+        batch_size = 1
+        self.sparse_shape = [10, 10, 10]  # Example sparse shape
+        norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+        '''
+        ##########
+
         input_sp_tensor = spconv.SparseConvTensor(
             features=voxel_features,
             indices=voxel_coords.int(),
             spatial_shape=self.sparse_shape,
             batch_size=batch_size
         )
+        
+        ###############
+        '''
+        conv_input = spconv.SparseSequential(
+            spconv.SubMConv3d(input_channels, 16, 3, padding=1, bias=False, indice_key='subm1'),
+            norm_fn(16),
+            nn.ReLU(),
+        ).cuda()
 
+        x_test = conv_input(input_sp_tensor)
+        print("Output tensor:", x_test)
+        '''
+        ###################
+
+        
         x = self.conv_input(input_sp_tensor)
 
         x_conv1 = self.conv1(x)

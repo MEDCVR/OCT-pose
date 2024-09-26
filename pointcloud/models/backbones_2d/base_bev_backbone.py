@@ -78,6 +78,8 @@ class BaseBEVBackbone(nn.Module):
 
         self.num_bev_features = c_in
 
+        self.cuda()
+
     def forward(self, data_dict):
         """
         Args:

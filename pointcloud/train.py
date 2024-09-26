@@ -98,12 +98,17 @@ def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     voxel, voxel_num_points = pc_util.voxelize_point_cloud(pcloud, voxel_size, coors_range, data_config.num_point_features, 5)
     voxel_features, voxel_coords = pc_util.voxelize_points(volume, data_config.voxel_size, data_config.grid_size)
     
+    # Voxel coords is oriented incorrectly, fix:
+    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
+    voxel_coords_new[:, 0] = voxel_coords[:, 2]
+    voxel_coords_new[:, 2] = voxel_coords[:, 0]
+
     return {
         "voxels": voxel.to(config.device),
         "voxel_num_points": voxel_num_points.to(config.device),
         "voxel_features": voxel_features.to(config.device),
-        "voxel_coords": voxel_coords.to(config.device),
-        "target": torch.tensor(boxes, dtype=torch.float32).to(config.device)
+        "voxel_coords": voxel_coords_new.to(config.device),
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device)
     }
     
 
@@ -180,8 +185,13 @@ if __name__ == '__main__':
     else:
         collate = None
 
+    torch.cuda.empty_cache()
+    torch.autograd.set_detect_anomaly(True)
+
+    train_set[0]
+
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
-                              shuffle=True, num_workers=config.loader_num_workers, 
+                              shuffle=False, num_workers=config.loader_num_workers, 
                               collate_fn=pc_util.collate_batch_torch)
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
@@ -196,7 +206,7 @@ if __name__ == '__main__':
 
     # TODO: Load Kitti Models
     model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
-
+    model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
 

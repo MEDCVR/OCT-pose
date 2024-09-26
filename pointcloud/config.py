@@ -62,8 +62,8 @@ class DataConfig():
 
     class_names: list = ['box0', 'box1', 'box2']
     num_point_features: int = 4
-    point_cloud_range: np.ndarray = np.array([0, 0, 0, 200, 124, 300]) #voxels       #np.array([0, 0, 0, 17.43, 10.83, 26.14]) #mm
-    voxel_size: np.ndarray = np.array([1, 1, 1]) #voxels                    #np.array([0.0159, 0.0094, 0.0135]) #mm
+    point_cloud_range: np.ndarray = np.array([0, 0, 0, 27, 18, 11]) #200, 124, 300]) #voxels       #np.array([0, 0, 0, 17.43, 10.83, 26.14]) #mm
+    voxel_size: np.ndarray = np.array([0.087, 0.087, 0.087]) #voxels                    #np.array([0.0159, 0.0094, 0.0135]) #mm
     depth_downsample_factor: float = None # This can just be set to None permanently
     grid_size: np.ndarray = calculate_grid_size(point_cloud_range, voxel_size)
 
