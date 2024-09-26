@@ -1,0 +1,4 @@
+# format: [x y z dx dy dz heading_angle category_name]
+146 91 46 55 44 58 -59
+87 87 99 52 44 159 10
+101 68 182 52 22 84 11
