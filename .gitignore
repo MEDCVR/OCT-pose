@@ -20,3 +20,5 @@ labeling_time_bboxes.txt
 labeling_time_keypoints.txt
 *.pcd
 archive
+Data/custom
+*.so

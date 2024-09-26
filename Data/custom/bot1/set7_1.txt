@@ -1,4 +1,0 @@
-# format: [x y z dx dy dz heading_angle category_name]
-169 91 55 55 44 58 -59
-106 88 111 52 44 159 6
-110 73 193 52 22 84 7
