@@ -1,0 +1,4 @@
+# format: [x y z dx dy dz heading_angle category_name]
+160 92 42 55 44 58 -62
+97 89 93 52 44 159 9
+110 71 181 52 22 84 9

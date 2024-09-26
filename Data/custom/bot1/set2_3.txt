@@ -1,0 +1,4 @@
+# format: [x y z dx dy dz heading_angle category_name]
+95 91 34 55 44 58 0
+97 91 118 52 44 159 30
+143 78 197 52 22 84 30
