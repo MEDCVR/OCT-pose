@@ -77,7 +77,7 @@ First, you need to configure your run using `config.py` (V2V-PoseNet) or `base_c
   
 Edit the config file and specify the model type (Inception3D, ResNeXt3D), data root (where the data is located), hyperparameters (learning rate, batch size, number of epochs), etc.  
   
-In addition, edit `config_loca.py` located in the project root. For example, we do not log data to wandb (`logging_enabled` variable) for local development.   
+In addition, edit `config_local.py` located in the project root. For example, we do not log data to wandb (`logging_enabled` variable) for local development.   
   
 We primarily use the SLURM cluster to train our models. However, it is also possible to train the models locally.   
   
@@ -101,6 +101,14 @@ HINT: You can connect to the remote machine (cluster node) using VS Code, so you
   
 ## Additional Materials  
   
+- The OCT volume from the OCT machine comes to us as ***(1, 1096, 1936, 1152)*** for this project
+    - The 1 refers to intensity values (but the OCT machine can provide phase values too)
+    - **1096** is the number of B-scans/Slices (**Depth**) with 15.9 um spacing between them
+    - **1936** is the number of A-scans (**WIDTH**) with 13.5 um spacing between them
+    - **1152** is the number of pixels in the axial direction with 9.4 um spacing between them (**HEIGHT**)
+- The voxel size is therefore ***(15.9, 13.5, 9.4) um***
+- During the ISMR paper, we downsampled the OCT volumes for every 7th slice and saved it in a different format 
+ thereby creating shape of (165, 277, 157) where it is (Height, Width, Slices/Depth)
 ![Volume Dimensions Convention](assets/volume_dimensions_convention.jpg)  
 ![OCT Scanning Procedure](assets/oct_scanning.jpg)  
 ![Voxel Size (Spacing)](assets/voxel_size.jpg)  
