@@ -3,8 +3,8 @@ import torch.nn as nn
 from torch.utils.checkpoint import checkpoint
 from math import ceil
 
-from pcdet.models.model_utils.dsvt_utils import get_window_coors, get_inner_win_inds_cuda, get_pooling_index, get_continous_inds
-from pcdet.models.model_utils.dsvt_utils import PositionEmbeddingLearned
+from pointcloud.models.model_utils.dsvt_utils import get_window_coors, get_inner_win_inds_cuda, get_pooling_index, get_continous_inds
+from pointcloud.models.model_utils.dsvt_utils import PositionEmbeddingLearned
 
 
 class DSVT(nn.Module):

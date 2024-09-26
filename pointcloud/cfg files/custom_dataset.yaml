@@ -1,7 +1,7 @@
 DATASET: 'CustomDataset'
-DATA_PATH: '/home/erik-fredin/code-libs/OpenPCDet/data/custom/'
+DATA_PATH: '/home/microlab/Erik/OpenPCDet/data/custom/'
 
-POINT_CLOUD_RANGE: [-75.2, -75.2, -2, 75.2, 75.2, 4]
+POINT_CLOUD_RANGE: [0, 0, 0, 200, 124, 300]
 
 MAP_CLASS_TO_KITTI: {
     'Vehicle': 'Car',
@@ -62,7 +62,7 @@ DATA_PROCESSOR:
       }
 
     - NAME: transform_points_to_voxels
-      VOXEL_SIZE: [0.1, 0.1, 0.15]
+      VOXEL_SIZE: [1, 1, 1]
       MAX_POINTS_PER_VOXEL: 5
       MAX_NUMBER_OF_VOXELS: {
         'train': 150000,
