@@ -1,6 +1,6 @@
 import torch
 from torch import nn
-from pcdet.ops.bev_pool import bev_pool
+from pointcloud.ops.bev_pool import bev_pool
 
 
 def gen_dx_bx(xbound, ybound, zbound):

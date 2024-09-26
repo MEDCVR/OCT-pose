@@ -4,12 +4,12 @@ import torch
 import numpy as np
 import copy
 import torch.nn.functional as F
-from pcdet.ops.iou3d_nms import iou3d_nms_utils
+from pointcloud.ops.iou3d_nms import iou3d_nms_utils
 from pointcloud.utils import common_utils, loss_utils
 from .roi_head_template import RoIHeadTemplate
 from ..model_utils.mppnet_utils import build_transformer, PointNet, MLP
 from .target_assigner.proposal_target_layer import ProposalTargetLayer
-from pcdet.ops.pointnet2.pointnet2_stack import pointnet2_modules as pointnet2_stack_modules
+from pointcloud.ops.pointnet2.pointnet2_stack import pointnet2_modules as pointnet2_stack_modules
 
 
 class MPPNetHeadE2E(RoIHeadTemplate):

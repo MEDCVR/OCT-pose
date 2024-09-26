@@ -1,4 +1,9 @@
+import makepath
 import os
+import sys
+
+#sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from dataclasses import dataclass, asdict
 from functools import partial
 
@@ -8,23 +13,24 @@ import torch.optim as optim
 #import wandb
 from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
-from bounding_box_detection.trainer import Trainer
-
-from config import BaseConfig, pcdet_cfg, DataConfig
-from datasets.real_dataset import PointCloudDataset
-from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
-from datasets.util import uniform_split
-from keypoints.keypoint_calculations import calc_targets_np
-from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
-from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-import pointcloud.utils.pcloud_util as pc_util
-from lib.mixup import Mixup
-from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
-from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
 
 from models import build_network, model_fn_decorator
+from trainer import Trainer
 
+from config import BaseConfig, pcdet_cfg, DataConfig
+from real_dataset import PointCloudDataset
+from util import uniform_split
+#from keypoints.keypoint_calculations import calc_targets_np
+#from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
+#from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+#from utils.util import pad_volume_until_divisible_by, rescale_keypoints
+import utils.pcloud_util as pc_util
+from mixup import Mixup
+#from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+#from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
+
+
+'''
 def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
@@ -80,7 +86,7 @@ def transform_vox(volume, boxes, config, augmentations=None):
         "target" : torch.tensor(boxes, dtype=config.dtype).to(config.device),
         "voxel_num_points": volume.size
     }
-
+'''
 def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     """Data transformation for the point cloud format. This function
         voxelizes point clouds in the format that PcDet wants. 
@@ -103,12 +109,19 @@ def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     voxel_coords_new[:, 0] = voxel_coords[:, 2]
     voxel_coords_new[:, 2] = voxel_coords[:, 0]
 
+    
+    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
+    voxel_coords_new[:, 0] = voxel_coords[:, 1]
+    voxel_coords_new[:, 2] = voxel_coords[:, 0]
+
     return {
         "voxels": voxel.to(config.device),
         "voxel_num_points": voxel_num_points.to(config.device),
         "voxel_features": voxel_features.to(config.device),
         "voxel_coords": voxel_coords_new.to(config.device),
         "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device)
+        "voxel_coords": voxel_coords_new.to(config.device),
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
     }
     
 
@@ -122,6 +135,7 @@ class Config(BaseConfig):
 if __name__ == '__main__':
     config = Config()
     print(asdict(config))
+
 
     # Load data config for Kitti Detectors
     data_config = DataConfig()
@@ -143,15 +157,18 @@ if __name__ == '__main__':
     if not os.path.exists(config.checkpoint_dir):
         os.makedirs(config.checkpoint_dir)
 
+
+    # Set the SPCONV_DEBUG_SAVE_PATH environment variable
+    os.environ['SPCONV_DEBUG_SAVE_PATH'] = '/home/microlab/Erik/pose/pointcloud'
+    os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
+
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    if config.is_data_real:
-        print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root)
-    else:
-        print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
-        dataset = STLKeypointsDatasetV3(config.data_root)
+    
+    print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+    dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root)
+
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -159,6 +176,7 @@ if __name__ == '__main__':
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
 
+    '''
     augmentations = []
     if config.random_flip:
         augmentations.append(RandomFlip())
@@ -170,6 +188,7 @@ if __name__ == '__main__':
         augmentations.append(RandomContrast())
     if config.random_occlusion:
         augmentations.append(RandomOcclusion())
+    '''
 
     train_set.dataset.transform = partial(transform_pcloud,
                                           config=config, data_config=data_config, augmentations=None)
@@ -218,6 +237,7 @@ if __name__ == '__main__':
 
 
     # Train the network...
+    model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
     criterion = torch.nn.SmoothL1Loss()
     trainer = Trainer(config, model, optimizer, criterion, data_config.grid_size)
