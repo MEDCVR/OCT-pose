@@ -16,7 +16,7 @@ class LocalConfig:
 
     data_directory: str = "/home/microlab/Erik/OpenPCDet/data/custom"
 
-    batch_size: int = 1
+    batch_size: int = 16
 
     logging_enabled: bool = False
 

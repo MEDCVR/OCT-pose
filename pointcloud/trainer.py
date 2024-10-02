@@ -36,12 +36,12 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                #image, target = data['voxels'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
-                target = data['gt_boxes']
+                input, target = data['points'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
+                #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
                 #with torch.cuda.amp.autocast(enabled=True):
-                outputs = self.model(data)               
+                outputs = self.model(input)               
                 loss = self.criterion(outputs, target)
                 train_running_loss += loss.item()
 
@@ -67,7 +67,7 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                image, target = data['voxels'].to(self.config.device), data['target'].to(self.config.device)
+                image, target = data['points'].to(self.config.device), data['target'].to(self.config.device)
 
                 outputs = self.model(image)
                 
@@ -121,7 +121,7 @@ class Trainer():
             print(f"Train Loss: {train_epoch_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
-                print('Distance Error:', d_err, 'mm')
+                print('Keypoint Distance Error:', d_err, 'mm')
                 print('Theta1 Error', a1_err, 'degrees')
                 print('Theta2 Error:', a2_err, 'degrees')
 

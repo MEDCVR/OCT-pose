@@ -6,7 +6,7 @@ import numpy as np
 from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 from math import acos, degrees
-from utils.labels_util import convert_box_params_to_mm
+#from utils.labels_util import convert_box_params_to_mm
 
 class MetricsCalcKeypoints:
     def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
@@ -212,7 +212,7 @@ class ResultsCollector:
             target_position, target_orientation, target_theta1, target_theta2 = \
                 extras["position"], extras["orientation"], extras["theta1"], extras["theta2"]
             target_position, target_orientation, target_theta1, target_theta2 = \
-                target_position.detach().cpu().numpy(), target_orientation.detach().cpu().numpy(), \
+                target_position.detach().cpu().nummm2vox_ratiopy(), target_orientation.detach().cpu().numpy(), \
                     target_theta1.detach().cpu().numpy(), target_theta2.detach().cpu().numpy()
 
             if self.mixed_loss_enabled:
@@ -256,41 +256,97 @@ def write_results_csv(collector, filepath):
             writer.writerow([collector.position_errors[i], collector.orientation_errors[i],
                              collector.theta1_errors[i], collector.theta2_errors[i]])
 
-
-#####--------------------- Bounding box related metrics --------------------------------------
+#####--------------------- Utility functions --------------------------------------
 def angle_between_direction_vecs(vec1, vec2):
 
-    return np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2))
+    return degrees(np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2)))
 
-
-def metrics_unified_bbox(outputs, targets, mm2vox_ratio):
-    """Calculates the angular and position errors for the unified bounding box
-        [x, y, z, dx, dy, dz, rx, ry, rz]
-    """
+#####--------------------- Keypoints related metrics --------------------------------------
+def calc_errs_from_keypoints(outputs, targets, size_mm):
+    '''Calculate errors using keypoints'''
     # Detach stuff to numpy
+    b = outputs.shape[0]
     outputs = outputs.detach().cpu().numpy()
     targets = targets.detach().cpu().numpy()
+
+    # Calculate estimated position and joint angles
+    pos_err_total = 0
+    theta1_err_total = 0
+    theta2_err_total = 0
+    for i in range(b):
+        output = outputs[i, :]
+        target = targets[i, :]
+
+        output = output.reshape((-1, 3))*size_mm
+        target = target.reshape((-1, 3))*size_mm
+        # Calc average keypoint distance
+        pos_err = np.linalg.norm(output - target, axis=1)
+        pos_err = np.mean(pos_err)
+
+        # Calc joint angle errors
+        theta1_est = angle_between_direction_vecs(output[1, :] - output[0, :], output[3, :] - output[2, :])
+        theta1_gt = angle_between_direction_vecs(target[1, :] - target[0, :], target[3, :] - target[2, :])
+        theta1_err = abs(theta1_est - theta1_gt)
+        theta2_est = angle_between_direction_vecs(output[3, :] - output[2, :], output[5, :] - output[4, :])
+        theta2_gt = angle_between_direction_vecs(target[3, :] - target[2, :], target[5, :] - target[4, :])
+        theta2_err = abs(theta2_est - theta2_gt)
+
+        # add to running total
+        pos_err_total += pos_err
+        theta1_err_total += theta1_err
+        theta2_err_total += theta2_err
+    
+    return pos_err_total/b, theta1_err_total/b, theta2_err_total/b
+        
+
+#####--------------------- Bounding box related metrics --------------------------------------
+
+
+def metrics_box_coords(output_pos, output_dirs, target_pos, target_dirs, mm2vox_ratio):
+    """Calculates the position and joint angle errors from box position and direction coordinates
+    """
 
     # Calculate estimated position and joint angles
     pos_err = 0
     ang_err = 0
     ja_err = 0
     # Loop through volumes in batch
-    batch_size = outputs.shape[0]
+    batch_size = output_pos.shape[0]
     for i in range(batch_size):
-        pos_err += np.linalg.norm(outputs[i, 0, :3] - targets[i, 0, :3])
-        ang_err += angle_between_direction_vecs(outputs[i, 0, 6:], targets[i, 0, 6:])
-        theta1_est = angle_between_direction_vecs(outputs[i, 0, 6:], outputs[i, 1, 6:])
-        theta1_gt = angle_between_direction_vecs(targets[i, 0, 6:], targets[i, 1, 6:])
+        pos_err += np.linalg.norm(output_pos[i, 0, :] - target_pos[i, 0, :])
+        ang_err += angle_between_direction_vecs(output_dirs[i, 0, :], target_dirs[i, 0, :])
+        theta1_est = angle_between_direction_vecs(output_dirs[i, 0, :], output_dirs[i, 1, :])
+        theta1_gt = angle_between_direction_vecs(target_dirs[i, 0, :], target_dirs[i, 1, :])
         theta1_err = abs(theta1_est - theta1_gt)
-        theta2_est = angle_between_direction_vecs(outputs[i, 2, 6:], outputs[i, 1, 6:])
-        theta2_gt = angle_between_direction_vecs(targets[i, 2, 6:], targets[i, 1, 6:])
+        theta2_est = angle_between_direction_vecs(output_dirs[i, 2, :], output_dirs[i, 1, :])
+        theta2_gt = angle_between_direction_vecs(target_dirs[i, 2, :], target_dirs[i, 1, :])
         theta2_err = abs(theta2_est - theta2_gt)
-        ang_err += (theta1_err + theta2_err)/2
+        ja_err += (theta1_err + theta2_err)/2
 
     return pos_err/batch_size, ang_err/batch_size, ja_err/batch_size
 
 
+def calc_errs_from_6dof(outputs, target, mm2vox_ratio):
+    '''Assumes ouputs and target of shape (B, 6), with each row
+     having having the format [x1, y1, z1, dx1, dy1, dz1, x2, y2, ...]'''
+    
+    # Detach stuff to numpy
+    outputs = outputs.detach().cpu().numpy()
+    target = target.detach().cpu().numpy()
+
+    batch_size = outputs.shape[0]
+    output = outputs.reshape((batch_size, 3, 6))
+    output_pos = output[:, :, :3]
+    output_dirs = output[:, :, 3:]
+    target = target.reshape((batch_size, 3, 6))
+    target_pos = target[:, :, :3]
+    target_dirs = target[:, :, 3:]
+
+    pos_err, ang_err, ja_err = metrics_box_coords(output_pos, output_dirs, target_pos, target_dirs, mm2vox_ratio)
+
+    return pos_err, ang_err, ja_err
+
+'''
 def calc_angles_and_pos_box_points(outputs, target, theta1_gt, theta2_gt, mm2vox_ratio):
     """Calculates joint angles and position error for 8 bounding box points. Not really 
         in use anymore, since we now use the unified bounding box. 
@@ -325,3 +381,4 @@ def calc_angles_and_pos_box_points(outputs, target, theta1_gt, theta2_gt, mm2vox
     d_err = d_err/num_batches
 
     return d_err, theta1_err, theta2_err
+    '''

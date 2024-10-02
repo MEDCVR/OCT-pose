@@ -4,6 +4,24 @@ from spconv.pytorch.utils import PointToVoxel
 from pointcloud.config import BaseConfig 
 from collections import defaultdict
 
+
+def convert_volume_to_pcloud(volume, intensity_threshold):
+    '''Converts voxel volume to pointcloud'''
+
+    sx, sy, sz = volume.shape
+    i_max = volume.max()
+    out = []
+    for i in range(sx):
+        for j in range(sy):
+            for k in range(sz):
+                # Load and Normalize intensity from 0 to 1
+                intensity = volume[i, j, k]/i_max
+                if intensity > intensity_threshold:
+                    # Convert coordinates to Kitti csys
+                    out.append(np.array([i, j, k, intensity]))
+    return np.array(out)
+
+
 def transform_bounding_boxes(bboxes: np.ndarray, old_shape: tuple, new_shape: tuple):
     """
     Transforms bounding boxes to match the new voxel volume shape.
