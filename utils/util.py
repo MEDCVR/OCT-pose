@@ -81,19 +81,20 @@ def trim_volume_to_size(volume, target_size):
     return volume[:target_size[0], :target_size[1], :target_size[2]]
 
 
-def calc_volume_size(depth: int):
+def calc_volume_size(width: int):
     """
     Calculates volume size based on the depth of the original volume.
     The volume size is returned as a tuple (width, height, depth) where depth equals given depth.
     TODO: this is imprecise which might cause 'non-uniform scaling' impacting keypoints angles
     """
-    DEPTH, HEIGHT, WIDTH = 373, 154, 249
+    # DEPTH, HEIGHT, WIDTH = 373, 154, 249 # Original volume is (1936, 1096, 1152) -> (WIDTH, DEPTH, HEIGHT)
+    WIDTH, HEIGHT, DEPTH = 1936, 1152, 28 # Comes from (1936 -> take every 7th, 1096 -> 28, 1152 -> take every 7th to 165)
 
-    depth_new = depth
-    height_new = round(HEIGHT * depth_new / DEPTH)
-    width_new = round(WIDTH * depth_new / DEPTH)
+    width_new = width
+    depth_new = round(DEPTH * width_new / WIDTH)
+    height_new = round(HEIGHT * width_new / WIDTH)
 
-    return np.array([width_new, height_new, depth_new])
+    return np.array([depth_new, height_new, width_new])
 
 
 def volume_to_depth(volume):
