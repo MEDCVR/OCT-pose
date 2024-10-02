@@ -55,7 +55,7 @@ pcdet_cfg_path : str = '/home/microlab/Erik/pose/pointcloud/cfg files/voxel_rcnn
 pcdet_cfg = EasyDict()
 pcdet_cfg.ROOT_DIR = (Path(__file__).resolve().parent / '../').resolve()
 pcdet_cfg.LOCAL_RANK = 0
-cfg_from_yaml_file(pcdet_cfg_path, pcdet_cfg)
+#cfg_from_yaml_file(pcdet_cfg_path, pcdet_cfg)
 
 
 class DataConfig():
@@ -87,24 +87,31 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = '/home/microlab/Erik/pose/Data/custom/points'
-    label_root: str = '/home/microlab/Erik/pose/Data/custom/labels'
+    data_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/PointNet/points'
+    label_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/PointNet/labels'
+    output_dir = '/home/erik-fredin/code-libs/pose/output'
 
     output_channels: int = 6 if keypoints else 8
     downsample_factor: int = 2 if is_data_real else 2
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
+    # Data Parameters
+    size_voxels = np.array([200, 124, 300])
+    size_mm = np.array([17.43, 10.83, 26.14])
+    vox2mm = np.divide(size_mm, size_voxels)
+
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = f'./checkpoints/{date_time}'
+    checkpoint_dir: str = '/home/erik-fredin/code-libs/pose/checkpoints'
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
+    checkpoint_interval: int = 10
 
-    epochs_num: int = 500
+    epochs_num: int = 50
     # batch_size: int = 25 - defined in LocalConfig
-    lr: float = 1e-5
+    lr: float = 0.001
     val_split: float = 0.2
     weight_decay: float = 0  # 1e-3
     num_boxes: float = 3

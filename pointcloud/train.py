@@ -14,22 +14,25 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
 
-from models import build_network, model_fn_decorator
+#from models import build_network, model_fn_decorator
 from trainer import Trainer
 
-from config import BaseConfig, pcdet_cfg, DataConfig
-from real_dataset import PointCloudDataset
+from config import BaseConfig #, pcdet_cfg, DataConfig
+#from real_dataset import PointCloudDataset
 from util import uniform_split
 #from keypoints.keypoint_calculations import calc_targets_np
 #from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 #from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 #from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-import utils.pcloud_util as pc_util
+import pcloud_util as pc_util
 from mixup import Mixup
 #from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
-
-
+from datasets.real_dataset import PointCloudDataset
+from datasets.util import farthest_point_sample, pc_normalize
+from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
+from lib.metrics import calc_errs_from_6dof, calc_errs_from_keypoints
+from utils.vis_util import visualize_point_cloud_tensor
 '''
 def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
@@ -119,7 +122,27 @@ def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
         "voxel_coords": voxel_coords_new.to(config.device),
         "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
     }
-    
+
+def normalize_pcloud(pcloud, workspace_size):
+    '''Normalize point cloud based on size of OCT workspace'''
+    return pcloud / workspace_size[None, :]
+
+def transform_pointNet(volume, keypoints, config, augmentations=None):
+    ''' Transformation for PointNet based models'''
+
+    point_set = volume[:, :3]
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set[:, 0:3] = normalize_pcloud(point_set[:, 0:3], config.size_voxels)
+    point_set = np.transpose(point_set, (1, 0))
+
+    # Normalize the keypoints based on workspace size
+    keypoints = keypoints / config.size_voxels[None, :]
+
+    keypoints = keypoints.flatten()
+
+    return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+            'target' : torch.tensor(keypoints, dtype=config.dtype).to(config.device)}
 
 ######################################################################################
 # Configurations
@@ -134,7 +157,7 @@ if __name__ == '__main__':
 
 
     # Load data config for Kitti Detectors
-    data_config = DataConfig()
+    #data_config = DataConfig()
 
     #run = wandb.init(
     #    project="Pose Estimation using OCT ICRA 2025",
@@ -155,15 +178,15 @@ if __name__ == '__main__':
 
 
     # Set the SPCONV_DEBUG_SAVE_PATH environment variable
-    os.environ['SPCONV_DEBUG_SAVE_PATH'] = '/home/microlab/Erik/pose/pointcloud'
-    os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
+    #os.environ['SPCONV_DEBUG_SAVE_PATH'] = '/home/microlab/Erik/pose/pointcloud'
+    #os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
 
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root)
+    dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root, label_ext='.csv')
 
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
@@ -186,10 +209,10 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     '''
 
-    train_set.dataset.transform = partial(transform_pcloud,
-                                          config=config, data_config=data_config, augmentations=None)
-    val_set.dataset.transform = partial(transform_pcloud,
-                                        config=config, data_config=data_config, augmentations=None)
+    train_set.dataset.transform = partial(transform_pointNet,
+                                          config=config, augmentations=None)
+    val_set.dataset.transform = partial(transform_pointNet,
+                                        config=config, augmentations=None)
     
     # Set grid size in dataset config
     #data_config.grid_size = np.array(train_set[0]['voxels'].squeeze().shape)
@@ -203,15 +226,17 @@ if __name__ == '__main__':
     torch.cuda.empty_cache()
     torch.autograd.set_detect_anomaly(True)
 
-    train_set[0]
+    # Visualize an example as sanity check
+    sample = train_set[0]
+    visualize_point_cloud_tensor(sample['points'], sample['target'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers, 
-                              collate_fn=pc_util.collate_batch_torch)
+                              collate_fn=None) #pc_util.collate_batch_torch)
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
-                            collate_fn=pc_util.collate_batch_torch)
+                            collate_fn=None) #pc_util.collate_batch_torch)
 
     #######################################################################################
     # Model, criterion and optimizer
@@ -220,7 +245,8 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # TODO: Load Kitti Models
-    model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
+    #model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
+    model = get_pointnet2_model(num_class=6*3, normal_channel=False)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -229,14 +255,13 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    print('Volume shape:', example['voxels'].shape)
+    print('Volume shape:', example['points'].shape)
 
 
     # Train the network...
     model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
-    criterion = torch.nn.SmoothL1Loss()
-    trainer = Trainer(config, model, optimizer, criterion, data_config.grid_size)
+    criterion = torch.nn.MSELoss()
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=calc_errs_from_keypoints)
     trainer.train(train_loader, train_set, val_loader, val_set, 'VoxelRCNN')
-    
     

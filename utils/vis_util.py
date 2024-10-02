@@ -252,9 +252,13 @@ def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray =
     mlab.points3d(x, y, z, color=(0, 0, 1), mode='point')
     if keypoint_coordinates is not None:
         x_key, y_key, z_key = keypoint_coordinates.T
-        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=1.0, mode='sphere')
+        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=0.05, mode='sphere')
     mlab.show()
 
+def visualize_point_cloud_tensor(points: torch.tensor, keypoint_coordinates: torch.tensor = None):
+    points = points.detach().cpu().numpy()
+    keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
+    visualize_point_cloud(points.T, keypoint_coordinates.reshape(-1, 3))
 
 def visualize_stl(numpy_stl_mesh, keypoints=None):
     vertices = numpy_stl_mesh.vectors.reshape((-1, 3))
