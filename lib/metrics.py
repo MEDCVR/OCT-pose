@@ -261,6 +261,43 @@ def angle_between_direction_vecs(vec1, vec2):
 
     return degrees(np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2)))
 
+#####--------------------- Regression metrics --------------------------------
+def calc_errs_regression(outputs, targets, size_mm):
+    # Detach stuff to numpy
+    b = outputs.shape[0]
+    outputs = outputs.detach().cpu().numpy()
+    targets = targets.detach().cpu().numpy()
+
+    # Calculate estimated position and joint angles
+    pos_err_total = 0
+    theta1_err_total = 0
+    theta2_err_total = 0
+    for i in range(b):
+        output = outputs[i, :]
+        target = targets[i, :]
+
+        # Calc average keypoint distance
+        pos_gt = target[0:3]*size_mm
+        pos_est = output[0:3]*size_mm
+        pos_err = np.linalg.norm(pos_est - pos_gt)
+
+        # Angles
+        theta1_est = output[6] * 90
+        theta1_gt = target[6] * 90
+        theta2_est = output[7] * 90
+        theta2_gt = output[7] * 90
+        theta1_err = abs(theta1_est - theta1_gt)
+        theta2_err = abs(theta2_est - theta2_gt)
+
+        # add to running total
+        pos_err_total += pos_err
+        theta1_err_total += theta1_err
+        theta2_err_total += theta2_err
+
+    return pos_err_total, theta1_err_total, theta2_err_total
+
+
+
 #####--------------------- Keypoints related metrics --------------------------------------
 def calc_errs_from_keypoints(outputs, targets, size_mm):
     '''Calculate errors using keypoints'''

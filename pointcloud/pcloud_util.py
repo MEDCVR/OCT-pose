@@ -3,23 +3,74 @@ import torch
 from spconv.pytorch.utils import PointToVoxel
 from pointcloud.config import BaseConfig 
 from collections import defaultdict
-
+from multiprocessing import Pool
+from numba import njit, prange
+import cupy as cp
 
 def convert_volume_to_pcloud(volume, intensity_threshold):
     '''Converts voxel volume to pointcloud'''
 
-    sx, sy, sz = volume.shape
-    i_max = volume.max()
-    out = []
-    for i in range(sx):
-        for j in range(sy):
-            for k in range(sz):
-                # Load and Normalize intensity from 0 to 1
-                intensity = volume[i, j, k]/i_max
-                if intensity > intensity_threshold:
-                    # Convert coordinates to Kitti csys
-                    out.append(np.array([i, j, k, intensity]))
-    return np.array(out)
+    return np.argwhere(volume > intensity_threshold)
+
+def get_exceeding_coordinates_cupy(array, threshold):
+    """
+    Finds all indices in a 3D array where the values exceed the threshold using CuPy.
+
+    Parameters:
+    - array (np.ndarray): The input 3D array.
+    - threshold (float): The threshold value.
+
+    Returns:
+    - np.ndarray: An array of coordinates with shape (N, 3).
+    """
+    # Transfer array to GPU
+    array_gpu = cp.asarray(array)
+
+    # Perform comparison on GPU
+    mask_gpu = array_gpu > threshold
+
+    # Get coordinates where condition is True
+    coords_gpu = cp.argwhere(mask_gpu)
+
+    # Transfer coordinates back to CPU
+    coords = cp.asnumpy(coords_gpu)
+    return coords
+
+@njit(parallel=True)
+def get_exceeding_coordinates_numba(array, threshold):
+    X, Y, Z = array.shape
+    max_size = X * Y * Z
+
+    # First, create arrays to store indices
+    xs = np.empty(max_size, dtype=np.int32)
+    ys = np.empty(max_size, dtype=np.int32)
+    zs = np.empty(max_size, dtype=np.int32)
+    count = 0
+
+    # Use a parallel loop
+    for idx in prange(max_size):
+        x = idx // (Y * Z)
+        y = (idx % (Y * Z)) // Z
+        z = idx % Z
+        if array[x, y, z] > threshold:
+            xs[count] = x
+            ys[count] = y
+            zs[count] = z
+            count += 1
+
+    # Slice the arrays to the actual count
+    xs = xs[:count]
+    ys = ys[:count]
+    zs = zs[:count]
+
+    # Combine indices into a single array
+    coords = np.empty((count, 3), dtype=np.int32)
+    coords[:, 0] = xs
+    coords[:, 1] = ys
+    coords[:, 2] = zs
+    return coords
+
+
 
 
 def transform_bounding_boxes(bboxes: np.ndarray, old_shape: tuple, new_shape: tuple):

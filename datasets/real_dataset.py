@@ -23,13 +23,16 @@ class RealDataset(Dataset):
         if self.labels_dir is not None:
             volume_dir = os.path.dirname(volume_path)
             volume_name = os.path.basename(volume_path)
-            metadata_path = os.path.join(volume_dir, self.labels_dir, volume_name.replace(".npy", ".json"))
+            subset_name = volume_dir.replace(self.data_root + '\\', '')
+            subset_name = subset_name.replace('_rt_28_vol', '')
+            metadata_path = os.path.join(self.labels_dir, subset_name, volume_name.replace(".npy", ".json"))
         else:
             metadata_path = volume_path.replace(".npy", ".json")
 
         volume = np.load(volume_path) / 255.0
-        volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
+        #volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
         # volume = np.transpose(volume[0], (0, 2, 1))  # for full-size volumes
+        volume = np.transpose(volume, (0, 2, 1))
         volume = np.flip(volume, axis=1)
 
         with open(metadata_path, "r") as f:
@@ -45,7 +48,7 @@ class RealDataset(Dataset):
         # volume = signal_loss_depthwise(volume, threshold=0.0, base_attenuation_rate=0.0, depth_attenuation_factor=100)
 
         if self.transform:
-            return self.transform(volume, keypoints, os.path.basename(volume_path))
+            return self.transform(volume, keypoints, volume_path)
         return volume, keypoints
 
     def __len__(self):

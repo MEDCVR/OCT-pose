@@ -87,9 +87,9 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/PointNet/points'
-    label_root: str = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/PointNet/labels'
-    output_dir = '/home/erik-fredin/code-libs/pose/output'
+    data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
+    label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
+    output_dir = 'D:\\UofT\\code libs\\pose\\output'
 
     output_channels: int = 6 if keypoints else 8
     downsample_factor: int = 2 if is_data_real else 2
@@ -102,7 +102,7 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = '/home/erik-fredin/code-libs/pose/checkpoints'
+    checkpoint_dir: str = 'D:\\UofT\\code libs\\pose\\checkpoints'
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
