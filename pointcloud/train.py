@@ -1,7 +1,7 @@
 import makepath
 import os
 import sys
-
+import time
 #sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dataclasses import dataclass, asdict
@@ -16,24 +16,24 @@ from torch.utils.data import default_collate
 
 #from models import build_network, model_fn_decorator
 from trainer import Trainer
-
-from config import BaseConfig #, pcdet_cfg, DataConfig
+import config
+from config import BaseConfig
 #from real_dataset import PointCloudDataset
 from util import uniform_split
-#from keypoints.keypoint_calculations import calc_targets_np
+from keypoints.keypoint_calculations import calc_targets_np
 #from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
-#from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-#from utils.util import pad_volume_until_divisible_by, rescale_keypoints
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints, flip_keypoints
 import pcloud_util as pc_util
 from mixup import Mixup
 #from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
-from datasets.real_dataset import PointCloudDataset
+from datasets.real_dataset import PointCloudDataset, RealDataset
 from datasets.util import farthest_point_sample, pc_normalize
 from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
-from lib.metrics import calc_errs_from_6dof, calc_errs_from_keypoints
+import lib.metrics as metric_funcs
 from utils.vis_util import visualize_point_cloud_tensor
-'''
+
 def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
     volume = synthetic_to_real(
@@ -89,7 +89,7 @@ def transform_vox(volume, boxes, config, augmentations=None):
         "target" : torch.tensor(boxes, dtype=config.dtype).to(config.device),
         "voxel_num_points": volume.size
     }
-'''
+
 def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
     """Data transformation for the point cloud format. This function
         voxelizes point clouds in the format that PcDet wants. 
@@ -144,6 +144,48 @@ def transform_pointNet(volume, keypoints, config, augmentations=None):
     return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
             'target' : torch.tensor(keypoints, dtype=config.dtype).to(config.device)}
 
+def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None):
+    
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::5, ::5]
+    vol_shape_ds = np.array(volume.shape)
+    point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set = point_set / vol_shape_ds[None, :]
+    point_set = np.transpose(point_set, (1, 0))
+    
+    volume_old_shape = config.size_voxels
+
+    #normalize keypoints
+    #keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), vol_shape_orig, np.array([1, 1, 1]))
+    keypoints = keypoints.reshape((-1, 3))
+    keypoints = keypoints / vol_shape_orig[None, :]
+    keypoints = keypoints.flatten()
+
+    '''
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+    # For target, normalize stuff
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position / config.size_mm
+    target[3:6] = orientation 
+    target[6] = theta1 / 90
+    target[7] = theta2 / 90
+    '''
+
+    return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+            'target' : torch.tensor(keypoints.flatten(), dtype=config.dtype).to(config.device)}
+'''
+    return {
+        "points" : torch.tensor(point_set, dtype=torch.float32),
+        "target" : torch.tensor(target, dtype=torch.float32),
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
+'''
 ######################################################################################
 # Configurations
 @dataclass(frozen=True)
@@ -186,7 +228,7 @@ if __name__ == '__main__':
 
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root, label_ext='.csv')
+    dataset = RealDataset(config.data_root, config.label_root)
 
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
@@ -209,9 +251,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     '''
 
-    train_set.dataset.transform = partial(transform_pointNet,
+    train_set.dataset.transform = partial(transform_PointNet_regression,
                                           config=config, augmentations=None)
-    val_set.dataset.transform = partial(transform_pointNet,
+    val_set.dataset.transform = partial(transform_PointNet_regression,
                                         config=config, augmentations=None)
     
     # Set grid size in dataset config
@@ -262,6 +304,6 @@ if __name__ == '__main__':
     model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
     criterion = torch.nn.MSELoss()
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=calc_errs_from_keypoints)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'VoxelRCNN')
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_errs_from_keypoints)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'PointNet++ KPReg')
     

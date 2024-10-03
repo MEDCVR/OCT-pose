@@ -10,7 +10,7 @@ def load_npy(data_path, downsample=False):
     if len(vol_np.shape) > 3:
         vol_np = vol_np.squeeze()
     vol_shape = vol_np.shape
-    if not(vol_shape[2] > vol_shape[1]):
+    if not(vol_shape[2] > vol_shape[1]) and not(vol_shape[2] < vol_shape[0]):
         vol_np = np.transpose(vol_np, (0, 2, 1))
     else:
         vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth

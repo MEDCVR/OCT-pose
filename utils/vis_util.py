@@ -248,17 +248,27 @@ def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
 
 def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray = None):
     mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
-    x, y, z = points.T
-    mlab.points3d(x, y, z, color=(0, 0, 1), mode='point')
+    x, y, z = points
+    mlab.points3d(x, y, z, color=(0, 0, 1), mode='point', scale_factor=10.0)
     if keypoint_coordinates is not None:
         x_key, y_key, z_key = keypoint_coordinates.T
         mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=0.05, mode='sphere')
     mlab.show()
 
-def visualize_point_cloud_tensor(points: torch.tensor, keypoint_coordinates: torch.tensor = None):
+def visualize_point_cloud_tensor(points: torch.tensor, keypoint_coordinates: torch.tensor = None, scale=None):
     points = points.detach().cpu().numpy()
-    keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
-    visualize_point_cloud(points.T, keypoint_coordinates.reshape(-1, 3))
+    
+    if keypoint_coordinates is not None:
+        keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
+        keypoint_coordinates = np.reshape(keypoint_coordinates, (-1, 3))
+    
+    if scale is not None:
+        points = points * scale
+        if keypoint_coordinates is not None:
+            keypoint_coordinates = keypoint_coordinates * scale
+
+    visualize_point_cloud(points, keypoint_coordinates)
+
 
 def visualize_stl(numpy_stl_mesh, keypoints=None):
     vertices = numpy_stl_mesh.vectors.reshape((-1, 3))
@@ -326,17 +336,17 @@ if __name__ == "__main__":
     #         # visualize_volume(np_file_path, True)
 
     # Visualize sample volume instead 
-    vol_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/ISMR Volumes Downsample x7/side_1_downsample/set1_1.npy'
+    vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR Data - Downsampled x7\\bot_1_downsample\\set10_2.npy'
     label_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/labels all/side_1/set1_1.json'
 
     # Load volume
     vol = load_npy(vol_path)
 
-    box_params = get_box_params_from_json(label_path)
-    with open(label_path, "r") as f:
-        data_json = json.load(f)
-        keypoints = np.array(data_json["keypoints"])
+    #box_params = get_box_params_from_json(label_path)
+    #with open(label_path, "r") as f:
+    #    data_json = json.load(f)
+    #    keypoints = np.array(data_json["keypoints"])
     
 
-    visualize_volume_with_bounding_boxes(vol, box_params)
-    #visualize_volume(vol, keypoints)
+    #visualize_volume_with_bounding_boxes(vol, box_params)
+    visualize_volume(vol, keypoints=None)
