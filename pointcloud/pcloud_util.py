@@ -1,11 +1,117 @@
 import numpy as np
 import torch
-from spconv.pytorch.utils import PointToVoxel
+#from spconv.pytorch.utils import PointToVoxel
 from pointcloud.config import BaseConfig 
 from collections import defaultdict
 from multiprocessing import Pool
 from numba import njit, prange
 import cupy as cp
+import numpy as np
+from scipy.spatial import KDTree
+
+############## PointCloud Heatmap functions ############################
+def knn_with_ball_query(points, x, k, radius):
+    """
+    Finds the k-nearest neighbors of a point within a specified radius.
+
+    Parameters:
+    - points (np.ndarray): The point cloud as an array of shape (N, 3).
+    - x (np.ndarray): The query point of shape (3,).
+    - k (int): The number of nearest neighbors to find.
+    - radius (float): The maximum distance for the ball query.
+
+    Returns:
+    - neighbors (np.ndarray): The coordinates of the k-nearest neighbors within the radius.
+    - distances (np.ndarray): The distances to the k-nearest neighbors.
+    - original_indices (np.ndarray): The indices of the k-nearest neighbors in the original points array.
+    """
+    # Create a KDTree for the point cloud
+    tree = KDTree(points)
+    
+    # Find all points within the radius first (ball query)
+    indices_within_radius = tree.query_ball_point(x, radius)
+    
+    # If there are fewer points than k within the radius, adjust k
+    num_points_in_radius = len(indices_within_radius)
+    if num_points_in_radius < k:
+        k = num_points_in_radius
+    
+    if k == 0:
+        # No neighbors found within the radius
+        return np.array([]), np.array([]), np.array([])
+    
+    # Extract points within the radius
+    points_within_radius = points[indices_within_radius]
+    
+    # Perform KNN search within the radius-limited points
+    distances, local_indices = tree.query(x, k=k, distance_upper_bound=radius)
+    
+    # Filter out any invalid results where the distance exceeds the radius
+    valid_indices = distances < np.inf
+    distances = distances[valid_indices]
+    local_indices = local_indices[valid_indices]
+    
+    # Convert local indices within the radius-limited points back to original indices
+    original_indices = np.array(indices_within_radius)[local_indices]
+    
+    # Get the actual coordinates of the nearest neighbors within the ball query
+    neighbors = points[original_indices]
+    
+    return neighbors, distances, original_indices
+
+
+def calc_pcheatmaps(points, keypoints, k, r):
+    '''Returns Nx4J heatmap intesities and vectors for each keypoints, where J is the number of keypoints'''
+    num_keypoints = keypoints.shape[0]
+    N = points.shape[0]
+
+    heatmap_array = np.zeros((N, 4*num_keypoints))
+    for i in range(num_keypoints):
+        keypoint = keypoints[i, :]
+        nearest_points, distances, indicies = knn_with_ball_query(points, keypoint, k, r)
+        num_nearest_points = nearest_points.shape[0]
+        assert num_nearest_points > 5, "Not enough nearest points found. Increase k!"
+        for j in range(num_nearest_points):
+            nearest_point = nearest_points[j, :]
+            distance = distances[j]
+            intensity = (1 - distance)/r 
+            vector = (keypoint - nearest_point)/distance
+            index = indicies[j]
+            
+            heatmap_array[index, j] = intensity
+            heatmap_array[index, num_keypoints+3*j:num_keypoints+3*j+3] = vector
+
+    return heatmap_array
+
+
+def get_keypoints_from_pcheatmap(points, heatmap, num_keypoints, M, r):
+    '''Return as set of J keypoints from the heatmap array in the format
+    Assumes heatmap is a Nx4J numpy array. 
+    '''
+
+    keypoints = np.zeros((num_keypoints, 3))
+    H = heatmap[:, :num_keypoints]
+    U = heatmap[:, num_keypoints:]
+
+    for j in range(num_keypoints):
+        Hj = H[:, j]
+        
+        largest_indicies = Hj[np.argsort(Hj)[-M:]]
+        sum_w = np.sum(Hj[largest_indicies])
+        keypoint = np.zeros(3)
+        for i in range(len(largest_indicies)):
+            V = r * (1 - Hj[i])*U[i, num_keypoints+3*j:num_keypoints+3*j+3]
+            keypoint += Hj[i]*(V + points[i, :])/sum_w
+
+        keypoints[i, :] = keypoint
+
+    return keypoints
+
+
+
+
+############## Voxel volume to point cloud conversion #######################
+# Some of these functions are redundant, consider deleting later
 
 def convert_volume_to_pcloud(volume, intensity_threshold):
     '''Converts voxel volume to pointcloud'''

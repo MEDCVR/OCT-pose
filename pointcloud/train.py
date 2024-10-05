@@ -186,6 +186,33 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
         "theta2": theta2,
     }
 '''
+
+def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None):
+    
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::5, ::5]
+    vol_shape_ds = np.array(volume.shape)
+    point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set = point_set / vol_shape_ds[None, :]
+    
+    
+    volume_old_shape = config.size_voxels
+
+    #normalize keypoints
+    #keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), vol_shape_orig, np.array([1, 1, 1]))
+    keypoints = keypoints.reshape((-1, 3))
+    keypoints = keypoints / vol_shape_orig[None, :]
+    
+    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=64, r=1/6)
+    keypoints_est = pc_util.get_keypoints_from_pcheatmap(point_set, heatmap, num_keypoints=6, M=25, r=1/6)
+
+    point_set = np.transpose(point_set, (1, 0))
+    return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+            'target' : torch.tensor(keypoints.flatten(), dtype=config.dtype).to(config.device)}
+
+
 ######################################################################################
 # Configurations
 @dataclass(frozen=True)

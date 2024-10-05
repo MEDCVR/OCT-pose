@@ -336,7 +336,7 @@ if __name__ == "__main__":
     #         # visualize_volume(np_file_path, True)
 
     # Visualize sample volume instead 
-    vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR Data - Downsampled x7\\bot_1_downsample\\set10_2.npy'
+    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data\\bot_1_downsample\\set1_1.npy'
     label_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/labels all/side_1/set1_1.json'
 
     # Load volume
