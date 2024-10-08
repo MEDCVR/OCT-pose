@@ -30,9 +30,10 @@ from mixup import Mixup
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
 from datasets.real_dataset import PointCloudDataset, RealDataset
 from datasets.util import farthest_point_sample, pc_normalize
+from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
 from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
 import lib.metrics as metric_funcs
-from utils.vis_util import visualize_point_cloud_tensor
+from utils.vis_util import visualize_point_cloud_tensor, visualize_pcheatmap_tensor
 
 def transform_regression(volume, keypoints, volume_path, config):
     volume_old_shape = volume.shape
@@ -187,7 +188,7 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
     }
 '''
 
-def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None):
+def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
     
     vol_shape_orig = np.array(volume.shape)
     volume = volume[:, ::5, ::5]
@@ -205,12 +206,15 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
     keypoints = keypoints.reshape((-1, 3))
     keypoints = keypoints / vol_shape_orig[None, :]
     
-    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=64, r=1/6)
-    keypoints_est = pc_util.get_keypoints_from_pcheatmap(point_set, heatmap, num_keypoints=6, M=25, r=1/6)
+    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=100, r=1/4, volume_path=volume_path)
+    keypoints_est = pc_util.get_keypoints_from_pcheatmap(point_set, heatmap, num_keypoints=6, M=25, r=1/4)
 
     point_set = np.transpose(point_set, (1, 0))
     return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
-            'target' : torch.tensor(keypoints.flatten(), dtype=config.dtype).to(config.device)}
+            'target' : torch.tensor(heatmap, dtype=config.dtype).to(config.device),
+            'keypoints' : keypoints
+            }
+            
 
 
 ######################################################################################
@@ -278,9 +282,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     '''
 
-    train_set.dataset.transform = partial(transform_PointNet_regression,
+    train_set.dataset.transform = partial(transform_PointNet_heatmaps,
                                           config=config, augmentations=None)
-    val_set.dataset.transform = partial(transform_PointNet_regression,
+    val_set.dataset.transform = partial(transform_PointNet_heatmaps,
                                         config=config, augmentations=None)
     
     # Set grid size in dataset config
@@ -297,7 +301,8 @@ if __name__ == '__main__':
 
     # Visualize an example as sanity check
     sample = train_set[0]
-    visualize_point_cloud_tensor(sample['points'], sample['target'])
+    #visualize_point_cloud_tensor(sample['points'], None)
+    #visualize_pcheatmap_tensor(sample['points'], sample['target'], sample['keypoints'], keypoint_num=3)
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers, 
@@ -315,7 +320,7 @@ if __name__ == '__main__':
 
     # TODO: Load Kitti Models
     #model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
-    model = get_pointnet2_model(num_class=6*3, normal_channel=False)
+    model = PointNet2Seg(num_classes=4*6).to(config.device)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -330,7 +335,8 @@ if __name__ == '__main__':
     # Train the network...
     model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
+    #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_errs_from_keypoints)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'PointNet++ KPReg')
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_error_from_heatmap_kps)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'PointNet++ Heatmap')
     
