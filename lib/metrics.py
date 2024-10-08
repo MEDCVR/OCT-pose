@@ -7,6 +7,7 @@ from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 from math import acos, degrees
 #from utils.labels_util import convert_box_params_to_mm
+import pointcloud.pcloud_util as pc_util
 
 class MetricsCalcKeypoints:
     def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
@@ -299,41 +300,68 @@ def calc_errs_regression(outputs, targets, size_mm):
 
 
 #####--------------------- Keypoints related metrics --------------------------------------
-def calc_errs_from_keypoints(outputs, targets, size_mm):
+def get_keypoint_errors(output, target, size_mm):
+    # Calculate estimated position and joint angles
+
+    if len(target.shape) == 1:
+        output = output.reshape((-1, 3))
+        target = target.reshape((-1, 3))
+    output *= size_mm
+    target *= size_mm
+    # Calc average keypoint distance
+    pos_err = np.linalg.norm(output - target, axis=1)
+    pos_err = np.mean(pos_err)
+
+    # Calc joint angle errors
+    theta1_est = angle_between_direction_vecs(output[1, :] - output[0, :], output[3, :] - output[2, :])
+    theta1_gt = angle_between_direction_vecs(target[1, :] - target[0, :], target[3, :] - target[2, :])
+    theta1_err = abs(theta1_est - theta1_gt)
+    theta2_est = angle_between_direction_vecs(output[3, :] - output[2, :], output[5, :] - output[4, :])
+    theta2_gt = angle_between_direction_vecs(target[3, :] - target[2, :], target[5, :] - target[4, :])
+    theta2_err = abs(theta2_est - theta2_gt)
+
+    
+    
+    return pos_err, theta1_err, theta2_err
+
+
+def calc_errors_from_regr_kps(outputs, targets, size_mm):
     '''Calculate errors using keypoints'''
     # Detach stuff to numpy
     b = outputs.shape[0]
     outputs = outputs.detach().cpu().numpy()
     targets = targets.detach().cpu().numpy()
-
-    # Calculate estimated position and joint angles
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
     for i in range(b):
-        output = outputs[i, :]
-        target = targets[i, :]
-
-        output = output.reshape((-1, 3))*size_mm
-        target = target.reshape((-1, 3))*size_mm
-        # Calc average keypoint distance
-        pos_err = np.linalg.norm(output - target, axis=1)
-        pos_err = np.mean(pos_err)
-
-        # Calc joint angle errors
-        theta1_est = angle_between_direction_vecs(output[1, :] - output[0, :], output[3, :] - output[2, :])
-        theta1_gt = angle_between_direction_vecs(target[1, :] - target[0, :], target[3, :] - target[2, :])
-        theta1_err = abs(theta1_est - theta1_gt)
-        theta2_est = angle_between_direction_vecs(output[3, :] - output[2, :], output[5, :] - output[4, :])
-        theta2_gt = angle_between_direction_vecs(target[3, :] - target[2, :], target[5, :] - target[4, :])
-        theta2_err = abs(theta2_est - theta2_gt)
-
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(outputs[i, :], targets[i, :], size_mm)
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
         theta2_err_total += theta2_err
-    
-    return pos_err_total/b, theta1_err_total/b, theta2_err_total/b
+
+    return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
+
+def calc_error_from_heatmap_kps(points, outputs, keypoints, size_mm):
+    ''' Calculates errors of target values (joint angles, position) from estimated heatmap'''
+    batch_size = outputs.shape[0]
+    outputs = outputs.detach().cpu().numpy()
+    points = points.detach().cpu().numpy()
+    keypoints = keypoints.detach().cpu().numpy()
+    pos_err_total = 0
+    theta1_err_total = 0
+    theta2_err_total = 0
+    for b in range(batch_size):
+        keypoints_est = pc_util.get_keypoints_from_pcheatmap(points[b, :, :].T, outputs[b, :, :], num_keypoints=6, M=25, r=1/4)
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est, keypoints[b, :, :], size_mm)
+        # add to running total
+        pos_err_total += pos_err
+        theta1_err_total += theta1_err
+        theta2_err_total += theta2_err
+
+    return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
+
         
 
 #####--------------------- Bounding box related metrics --------------------------------------

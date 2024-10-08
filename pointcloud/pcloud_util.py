@@ -43,8 +43,9 @@ def knn_with_ball_query(points, x, k, radius):
     # Extract points within the radius
     points_within_radius = points[indices_within_radius]
     
+    tree2 = KDTree(points_within_radius)
     # Perform KNN search within the radius-limited points
-    distances, local_indices = tree.query(x, k=k, distance_upper_bound=radius)
+    distances, local_indices = tree2.query(x, k=k, distance_upper_bound=radius)
     
     # Filter out any invalid results where the distance exceeds the radius
     valid_indices = distances < np.inf
@@ -60,23 +61,23 @@ def knn_with_ball_query(points, x, k, radius):
     return neighbors, distances, original_indices
 
 
-def calc_pcheatmaps(points, keypoints, k, r):
+def calc_pcheatmaps(points, keypoints, k, r, volume_path):
     '''Returns Nx4J heatmap intesities and vectors for each keypoints, where J is the number of keypoints'''
     num_keypoints = keypoints.shape[0]
     N = points.shape[0]
 
     heatmap_array = np.zeros((N, 4*num_keypoints))
-    for i in range(num_keypoints):
-        keypoint = keypoints[i, :]
+    for j in range(num_keypoints):
+        keypoint = keypoints[j, :]
         nearest_points, distances, indicies = knn_with_ball_query(points, keypoint, k, r)
         num_nearest_points = nearest_points.shape[0]
         assert num_nearest_points > 5, "Not enough nearest points found. Increase k!"
-        for j in range(num_nearest_points):
-            nearest_point = nearest_points[j, :]
-            distance = distances[j]
-            intensity = (1 - distance)/r 
+        for n in range(num_nearest_points):
+            nearest_point = nearest_points[n, :]
+            distance = distances[n]
+            intensity = 1 - distance/r 
             vector = (keypoint - nearest_point)/distance
-            index = indicies[j]
+            index = indicies[n]
             
             heatmap_array[index, j] = intensity
             heatmap_array[index, num_keypoints+3*j:num_keypoints+3*j+3] = vector
@@ -96,19 +97,32 @@ def get_keypoints_from_pcheatmap(points, heatmap, num_keypoints, M, r):
     for j in range(num_keypoints):
         Hj = H[:, j]
         
-        largest_indicies = Hj[np.argsort(Hj)[-M:]]
+        largest_indicies = np.argsort(Hj)[-M:]
         sum_w = np.sum(Hj[largest_indicies])
         keypoint = np.zeros(3)
-        for i in range(len(largest_indicies)):
-            V = r * (1 - Hj[i])*U[i, num_keypoints+3*j:num_keypoints+3*j+3]
+        for i in largest_indicies:
+            V = r * (1 - Hj[i])*U[i, 3*j:3*j+3]
             keypoint += Hj[i]*(V + points[i, :])/sum_w
 
-        keypoints[i, :] = keypoint
+        keypoints[j, :] = keypoint
 
     return keypoints
 
+def pcheatmap_loss(output, target):
 
+    batch_size, _, hmap_size = target.shape
+    num_keypoints = int(hmap_size/4)
+    loss = 0
+    for b in range(batch_size):
+        for j in range(num_keypoints):
+            Hj_hat = output[:, j]
+            Hj = target[:, j]
+            Uj_hat = output[:, num_keypoints+3*j:num_keypoints+3*j+3]
+            Uj = target[:, num_keypoints+3*j:num_keypoints+3*j+3]
 
+            loss += torch.sum(torch.square(Hj_hat - Hj)) + torch.sum(torch.square(torch.norm(Uj_hat - Uj, dim=2)))
+
+    return loss/batch_size 
 
 ############## Voxel volume to point cloud conversion #######################
 # Some of these functions are redundant, consider deleting later

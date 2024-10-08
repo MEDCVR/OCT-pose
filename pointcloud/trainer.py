@@ -67,15 +67,15 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                image, target = data['points'].to(self.config.device), data['target'].to(self.config.device)
+                points, target, keypoints = data['points'].to(self.config.device), data['target'].to(self.config.device), data['keypoints'].to(self.config.device)
 
-                outputs = self.model(image)
+                outputs = self.model(points)
                 
                 loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, target, self.mm_per_vox)
+                    d_err, theta1_err, theta2_err = self.metrics_func(points, outputs, keypoints, self.mm_per_vox)
                     distances += d_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err

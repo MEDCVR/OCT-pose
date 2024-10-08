@@ -37,6 +37,6 @@ class get_model(nn.Module):
 
         x = self.drop1(F.relu(self.bn1(self.conv1(l0_points))))
         x = self.conv2(x)
-        x = F.log_softmax(x, dim=1)
+        #x = F.log_softmax(x, dim=1) # Leave this uncommented. Works for segmentation but not for heatmap estim.
         x = x.permute(0, 2, 1)
         return x
