@@ -70,8 +70,25 @@ def transform_regression(volume, keypoints, volume_path, config):
         "theta2": theta2,
     }
 
+def transform_vox_real(volume, keypoints, volume_path, config, augmentations=None):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+    old_vol_shape = volume.shape
+    volume = volume[:, ::11, ::19] #output (28, 105, 102)
+    new_vol_shape = volume.shape
 
-def transform_vox(volume, boxes, config, augmentations=None):
+    # Output from mednet is [6, 8, 28, 26]
+    # Transform keypoints
+    ratio = np.divide(np.array([8, 28, 26]), old_vol_shape)
+    keypoints = keypoints * ratio[None, :]
+
+    return {
+        'input' : torch.tensor(volume, dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(volume, dtype=torch.float32).to(config.device)
+    }
+
+def transform_vox_kitti(volume, boxes, config, augmentations=None):
     """Data transform for voxel-based detectors amoung the kitti models"""
     volume_old_shape = volume.shape
 
@@ -282,9 +299,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     '''
 
-    train_set.dataset.transform = partial(transform_PointNet_heatmaps,
+    train_set.dataset.transform = partial(transform_vox_real,
                                           config=config, augmentations=None)
-    val_set.dataset.transform = partial(transform_PointNet_heatmaps,
+    val_set.dataset.transform = partial(transform_vox_real,
                                         config=config, augmentations=None)
     
     # Set grid size in dataset config
