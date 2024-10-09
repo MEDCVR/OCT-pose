@@ -343,7 +343,32 @@ def calc_errors_from_regr_kps(outputs, targets, size_mm):
 
     return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 
-def calc_error_from_heatmap_kps(points, outputs, keypoints, size_mm):
+
+def calc_error_from_heatmap(output, keypoints_gt, size_mm):
+    '''Calculates errors for a (voxel based) heatmap'''
+    output = output.detach().cpu().numpy()
+    keypoints_gt = keypoints_gt.detach().cpu().numpy()
+
+    batch_size, kps, sx, sy, sz = output.shape
+
+    pos_err_total = 0
+    theta1_err_total = 0
+    theta2_err_total = 0
+    for b in range(batch_size):
+        keypoints_est = np.zeros((kps, 3))
+        for k in range(kps):
+            keypoints_est[k, :] = pc_util.heatmap_to_keypoints(output[b, k, :, :, :], num_keypoints=1, sigma=0.75)
+        scale = np.divide(np.array([sx, sy, sz]), size_mm)
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est, keypoints_gt[b, :, :], scale)
+        # add to running total
+        pos_err_total += pos_err
+        theta1_err_total += theta1_err
+        theta2_err_total += theta2_err
+
+    return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
+
+
+def calc_error_from_pcheatmap_kps(points, outputs, keypoints, size_mm):
     ''' Calculates errors of target values (joint angles, position) from estimated heatmap'''
     batch_size = outputs.shape[0]
     outputs = outputs.detach().cpu().numpy()
@@ -362,7 +387,7 @@ def calc_error_from_heatmap_kps(points, outputs, keypoints, size_mm):
 
     return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
 
-        
+
 
 #####--------------------- Bounding box related metrics --------------------------------------
 

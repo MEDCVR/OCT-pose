@@ -36,7 +36,7 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target = data['points'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
+                input, target = data['input'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
@@ -50,7 +50,6 @@ class Trainer():
             
         train_loss = train_running_loss/counter
         return train_loss
-
 
 
     def __validate(self, dataloader, dataset):
@@ -67,7 +66,7 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                points, target, keypoints = data['points'].to(self.config.device), data['target'].to(self.config.device), data['keypoints'].to(self.config.device)
+                points, target, keypoints = data['input'].to(self.config.device), data['target'].to(self.config.device), data['keypoints'].to(self.config.device)
 
                 outputs = self.model(points)
                 
@@ -75,7 +74,7 @@ class Trainer():
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(points, outputs, keypoints, self.mm_per_vox)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, keypoints, self.mm_per_vox)
                     distances += d_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err

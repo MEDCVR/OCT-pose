@@ -11,7 +11,7 @@ import time
 test_tensor = torch.randn((1, 1, 28, 105, 102)).to('cuda:0')
 #test_tensor = torch.randn((1, 3, 13000)).to('cuda:0')
 #'sample_input_D', 'sample_input_H', 'sample_input_W', and 'num_seg_classes'
-model = MedNet.resnet200(sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to('cuda:0')
+model = MedNet.resnet10(sample_input_D=28, sample_input_H=105, sample_input_W=102, num_seg_classes=6).to('cuda:0')
 #model = PointNet2Seg(4*6, 3).to('cuda:0')
 model.eval()
 
