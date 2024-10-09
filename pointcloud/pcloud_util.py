@@ -8,6 +8,134 @@ from numba import njit, prange
 import cupy as cp
 import numpy as np
 from scipy.spatial import KDTree
+from scipy.ndimage import gaussian_filter, maximum_filter
+
+
+############## Voxel functions (for e.g. MedNet) ######################
+def generate_3d_heatmap(keypoints, shape, sigma):
+    """
+    Generates a 3D heatmap representing probability densities of 3D keypoints.
+
+    Parameters:
+    - keypoints: numpy array of shape (N, 3), where N is the number of keypoints.
+                 Each keypoint is specified by its (x, y, z) coordinates.
+    - shape: tuple of ints (nx, ny, nz), specifying the shape of the heatmap.
+    - sigma: float, standard deviation of the Gaussian distributions.
+
+    Returns:
+    - heatmap: numpy array of shape [num_keypoints, x, y, z], representing the summed probability densities.
+    """
+    num_keypoints = keypoints.shape[0]
+    shape4d = (1, num_keypoints) + shape 
+    shape4d = shape4d[1:]   
+    heatmap = np.zeros(shape4d, dtype=np.float32)
+
+    for i in range(num_keypoints):
+        
+        x0, y0, z0 = keypoints[i, :]
+
+        # Determine the range of indices to consider (within 3 standard deviations)
+        x_min = int(np.floor(max(x0 - 3 * sigma, 0)))
+        x_max = int(np.ceil(min(x0 + 3 * sigma, shape[0] - 1)))
+        y_min = int(np.floor(max(y0 - 3 * sigma, 0)))
+        y_max = int(np.ceil(min(y0 + 3 * sigma, shape[1] - 1)))
+        z_min = int(np.floor(max(z0 - 3 * sigma, 0)))
+        z_max = int(np.ceil(min(z0 + 3 * sigma, shape[2] - 1)))
+
+        # Create local grids
+        x = np.arange(x_min, x_max + 1)
+        y = np.arange(y_min, y_max + 1)
+        z = np.arange(z_min, z_max + 1)
+        xx, yy, zz = np.meshgrid(x, y, z, indexing='ij')
+
+        # Compute the squared distances from the keypoint
+        D2 = (xx - x0) ** 2 + (yy - y0) ** 2 + (zz - z0) ** 2
+
+        # Compute the Gaussian values
+        G = np.exp(-D2 / (2 * sigma ** 2))
+
+        # Add the Gaussian to the heatmap
+        heatmap[i, x_min:x_max + 1, y_min:y_max + 1, z_min:z_max + 1] += G
+
+    return heatmap
+
+
+def heatmap_to_keypoints(heatmap, num_keypoints=None, threshold=None, window_size=5, sigma=1.0):
+    """
+    Converts a 3D heatmap into keypoint coordinates using peak detection and softargmax.
+
+    Parameters:
+    - heatmap: numpy array of shape (nx, ny, nz), the 3D heatmap.
+    - num_keypoints: int, optional. Number of keypoints to extract. If None, all peaks above the threshold are extracted.
+    - threshold: float, optional. Minimum value to consider a peak. If None, a default threshold is used.
+    - window_size: int, size of the window to consider around each peak for softargmax.
+    - sigma: float, standard deviation used in the Gaussian filter for smoothing.
+
+    Returns:
+    - keypoints: numpy array of shape (n, 3), where n is the number of detected keypoints.
+    """
+    # Smooth the heatmap to reduce noise
+    smoothed_heatmap = gaussian_filter(heatmap, sigma=sigma)
+    
+    # Find local maxima
+    neighborhood_size = window_size
+    max_filtered = maximum_filter(smoothed_heatmap, size=neighborhood_size)
+    peaks = (smoothed_heatmap == max_filtered)
+    
+    # Apply threshold
+    if threshold is None:
+        threshold = np.max(smoothed_heatmap) * 0.1  # Default threshold at 10% of the max value
+    peaks = peaks & (smoothed_heatmap >= threshold)
+    
+    # Get coordinates of peaks
+    peak_indices = np.argwhere(peaks)
+    peak_values = smoothed_heatmap[peaks]
+    
+    # Sort peaks by value in descending order
+    sorted_indices = np.argsort(-peak_values)
+    if num_keypoints is not None:
+        sorted_indices = sorted_indices[:num_keypoints]
+    
+    selected_peaks = peak_indices[sorted_indices]
+    
+    # Apply softargmax around each peak
+    keypoints = []
+    for idx in selected_peaks:
+        x0, y0, z0 = idx
+        # Define local window around the peak
+        x_min = max(x0 - window_size//2, 0)
+        x_max = min(x0 + window_size//2 + 1, heatmap.shape[0])
+        y_min = max(y0 - window_size//2, 0)
+        y_max = min(y0 + window_size//2 + 1, heatmap.shape[1])
+        z_min = max(z0 - window_size//2, 0)
+        z_max = min(z0 + window_size//2 + 1, heatmap.shape[2])
+        
+        # Local coordinates
+        x = np.arange(x_min, x_max)
+        y = np.arange(y_min, y_max)
+        z = np.arange(z_min, z_max)
+        xx, yy, zz = np.meshgrid(x, y, z, indexing='ij')
+        
+        # Extract local heatmap
+        local_heatmap = heatmap[x_min:x_max, y_min:y_max, z_min:z_max]
+        local_heatmap = np.clip(local_heatmap, a_min=0, a_max=None)  # Ensure non-negative values
+        
+        # Compute weights
+        weights = local_heatmap
+        sum_weights = np.sum(weights)
+        if sum_weights == 0:
+            # Avoid division by zero by skipping this peak
+            continue
+        
+        # Compute softargmax
+        x_coord = np.sum(xx * weights) / sum_weights
+        y_coord = np.sum(yy * weights) / sum_weights
+        z_coord = np.sum(zz * weights) / sum_weights
+        
+        keypoints.append([x_coord, y_coord, z_coord])
+    
+    keypoints = np.array(keypoints)
+    return keypoints
 
 ############## PointCloud Heatmap functions ############################
 def knn_with_ball_query(points, x, k, radius):
