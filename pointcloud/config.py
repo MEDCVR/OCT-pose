@@ -89,7 +89,10 @@ class BaseConfig(LocalConfig):
     # "STLs for real data pretraining"
     data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices' #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice'
     label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all' #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
-    output_dir = 'D:\\UofT\\code libs\\pose\\output'
+    output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
+
+    # For sim data
+    sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
 
     output_channels: int = 6 if keypoints else 8
     downsample_factor: int = 2 if is_data_real else 2
