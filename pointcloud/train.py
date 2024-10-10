@@ -29,10 +29,11 @@ from mixup import Mixup
 #from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
 from datasets.real_dataset import PointCloudDataset, RealDataset
+from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from datasets.util import farthest_point_sample, pc_normalize
 from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
 from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
-from pointcloud.new_models.MedicalNet import resnet10
+from pointcloud.new_models.MedicalNetModified import resnet101
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
 from v2v_pose_net.src.v2v_util import generate_heatmap_onehot
@@ -77,17 +78,17 @@ def transform_vox_real(volume, keypoints, volume_path, config, augmentations=Non
         v2v pose net. 
     '''
     old_vol_shape = volume.shape
-    volume = volume[:, ::11, ::19] #output (28, 105, 102)
+    #volume = volume[:, ::11, ::19] #output (28, 105, 102)
     new_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
     # Output from mednet is [6, 8, 28, 26]
     # Transform keypoints
-    ratio = np.divide(np.array([8, 28, 26]), old_vol_shape)
-    keypoints_out = keypoints * ratio[None, :]
+    #ratio = np.divide(np.array([8, 28, 26]), old_vol_shape)
+    #keypoints_out = keypoints * ratio[None, :]
 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, (8, 28, 26), sigma=0.75)
-
+    heatmap = pc_util.generate_3d_heatmap(keypoints, new_vol_shape, sigma=0.75)
+    
     #ratio2 = np.divide(new_vol_shape, old_vol_shape)
     #keypoints_vis = keypoints * ratio2[None, :]
     #heatmap_vis = pc_util.generate_3d_heatmap(keypoints_vis, new_vol_shape, sigma=1.25)
@@ -99,7 +100,7 @@ def transform_vox_real(volume, keypoints, volume_path, config, augmentations=Non
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
         'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints_out,
+        'keypoints' : keypoints,
         #'heatmap vis' : heatmap_vis
     }
 
@@ -291,8 +292,8 @@ if __name__ == '__main__':
 
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = RealDataset(config.data_root, config.label_root)
-
+    #dataset = RealDataset(config.data_root, config.label_root)
+    dataset = STLKeypointsDataset(config.sim_data_dir, (31, 103, 111))
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -335,7 +336,7 @@ if __name__ == '__main__':
     sample = train_set[0]
     #vis.visualize_point_cloud_tensor(sample['points'], None)
     #vis.visualize_pcheatmap_tensor(sample['points'], sample['target'], sample['keypoints'], keypoint_num=3)
-    #vis.visualize_volume(sample['input'].detach().cpu().numpy(), heatmaps=sample['heatmap vis'])
+    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers, 
@@ -353,7 +354,7 @@ if __name__ == '__main__':
 
     # TODO: Load Kitti Models
     #model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
-    model = resnet10(sample_input_D=28, sample_input_H=105, sample_input_W=102, num_seg_classes=6).to(config.device)
+    model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -371,5 +372,5 @@ if __name__ == '__main__':
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_error_from_heatmap)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Sim')
     
