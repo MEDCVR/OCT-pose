@@ -105,17 +105,17 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = 'D:\\UofT\\code libs\\pose\\checkpoints'
+    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #'D:\\UofT\\code libs\\pose\\checkpoints'
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
-    checkpoint_interval: int = 10
+    checkpoint_interval: int = 2
 
     epochs_num: int = 52
     batch_size: int = 16
     lr: float = 0.01
-    val_split: float = 0.2
+    val_split: float = 0.1
     weight_decay: float = 0  # 1e-3
     num_boxes: float = 3
 

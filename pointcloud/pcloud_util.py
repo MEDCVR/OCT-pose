@@ -134,7 +134,12 @@ def heatmap_to_keypoints(heatmap, num_keypoints=None, threshold=None, window_siz
         
         keypoints.append([x_coord, y_coord, z_coord])
     
-    keypoints = np.array(keypoints)
+    # Quick fix for when no peaks found, deal with this later
+    if len(keypoints) == 0:
+        keypoints = np.array([0, 0, 0])
+    else:
+        keypoints = np.array(keypoints)
+    
     return keypoints
 
 ############## PointCloud Heatmap functions ############################
