@@ -36,8 +36,9 @@ def soft_argmax(voxels):
 
 
 
-vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\bot_2\\set2_3_artprev.npy'
-label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all\\bot_2\\set2_3.json'
+vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\bot_2\\set5_3_artprev.npy'
+#'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\bot_2\\set2_3_artprev.npy'
+label_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all\\bot_2\\set5_3.json'
 
 volume = np.load(vol_path) / 255.0
 if len(volume.shape) > 3:
@@ -65,12 +66,12 @@ volume = torch.tensor(volume, dtype=torch.float32).to('cuda')
 # Transform keypoints
 ratio = np.divide(new_vol_shape, old_vol_shape)
 keypoints_out = keypoints * ratio[None, :]
+heatmap_gt = pc_util.generate_3d_heatmap(keypoints_out, (32, 104, 112), sigma=1.5)
 
-
-model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\Medical Net Mod Real_50.pth'
+model_path = 'D:\\UofT\\code libs\\pose\\checkpoints\\Medical Net Mod Real_398.pth'
 model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to('cuda')
-#checkpoint = torch.load(model_path)
-#model.load_state_dict(checkpoint['model_state_dict'])
+checkpoint = torch.load(model_path)
+model.load_state_dict(checkpoint['model_state_dict'])
 model.cuda()
 model.eval()
 
@@ -80,9 +81,9 @@ heatmap_out = model(volume)
 heatmap_out = heatmap_out.to('cpu')
 keypoints_est = soft_argmax(heatmap_out)
 heatmap_out = heatmap_out.detach().numpy()
-
+print(heatmap_out.max())
 heatmap_out = heatmap_out.squeeze()
-visualize_volume(vol_np, heatmaps=heatmap_out)
+visualize_volume(vol_np, heatmaps=heatmap_gt)
 
 print(keypoints_est)
 
