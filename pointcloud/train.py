@@ -372,5 +372,5 @@ if __name__ == '__main__':
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_error_from_heatmap)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Sim')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Sim')
     
