@@ -25,7 +25,7 @@ class RealDataset(Dataset):
             volume_name = os.path.basename(volume_path)
             subset_name = volume_dir.replace(self.data_root + '\\', '')
             label_name = volume_name.replace('_artprev', '')
-            metadata_path = os.path.join(self.labels_dir, subset_name, label_name.replace(".npy", ".json"))
+            metadata_path = os.path.join(self.data_root, self.labels_dir, subset_name, label_name.replace(".npy", ".json"))
         else:
             metadata_path = volume_path.replace(".npy", ".json")
 

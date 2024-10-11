@@ -5,8 +5,93 @@ from pointcloud.new_models.pointnet2_cls_msg import get_model as PointNet2Reg
 import pointcloud.new_models.MedicalNetModified as MedNet
 import numpy as np
 import time
+import torch.nn as nn
+import json
+import pointcloud.pcloud_util as pc_util
+from pointcloud.new_models.MedicalNetModified import resnet101
+from math import degrees
+from utils.vis_util import visualize_volume
+
+def soft_argmax(voxels):
+	"""
+	Arguments: voxel patch in shape (batch_size, channel, H, W, depth)
+	Return: 3D coordinates in shape (batch_size, channel, 3)
+	"""
+	assert voxels.dim()==5
+	# alpha is here to make the largest element really big, so it
+	# would become very close to 1 after softmax
+	alpha = 1000.0 
+	N,C,H,W,D = voxels.shape
+	soft_max = nn.functional.softmax(voxels.view(N,C,-1)*alpha,dim=2)
+	soft_max = soft_max.view(voxels.shape)
+	indices_kernel = torch.arange(start=0,end=H*W*D).unsqueeze(0)
+	indices_kernel = indices_kernel.view((H,W,D))
+	conv = soft_max*indices_kernel
+	indices = conv.sum(2).sum(2).sum(2)
+	z = indices%D
+	y = (indices/D).floor()%W
+	x = (((indices/D).floor())/W).floor()%H
+	coords = torch.stack([x,y,z],dim=2)
+	return coords
 
 
+
+vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\bot_2\\set2_3_artprev.npy'
+label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all\\bot_2\\set2_3.json'
+
+volume = np.load(vol_path) / 255.0
+if len(volume.shape) > 3:
+    volume = volume.squeeze()
+#volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
+# volume = np.transpose(volume[0], (0, 2, 1))  # for full-size volumes
+volume = np.transpose(volume, (0, 2, 1))
+volume = np.flip(volume, axis=1)
+
+with open(label_path, "r") as f:
+    data_json = json.load(f)
+    keypoints = np.array(data_json["keypoints"])
+    keypoints = keypoints / data_json["volume_size"] * volume.shape
+
+
+old_vol_shape = volume.shape
+volume = volume[:, ::11, ::18] #output (28, 105, 102)
+volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
+vol_np = volume[:, :-1, :]
+new_vol_shape = vol_np.shape
+volume = np.expand_dims(vol_np, axis=0) # Add channel dim
+volume = torch.tensor(volume, dtype=torch.float32).to('cuda')
+
+# Output from mednet is [6, 8, 28, 26]
+# Transform keypoints
+ratio = np.divide(new_vol_shape, old_vol_shape)
+keypoints_out = keypoints * ratio[None, :]
+
+
+model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\Medical Net Mod Real_50.pth'
+model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to('cuda')
+#checkpoint = torch.load(model_path)
+#model.load_state_dict(checkpoint['model_state_dict'])
+model.cuda()
+model.eval()
+
+volume = volume.unsqueeze(dim=0)
+heatmap_out = model(volume)
+
+heatmap_out = heatmap_out.to('cpu')
+keypoints_est = soft_argmax(heatmap_out)
+heatmap_out = heatmap_out.detach().numpy()
+
+heatmap_out = heatmap_out.squeeze()
+visualize_volume(vol_np, heatmaps=heatmap_out)
+
+print(keypoints_est)
+
+print(keypoints_out)
+
+
+
+
+'''
 raw_vol = np.zeros((28, 1152, 1936))
 vol_ds = raw_vol[:, ::11, ::18]
 vol_ds = np.pad(vol_ds, pad_width=((2, 2), (0, 0), (2, 2)))
@@ -31,3 +116,4 @@ print('Time taken:', (end - start)/50)
 #array = np.array([1, 2, 3, 4, 5, 6])
 #indicies = np.array([1, 4])
 #print(array[indicies])
+'''

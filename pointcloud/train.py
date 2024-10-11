@@ -78,16 +78,18 @@ def transform_vox_real(volume, keypoints, volume_path, config, augmentations=Non
         v2v pose net. 
     '''
     old_vol_shape = volume.shape
-    #volume = volume[:, ::11, ::19] #output (28, 105, 102)
+    volume = volume[:, ::11, ::18] #output (28, 105, 102)
+    volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
+    volume = volume[:, :-1, :]
     new_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
     # Output from mednet is [6, 8, 28, 26]
     # Transform keypoints
-    #ratio = np.divide(np.array([8, 28, 26]), old_vol_shape)
-    #keypoints_out = keypoints * ratio[None, :]
+    ratio = np.divide(new_vol_shape, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :]
 
-    heatmap = pc_util.generate_3d_heatmap(keypoints, new_vol_shape, sigma=0.75)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=1.5)
     
     #ratio2 = np.divide(new_vol_shape, old_vol_shape)
     #keypoints_vis = keypoints * ratio2[None, :]
@@ -293,7 +295,7 @@ if __name__ == '__main__':
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
     #dataset = RealDataset(config.data_root, config.label_root)
-    dataset = STLKeypointsDataset(config.sim_data_dir, (31, 103, 111))
+    dataset = RealDataset(config.data_root, config.label_root)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -329,8 +331,6 @@ if __name__ == '__main__':
     else:
         collate = None
 
-    torch.cuda.empty_cache()
-    torch.autograd.set_detect_anomaly(True)
 
     # Visualize an example as sanity check
     sample = train_set[0]
@@ -368,9 +368,9 @@ if __name__ == '__main__':
 
     # Train the network...
     model.cuda()
-    optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
+    optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metric_funcs.calc_error_from_heatmap)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Sim')
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Real')
     

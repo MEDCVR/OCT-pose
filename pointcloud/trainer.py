@@ -113,7 +113,7 @@ class Trainer():
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
             else:
-                val_epoch_loss = self.__validate(valid_loader, valid_data, check_outputs=False)
+                val_epoch_loss = self.__validate(valid_loader, valid_data)
             
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
