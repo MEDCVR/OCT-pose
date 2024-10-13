@@ -29,14 +29,15 @@ from mixup import Mixup
 from datasets.real_dataset import PointCloudDataset, RealDataset
 from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
-from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
-from pointcloud.new_models.MedicalNetModified import resnet101
+from pointcloud.new_models.pointnet2_cls_msg import get_model as PointNet2Class
+import pointcloud.new_models.MedicalNetModified as MedNetMod
+import pointcloud.new_models.MedicalNet as MedNet
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
 import lib.data_transforms as trans
 
 
-            
+
 
 
 ######################################################################################
@@ -77,7 +78,7 @@ if __name__ == '__main__':
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
     dataset = RealDataset(config.data_root, config.label_root)
-
+    
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
@@ -98,9 +99,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(trans.transform_vox_real,
+    train_set.dataset.transform = partial(trans.transform_MedNet_modified,
                                           config=config, augmentations=augmentations)
-    val_set.dataset.transform = partial(trans.transform_vox_real,
+    val_set.dataset.transform = partial(trans.transform_MedNet_modified,
                                         config=config, augmentations=augmentations)
     
 
@@ -113,9 +114,9 @@ if __name__ == '__main__':
 
     # Visualize an example as sanity check
     sample = train_set[0]
-    #vis.visualize_point_cloud_tensor(sample['points'], None)
-    #vis.visualize_pcheatmap_tensor(sample['points'], sample['target'], sample['keypoints'], keypoint_num=3)
-    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    #vis.visualize_point_cloud_tensor(sample['input'], None)
+    #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
+    #vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers, 
@@ -131,9 +132,8 @@ if __name__ == '__main__':
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
-    # TODO: Load Kitti Models
-    #model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
-    model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
+    # Load the model
+    model = MedNetMod.resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -150,6 +150,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None)
+    scheduer = None
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Real')
     
