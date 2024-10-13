@@ -189,7 +189,7 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None)
     keypoints_out = keypoints * ratio[None, :]
     
     # Generate the heatmap 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=5/3)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
