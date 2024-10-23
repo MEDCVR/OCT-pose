@@ -30,7 +30,7 @@ from datasets.real_dataset import PointCloudDataset, RealDataset
 from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
 from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
 from pointcloud.new_models.pointnet2_cls_msg import get_model as get_pointnet2_model
-from pointcloud.new_models.MedicalNetModified import resnet101
+from pointcloud.new_models.MedicalNetModified import resnet34
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
 import lib.data_transforms as trans
@@ -133,7 +133,7 @@ if __name__ == '__main__':
 
     # TODO: Load Kitti Models
     #model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
-    model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
+    model = resnet34(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -150,6 +150,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Real')
+    scheduler = None #torch.optim.lr_scheduler.MultiStepLR(optimizer=optimizer, milestones=[100, 200, 300], gamma=0.5)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'MedicalNet-34 Mod Real')
     
