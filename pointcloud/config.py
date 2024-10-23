@@ -115,9 +115,9 @@ class BaseConfig(LocalConfig):
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
     checkpoint_interval: int = 50
 
-    epochs_num: int = 502
-    batch_size: int = 2
-    lr: float = 1e-5
+    epochs_num: int = 302
+    batch_size: int = 16
+    lr: float = 1e-4
     val_split: float = 0.1
     weight_decay: float = 1e-3
     num_boxes: float = 3

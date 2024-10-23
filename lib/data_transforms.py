@@ -132,7 +132,7 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
 ############# Erik's data transforms #########################
 
 
-def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None):
+def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None, cube=False):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
@@ -144,9 +144,13 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
     old_vol_shape = volume.shape
-    volume = volume[:, ::11, ::18] #output (28, 105, 106)
-    volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
-    volume = volume[:, :-1, :]
+    if cube:
+        volume = volume[:, ::21, ::35] #output (28, 55, 56)
+        volume = np.pad(volume, pad_width=((14, 14), (1, 0), (0, 0)))
+    else:
+        volume = volume[:, ::11, ::18] #output (28, 105, 106)
+        volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
+        volume = volume[:, :-1, :]
     new_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
@@ -155,7 +159,7 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     keypoints_out = keypoints * ratio[None, :]
     
     # Generate the heatmap 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=5)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=2)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
@@ -175,17 +179,50 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None)
     # Change volume shape to downsample with and height, and ensure that each
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
-    old_vol_shape = volume.shape
+    old_vol_shape = np.array(volume.shape)
     volume = volume[:, ::11, ::18] #output (28, 105, 106)
     volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
     volume = volume[:, :-1, :]
-    new_vol_shape = volume.shape
+    new_vol_shape = np.array(volume.shape)
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
     # Transform keypoints to match MedNets output shape
     # The original mednet will generate an output 1/4 the size of the input
     mednet_out_shape = new_vol_shape / 4
     ratio = np.divide(mednet_out_shape, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'keypoints' : keypoints,
+    }
+
+def transform_MedNet_cube(volume, keypoints, volume_path, config, augmentations=None):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+
+    for augmentation in augmentations:
+        volume, keypoints = augmentation(volume, keypoints)
+
+    # Change volume shape to downsample with and height, and ensure that each
+    # dimension is divisible by 8. Here we want to use a cubic input and output, 
+    # so our final shape will be (1, 56, 56, 56)
+    old_vol_shape = volume.shape
+    volume = volume[:, ::21, ::35] #output (28, 55, 56)
+    volume = np.pad(volume, pad_width=((14, 14), (1, 0), (0, 0)))
+    
+    new_vol_shape = volume.shape
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match MedNets output shape
+    # The original mednet will generate an output 1/4 the size of the input
+    mednet_out_shape = tuple(int(ti/4) for ti in new_vol_shape)
+    ratio = np.divide(np.array(mednet_out_shape), np.array(old_vol_shape))
     keypoints_out = keypoints * ratio[None, :]
     
     # Generate the heatmap 
