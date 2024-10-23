@@ -126,3 +126,4 @@ print(test_output.shape) # output shape [1, 6, 8, 28, 26]
 #array = np.array([1, 2, 3, 4, 5, 6])
 #indicies = np.array([1, 4])
 #print(array[indicies])
+'''
