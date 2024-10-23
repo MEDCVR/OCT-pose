@@ -155,7 +155,7 @@ def transform_vox_real(volume, keypoints, volume_path, config, augmentations=Non
     keypoints_out = keypoints * ratio[None, :]
     
     # Generate the heatmap 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=1.25)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=5)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
