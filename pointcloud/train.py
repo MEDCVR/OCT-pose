@@ -150,7 +150,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    scheduer = None
+    scheduler = None
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Real')
     
