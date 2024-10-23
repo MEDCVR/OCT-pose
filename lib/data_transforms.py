@@ -132,7 +132,7 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
 ############# Erik's data transforms #########################
 
 
-def transform_vox_real(volume, keypoints, volume_path, config, augmentations=None):
+def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
@@ -156,6 +156,40 @@ def transform_vox_real(volume, keypoints, volume_path, config, augmentations=Non
     
     # Generate the heatmap 
     heatmap = pc_util.generate_3d_heatmap(keypoints_out, new_vol_shape, sigma=5)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'keypoints' : keypoints,
+    }
+
+
+def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+
+    for augmentation in augmentations:
+        volume, keypoints = augmentation(volume, keypoints)
+
+    # Change volume shape to downsample with and height, and ensure that each
+    # dimension is divisible by 8. The final shape of the volume is
+    # (1, 32, 104, 112)
+    old_vol_shape = volume.shape
+    volume = volume[:, ::11, ::18] #output (28, 105, 106)
+    volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
+    volume = volume[:, :-1, :]
+    new_vol_shape = volume.shape
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match MedNets output shape
+    # The original mednet will generate an output 1/4 the size of the input
+    mednet_out_shape = new_vol_shape / 4
+    ratio = np.divide(mednet_out_shape, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
@@ -218,6 +252,7 @@ def transform_PointNet_regression(volume, keypoints, config, augmentations=None,
     volume = volume[:, ::5, ::5]
     vol_shape_ds = np.array(volume.shape)
     point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    # Change npoints below depending on how many points in point cloud
     npoints = 13000
     point_set = farthest_point_sample(point_set, npoints)
     point_set = point_set / vol_shape_ds[None, :]
@@ -241,7 +276,7 @@ def transform_PointNet_regression(volume, keypoints, config, augmentations=None,
         target[7] = theta2 / 90
 
         return {
-            "points" : torch.tensor(point_set, dtype=torch.float32),
+            "input" : torch.tensor(point_set, dtype=torch.float32),
             "target" : torch.tensor(target, dtype=torch.float32),
             "keypoints": keypoints,
             "position": position,
@@ -254,11 +289,11 @@ def transform_PointNet_regression(volume, keypoints, config, augmentations=None,
         keypoints = keypoints / vol_shape_orig[None, :]
         target = keypoints.flatten()
 
-        return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+        return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
                 'target' : torch.tensor(target, dtype=config.dtype).to(config.device)}
 
 
-def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
+def transform_PointNet_heatmaps(volume, keypoints, config, augmentations=None):
     
     # Convert volume shape 
     vol_shape_orig = np.array(volume.shape)
@@ -277,10 +312,10 @@ def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmenta
     keypoints = keypoints / vol_shape_orig[None, :]
 
     # Generate Heatmap    
-    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=100, r=1/4, volume_path=volume_path)
+    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=100, r=1/4)
 
     point_set = np.transpose(point_set, (1, 0))
-    return {'points' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+    return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
             'target' : torch.tensor(heatmap, dtype=config.dtype).to(config.device),
             'keypoints' : keypoints
             }

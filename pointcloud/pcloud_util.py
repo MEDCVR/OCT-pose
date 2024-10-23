@@ -5,7 +5,7 @@ from pointcloud.config import BaseConfig
 from collections import defaultdict
 from multiprocessing import Pool
 from numba import njit, prange
-import cupy as cp
+#import cupy as cp
 import numpy as np
 from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
@@ -194,7 +194,7 @@ def knn_with_ball_query(points, x, k, radius):
     return neighbors, distances, original_indices
 
 
-def calc_pcheatmaps(points, keypoints, k, r, volume_path):
+def calc_pcheatmaps(points, keypoints, k, r):
     '''Returns Nx4J heatmap intesities and vectors for each keypoints, where J is the number of keypoints'''
     num_keypoints = keypoints.shape[0]
     N = points.shape[0]
