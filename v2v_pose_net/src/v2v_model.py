@@ -142,7 +142,8 @@ class V2VModel(nn.Module):
             )
 
             self.output_layer = nn.Conv3d(32, output_channels, kernel_size=1, stride=1, padding=0)
-        else:
+
+        else: # Direct regression
             self.back_layers = nn.Sequential(
                 Res3DBlock(32, 32),
                 Pool3DBlock(2),
@@ -166,7 +167,7 @@ class V2VModel(nn.Module):
         x = self.encoder_decoder(x)
         x = self.back_layers(x)
         x = self.output_layer(x)
-        if not self.keypoints:
+        if not self.keypoints: # Direct regression
             position = F.sigmoid(x[:, :3]) * volume_size  # position must be within the volume
             orientation = F.normalize(x[:, 3:6], p=2, dim=-1)  # orientation is a normalized vector
             theta1 = F.tanh(x[:, 6]) * 90.0  # angle must be within range [-90, 90]
@@ -189,10 +190,10 @@ class V2VModel(nn.Module):
 
 if __name__ == '__main__':
     from utils.util import measure_inference_time
-    measure_inference_time(V2VModel(1, 8, keypoints=True))
+    #measure_inference_time(V2VModel(1, 8, keypoints=True))
 
-    # import torchsummary
-    # device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    # model = V2VModel(1, 8, keypoints=True)
-    # model.to(device)
-    # torchsummary.summary(model, (1, 32, 88, 144))
+    import torchsummary
+    device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+    model = V2VModel(1, 8, keypoints=True)
+    model.to(device)
+    torchsummary.summary(model, (1, 32, 88, 144))
