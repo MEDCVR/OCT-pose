@@ -20,16 +20,10 @@ class RealDataset(Dataset):
         return self.get_item(volume_path)
 
     def get_item(self, volume_path):
-        if self.labels_dir is not None:
-            volume_dir = os.path.dirname(volume_path)
-            volume_name = os.path.basename(volume_path)
-            subset_name = volume_dir.replace(self.data_root + '\\', '')
-            label_name = volume_name.replace('_artprev', '')
-            metadata_path = os.path.join(self.data_root, self.labels_dir, subset_name, label_name.replace(".npy", ".json"))
-        else:
-            metadata_path = volume_path.replace(".npy", ".json")
 
-        volume = np.load(volume_path) / 255.0
+        metadata_path = volume_path.replace("data", "labels_all").replace("_artprev", "").replace("_preview", "").replace(".npy", ".json")
+
+        volume = np.load(volume_path, allow_pickle=True) / 255.0
         if len(volume.shape) > 3:
             volume = volume.squeeze()
         #volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
