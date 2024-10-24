@@ -22,3 +22,4 @@ labeling_time_keypoints.txt
 archive
 Data/custom
 *.so
+*.gz

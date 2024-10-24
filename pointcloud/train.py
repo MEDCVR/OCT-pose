@@ -19,7 +19,7 @@ from trainer import Trainer
 import config
 from config import BaseConfig
 #from real_dataset import PointCloudDataset
-from util import uniform_split
+from util import *
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints, flip_keypoints
@@ -134,8 +134,8 @@ if __name__ == '__main__':
 
     # Load the model
     model = MedNetMod.resnet101(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    #saved_model = torch.load('C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_50_23dataset.pth')
-    #model.load_state_dict(saved_model['state_dict'])
+    saved_model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_101.pth'
+    load_backbone_weights(model, saved_model_path)
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -152,7 +152,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    scheduler = None
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20, 50, 100], gamma=0.5)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
