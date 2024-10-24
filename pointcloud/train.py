@@ -100,9 +100,9 @@ if __name__ == '__main__':
     
 
     train_set.dataset.transform = partial(trans.transform_MedNet_modified,
-                                          config=config, augmentations=augmentations)
+                                          config=config, augmentations=augmentations, cube=True)
     val_set.dataset.transform = partial(trans.transform_MedNet_modified,
-                                        config=config, augmentations=augmentations)
+                                        config=config, augmentations=augmentations, cube=True)
     
 
     if config.mixup:
@@ -116,7 +116,7 @@ if __name__ == '__main__':
     sample = train_set[0]
     #vis.visualize_point_cloud_tensor(sample['input'], None)
     #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
-    #vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=False, num_workers=config.loader_num_workers, 
@@ -133,7 +133,9 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    model = MedNetMod.resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)
+    model = MedNetMod.resnet101(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
+    #saved_model = torch.load('C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_50_23dataset.pth')
+    #model.load_state_dict(saved_model['state_dict'])
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -150,7 +152,7 @@ if __name__ == '__main__':
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    scheduer = None
+    scheduler = None
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Real')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic')
     

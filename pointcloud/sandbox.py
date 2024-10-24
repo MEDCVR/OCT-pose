@@ -9,7 +9,7 @@ import time
 import torch.nn as nn
 import json
 import pointcloud.pcloud_util as pc_util
-from pointcloud.new_models.MedicalNetModified import resnet101
+from pointcloud.new_models.MedicalNetModified import resnet34
 from math import degrees
 from utils.vis_util import visualize_volume
 
@@ -36,10 +36,11 @@ def soft_argmax(voxels):
 	return coords
 
 
-'''
-vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\bot_2\\set5_3_artprev.npy'
-#'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\bot_2\\set2_3_artprev.npy'
-label_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all\\bot_2\\set5_3.json'
+
+#vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\bot_2\\set5_3_artprev.npy'
+vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\bot_2\\set2_3_artprev.npy'
+#label_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all\\bot_2\\set5_3.json'
+label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all\\bot_2\\set2_3.json'
 
 volume = np.load(vol_path) / 255.0
 if len(volume.shape) > 3:
@@ -67,10 +68,11 @@ volume = torch.tensor(volume, dtype=torch.float32).to('cuda')
 # Transform keypoints
 ratio = np.divide(new_vol_shape, old_vol_shape)
 keypoints_out = keypoints * ratio[None, :]
-heatmap_gt = pc_util.generate_3d_heatmap(keypoints_out, (32, 104, 112), sigma=1.5)
+heatmap_gt = pc_util.generate_3d_heatmap(keypoints_out, (32, 104, 112), sigma=5)
 
-model_path = 'D:\\UofT\\code libs\\pose\\checkpoints\\Medical Net Mod Real_398.pth'
-model = resnet101(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to('cuda')
+model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet-34 Mod Real_450.pth'
+#'D:\\UofT\\code libs\\pose\\checkpoints\\Medical Net Mod Real_450.pth'
+model = resnet34(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to('cuda')
 checkpoint = torch.load(model_path)
 model.load_state_dict(checkpoint['model_state_dict'])
 model.cuda()
@@ -84,16 +86,19 @@ keypoints_est = soft_argmax(heatmap_out)
 heatmap_out = heatmap_out.detach().numpy()
 print(heatmap_out.max())
 heatmap_out = heatmap_out.squeeze()
-visualize_volume(vol_np, heatmaps=heatmap_gt)
+visualize_volume(vol_np, heatmaps=heatmap_out)
 
 print(keypoints_est)
 
 print(keypoints_out)
+
+#loss = torch.nn.MSELoss()
+#heatmap_gt = torch.tensor(heatmap_gt, dtype=torch.float32)
+#print(loss(heatmap_gt[0, :, :, :], heatmap_gt[1, :, :, :])) #
+#print(loss(heatmap_gt[0, :, :, :], torch.zeros((32, 104, 112))))
+
+
 '''
-
-
-
-
 raw_vol = np.zeros((28, 1152, 1936))
 vol_ds = raw_vol[:, ::11, ::18]
 vol_ds = np.pad(vol_ds, pad_width=((2, 2), (0, 0), (2, 2)))
@@ -121,3 +126,4 @@ print(test_output.shape) # output shape [1, 6, 8, 28, 26]
 #array = np.array([1, 2, 3, 4, 5, 6])
 #indicies = np.array([1, 4])
 #print(array[indicies])
+'''
