@@ -1,5 +1,5 @@
 from torch.utils.data import Subset
-
+import torch
 
 def uniform_split(dataset, validation_size, corrupt_indices=None):
     if validation_size == 0:
@@ -27,3 +27,21 @@ def uniform_split(dataset, validation_size, corrupt_indices=None):
     val_dataset = Subset(dataset, val_indices)
 
     return train_dataset, val_dataset
+
+
+def load_backbone_weights(model, model_path):
+    '''Loads the pretrained weights for the feature extractor only.
+        Used for MedNet3D and MedNet3D Modified. Note that the saved models
+        provided by the MedNet authors only provide weights for the backbone, 
+        and not any deconv layers, making it easy to loop through these. 
+    '''
+    saved_model = torch.load(model_path)
+    
+    saved_state_dict = saved_model['state_dict']
+
+    for save_key in saved_state_dict:
+        
+        key = save_key.replace('module.', '') 
+        model.state_dict()[key].copy_(saved_state_dict[save_key])
+
+    return model

@@ -87,12 +87,13 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices' 
+    data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
+    #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' # 
     
-    label_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all' #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
-    # 
-    output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
-    # #
+    label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
+    # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
+    output_dir = 'D:\\UofT\\code libs\\pose\\output'
+    # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output'
 
     # For sim data
     sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
@@ -108,15 +109,16 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #'D:\\UofT\\code libs\\pose\\checkpoints'
+    checkpoint_dir: str = 'D:\\UofT\\code libs\\pose\\checkpoints'
+    #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
     checkpoint_interval: int = 50
 
-    epochs_num: int = 302
-    batch_size: int = 16
+    epochs_num: int = 152
+    batch_size: int = 2
     lr: float = 1e-4
     val_split: float = 0.1
     weight_decay: float = 1e-3

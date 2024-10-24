@@ -16,16 +16,16 @@ This paper was originally developed for segmentation and classification of medic
 Link to paper: https://arxiv.org/pdf/1904.00625 \
 Link to their GitHub: https://github.com/Tencent/MedicalNet 
 
-Note on pre-trained weights: They pretrained their model on medical images. They have links to the weights for this on their GitHub. I'd recommend that you try using some pre-trained weights for this model, since this might speed training up significantly. I don't have specific instructions for this though. 
+Note on pre-trained weights: I now implemented a function to load the pretrained weights for the feature extractor of MedNet3D, provided by the authors of the model. Using transfer learning is almost guaranteed to improve things over not using it, so I'd suggest giving it a go. The pretrained weights are available on their GitHub.
 
 ### How to run: 
 1. in pointcloud.train.py, scroll down to lines 102 and 104. Change these to:
-`partial(trans.transform_MedNet, config=config, augmentations=augmentations)`
-after each equals sign.
+`partial(trans.transform_MedNet, config=config, augmentations=augmentations, cube=True/False)`
+after each equals sign. Change cube to True if you want the volume to be cube shaped (56, 56, 56) or false if not (28, 104, 112).
 
 2. Change line 139 of the same file to: 
 `model = MedNet.resnetxx(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)`,
-xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers). The deeper the model, the more complex features it could learn, but also the more data hungry it is. All models run in real time. You can try out any model you want, but I'd recommend trying one from somewhere in the middle first (34, 50). 
+xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers). If your input volume is a cube, set input_D, input_H etc all to 56. The deeper the model, the more complex features it could learn, but also the more data hungry it is. All models run in real time. You can try out any model you want, but I'd recommend trying one from somewhere in the middle first (34, 50). 
 
 3. In pointcloud.config.py change the paths for `data_root`, `label_root` and `output_dir` in lines 90, 92 & 94. Thse are the paths to the data and labels on your computer. `output_dir` is a folder where the loss plot is saved to after training. In addition, change `checkpoint_dir` in line 111 to a folder where you want your checkpoints saved. 
 
@@ -38,11 +38,13 @@ xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers). The
 `val_split = 0.1` (Amount of data to put in valid set) \
 `weight_decay = 1e-3` 
 
-6. (Optional) In train.py, change line 135 to: 
+6. In line 138, `use load_backbone_weights()` to load pretrained weights for MedNets feature extractor. Adjust `saved_model_path` above to the path where you saved a pretrained mednet model (available on their GitHub).
+
+7. (Optional) In train.py, change line 135 to: 
 `scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer=optimizer, milestones=[200, 300], gamma=0.1)`
 This reduces the learning rate by a factor of 0.1 at epochs 200 & 300 (indicated by milestones). You can play around with this a bit, for instance setting gamma=0.5 instead, or changing at which epoch to reduce the learning rate. 
 
-6. Run the train.py file. You should see training begin in the form of a progress bar. 
+8. Run the train.py file. You should see training begin in the form of a progress bar. 
 
 ## MedNet3D Modified
 The original MedNet only has one deconvolutional layer. I changed this to 3 deconvolutional layers, since this
@@ -50,12 +52,12 @@ might help learn the heatmap better, and produces an output with the same shape 
 
 ### How to run: 
 1. in pointcloud.train.py, scroll down to lines 102 and 104. Change these to:
-`partial(trans.transform_MedNet_modified, config=config, augmentations=augmentations)`
-after each equals sign. 
+`partial(trans.transform_MedNet_modified, config=config, augmentations=augmentations, cube=True/False)`
+after each equals sign. Change cube to True if you want the volume to be cube shaped (56, 56, 56) or false if not (28, 104, 112).
 
 2. Change line 139 of the same file to: 
-`model = MedNetMod.resnetxx(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)`,
-xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers). The deeper the model, the more complex features it could learn, but also the more data hungry it is. All models run in real time. You can try out any model you want, but I'd recommend trying one from somewhere in the middle first (34, 50). 
+`model = MedNetMod.resnetxx(sample_input_D=32, sample_input_H=104, sample_input_W=112, num_seg_classes=6).to(config.device)`. If your input volume is a cube, set input_D, input_H etc all to 56.
+xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers).  The deeper the model, the more complex features it could learn, but also the more data hungry it is. All models run in real time. You can try out any model you want, but I'd recommend trying one from somewhere in the middle first (34, 50). 
 
 3. In pointcloud.config.py change the paths for `data_root`, `label_root` and `output_dir` in lines 90, 92 & 94. Thse are the paths to the data and labels on your computer. `output_dir` is a folder where the loss plot is saved to after training. In addition, change `checkpoint_dir` in line 111 to a folder where you want your checkpoints saved. 
 
@@ -68,13 +70,15 @@ xx is a number such as 18, 34, 50, 101 etc (so the number of ResNet layers). The
 `val_split = 0.1` (Amount of data to put in valid set) \
 `weight_decay = 1e-3` 
 
-6. If you want to visualize the volume and it's heatmaps, uncomment line 119 in train.py
+6. In line 138, `use load_backbone_weights()` to load pretrained weights for MedNets feature extractor. Adjust `saved_model_path` above to the path where you saved a pretrained mednet model (available on their GitHub).
 
-7. (Optional) In train.py, change line 135 to: 
+7. If you want to visualize the volume and it's heatmaps, uncomment line 119 in train.py
+
+8. (Optional) In train.py, change line 135 to: 
 `scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer=optimizer, milestones=[200, 400], gamma=0.1)`
 This reduces the learning rate by a factor of 0.1 at epochs 200 & 400 (indicated by milestones). You can play around with this a bit, for instance setting gamma=0.5 instead, or changing at which epoch to reduce the learning rate. 
 
-8. Run the train.py file. You should see training begin in the form of a progress bar. 
+9. Run the train.py file. You should see training begin in the form of a progress bar. 
 
 
 ## PointNet++ Regression

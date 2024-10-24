@@ -168,7 +168,7 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     }
 
 
-def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None):
+def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None, cube=False):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
@@ -180,9 +180,13 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None)
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
     old_vol_shape = np.array(volume.shape)
-    volume = volume[:, ::11, ::18] #output (28, 105, 106)
-    volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
-    volume = volume[:, :-1, :]
+    if cube:
+        volume = volume[:, ::21, ::35] #output (28, 55, 56)
+        volume = np.pad(volume, pad_width=((14, 14), (1, 0), (0, 0)))
+    else:
+        volume = volume[:, ::11, ::18] #output (28, 105, 106)
+        volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
+        volume = volume[:, :-1, :]
     new_vol_shape = np.array(volume.shape)
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
