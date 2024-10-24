@@ -1,31 +1,34 @@
-import os
-import numpy as np
 import napari
+import zarr
+import dask.array as da
+import numpy as np
+import os
 from natsort import natsorted
 
-def adjust_black_white_levels(data: np.ndarray, black_threshold: int, white_threshold: int) -> np.ndarray:
-    '''
-    Apply Black and White level thresholds.
-    For testing to see optimal thresholds, only supply a few slices to speed up process.
-    Args:
-        data (array): Input 3D numpy array data of type uint8.
-        black_threshold (int): Black level threshold in decibels.
-        white_threshold (int): White level threshold in decibels.
-    Returns:
-        array: Adjusted image array of type uint8.
-    '''
-    image = data.astype(np.float32)
-    # Apply black and white level threshold
-    # Equivalent to but faster than np.minimum(white_threshold, np.maximum(image, black_threshold))
-    image = np.clip(image, black_threshold, white_threshold)
-    # Normalize the thresholded image to [0, 1] range
-    image = (image - black_threshold) / (white_threshold - black_threshold)
-    # Convert the normalized image back to the original [0, 255] range
-    image = image * 255
-    image = image.astype(np.uint8)
-    return image
+import platform
+print(platform.architecture())
 
-def load_npy_files_from_directory(directory, start_file=None, num_files_to_load=None, black_threshold=130, white_threshold=160):
+def adjust_black_white_levels_dask(image: da.Array, black_threshold: int, white_threshold: int) -> da.Array:
+    image = da.clip(image, black_threshold, white_threshold)
+    image = (image - black_threshold) / (white_threshold - black_threshold)
+    image = image * 255
+    return image.astype(np.uint8)
+
+def load_and_process_zarr(zarr_path: str, black_threshold: int, white_threshold: int) -> np.ndarray:
+    # Open the Zarr array in read mode
+    data = zarr.open(zarr_path, mode='r')
+    print(data[:5, :, :, :].shape)
+    #data = da.from_zarr(data)
+    print(data.shape)
+
+    # Process each chunk independently
+    #data = adjust_black_white_levels_dask(data, black_threshold, white_threshold)
+    #data = data.compute()
+
+    return data
+
+
+def load_npy_files_from_directory(directory, start_file=0, num_files_to_load=1, black_threshold=130, white_threshold=160):
     # List all files in the directory
     files = natsorted(sorted([os.path.join(directory, f) for f in os.listdir(directory) if f.endswith('.npy')]))
     print(files)
@@ -49,27 +52,72 @@ def load_npy_files_from_directory(directory, start_file=None, num_files_to_load=
     stacked_array = np.stack(arrays, axis=0)  # Stack along the first dimension (time)
     return stacked_array
 
+def get_volume_labels(zarr_path: str) -> dict:
+    data = zarr.open(zarr_path, mode='r')
+    labels = {f'label_{i}': data.attrs[f'label_{i}'] for i in range(len(data))}
+    return labels
 
-directory = r"F:\Mirror-Artifact\Tape1"
-directory = r"F:\Scissors"
 
-start_file = 0
-num_files_to_load = 1  # Set this to the number of files you want to load for the time series
-# Load the 4D array (time, z, y, x)
-data = load_npy_files_from_directory(directory, start_file, num_files_to_load)
-data_transposed = np.transpose(data, [1,2,3,0])
-print(data_transposed.shape)  # (time, z, y, x)
+if __name__ == "__main__":
 
-# Define scaling factors for each dimension (z, y, x)
-#scaling_factors = (26.136, 17.426*39, 10.829, 1)  # Replace with your actual scaling factors
-scaling_factors = (26.136, 17.426, 10.829, 1)  # Replace with your actual scaling factors
+    np_path = r"F:\May 22 - Microrobot\out_of_view+occlusion+other_object\data.zarr"
+    np_path = r"F:\doppler\speckle_result"
 
-viewer = napari.Viewer()
-layer = viewer.add_image(data_transposed, name=f'time series', scale=scaling_factors, rgb=False)
-layer.rendering = 'attenuated_mip'
-#layer.blending = ‘translucent’  # Use ‘translucent’ blending mode
-layer.depiction = 'volume'
-layer.colormap = 'plasma'
-viewer.dims.ndisplay = 3
+    black_threshold = 130
+    white_threshold = 160
 
-napari.run()
+    #data = load_and_process_zarr(np_path, black_threshold, white_threshold)
+    #volume_labels = get_volume_labels(np_path)
+
+    #data = np.load(r"F:\doppler\speckle_result\speckle_variance.npy")
+    #print(type(data))
+    #print(data.dtype)
+
+    #data = np.load(r"F:\SFE\sfe_calibration.npy")
+    # Convert to float32
+    #data = data.astype(np.float32)
+    #print(type(data))
+    #print(data.dtype)
+
+
+
+    #data = np.load(r"set1_1_artprev.npy")#[:, :-1, :, :]
+    data = np.load(r"E:\Github\pose\CAD\STLs Raw\0.npy").transpose(0, 2, 1).astype(np.uint8)*255
+
+    scaling_factors = (1, 9.375, 15.876, 13.481)
+
+    if data.shape[0] == 28:
+        scaling_factors = (15.876 * 40, 13.481, 9.375)
+        #data[0, -1:, :, :] = 0  # Create fake flyback signal
+
+        data = da.from_array(data, chunks=(28, 242, 144))
+        data = adjust_black_white_levels_dask(data, black_threshold=130, white_threshold=160)
+        data = data.compute()  # This will now process the data chunk by chunk
+
+
+
+    if data.shape[1] == 1096:
+        scaling_factors = (1, 15.876, 13.481, 9.375)
+        data = da.from_array(data, chunks=(1, 1096, 242, 144))
+        data = adjust_black_white_levels_dask(data, black_threshold=130, white_threshold=160)
+        data = data.compute()  # This will now process the data chunk by chunk
+
+    # Stack data and data2 together so that the final volume has 2 channels
+    #data = np.stack([data[0], data2[0]], axis=0)
+    print(data.shape)
+
+    viewer = napari.Viewer()
+    layer = viewer.add_image(data, name='Image', scale=scaling_factors, rgb=False)
+    layer.rendering = 'attenuated_mip'
+    layer.depiction = 'volume'
+    layer.blending = 'additive'
+    layer.interpolation3d = 'nearest'
+    viewer.dims.ndisplay = 3
+
+    #layer.metadata = {'labels': volume_labels}
+
+    #@viewer.bind_key('l')
+    #def print_labels(viewer):
+    #    print("Volume Labels:", layer.metadata['labels'])
+
+    napari.run()
