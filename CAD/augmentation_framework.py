@@ -42,7 +42,7 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     raise ValueError(f"Reached max iterations {max_iterations}")
 
 
-def generate_low_and_high_res_keypoint(mesh, keypoints, volume_shape, volume):
+def generate_low_and_high_res_keypoint(mesh, keypoints, volume_shape, volume, target_size):
     high_res_shape = (1096 // 4, 1152 // 4, 1936 // 4)
     volume_high_res = np.zeros(high_res_shape)
 
@@ -61,9 +61,9 @@ def generate_low_and_high_res_keypoint(mesh, keypoints, volume_shape, volume):
     ## REPEAT FOR HIGH RES VOLUME
     volume_start_coord_1096 = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_,
                                                 np.array(volume_high_res.shape) - 1)[0].astype(np.int32)
-    volume_high_res = volume_high_res[volume_start_coord_1096[0]:volume_start_coord_1096[0] + target_size[0],
-                      volume_start_coord_1096[1]:volume_start_coord_1096[1] + target_size[1],
-                      volume_start_coord_1096[2]:volume_start_coord_1096[2] + target_size[2]]
+    volume_high_res = volume_high_res[volume_start_coord_1096[0]:volume_start_coord_1096[0] + high_res_shape[0],
+                      volume_start_coord_1096[1]:volume_start_coord_1096[1] + high_res_shape[1],
+                      volume_start_coord_1096[2]:volume_start_coord_1096[2] + high_res_shape[2]]
     keypoints_1096 -= volume_start_coord_1096
 
     return keypoints_28, keypoints_1096 * 4
@@ -93,7 +93,7 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
 
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
 
-    keypoints_28, keypoints_1096 = generate_low_and_high_res_keypoint(mesh, keypoints, volume.shape, volume)
+    keypoints_28, keypoints_1096 = generate_low_and_high_res_keypoint(mesh, keypoints, volume.shape, volume, target_size)
 
     # Volume can be slightly higher sometimes depending on pose of gripper in volume, where part of it goes outside.
     # But keypoints are always inside the volume. So we trim the volume to the target size.
