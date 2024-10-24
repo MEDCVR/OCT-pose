@@ -192,7 +192,7 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None,
 
     # Transform keypoints to match MedNets output shape
     # The original mednet will generate an output 1/4 the size of the input
-    mednet_out_shape = new_vol_shape / 4
+    mednet_out_shape = tuple([dim // 4 for dim in new_vol_shape])
     ratio = np.divide(mednet_out_shape, old_vol_shape)
     keypoints_out = keypoints * ratio[None, :]
     
