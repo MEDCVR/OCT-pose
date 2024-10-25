@@ -21,7 +21,8 @@ class RealDataset(Dataset):
 
     def get_item(self, volume_path):
 
-        metadata_path = volume_path.replace("data", "labels_all").replace("_artprev", "").replace("_preview", "").replace(".npy", ".json")
+        metadata_path = volume_path.replace("data", "labels_all").replace("_artprev", "").replace("_preview", "")
+        metadata_path = metadata_path.replace(".npy", ".json")
 
         volume = np.load(volume_path, allow_pickle=True) / 255.0
         if len(volume.shape) > 3:
@@ -380,7 +381,7 @@ class ModelNetDataLoader(Dataset):
                 point_set = farthest_point_sample(point_set, self.npoints)
             else:
                 point_set = point_set[0:self.npoints, :]
-                
+
         point_set[:, 0:3] = pc_normalize(point_set[:, 0:3])
         if not self.use_normals:
             point_set = point_set[:, 0:3]
