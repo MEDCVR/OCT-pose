@@ -34,13 +34,15 @@ class BaseConfig(LocalConfig):
 
     output_channels: int = 6 if keypoints else 8
 
-    # Real-time OCT scanner will produce 28x1152x1936 volumes,
+    # Real-time OCT scanner will produce (1, 28, 1936, 1152) volumes,
     # so we need the first dimension of our data to have 28 slices
     slices28: bool = True
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
     checkpoint_dir: str = f'./checkpoints/{date_time}'
+
+    is_model_pretrained: bool = False
 
     # used when loading the pre-trained model. If you want to resume training, use resume_train above
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
