@@ -23,9 +23,9 @@ def spinner(value, label, low, high):
 
 def bbox_ui(num):
     return [
-        spinner(f'x{num}', f'X{num}', 0, 300),
-        spinner(f'y{num}', f'Y{num}', 0, 300),
-        spinner(f'z{num}', f'Z{num}', 0, 300),
+        spinner(f'x{num}', f'X{num}', -100, 400),
+        spinner(f'y{num}', f'Y{num}', 0, 400),
+        spinner(f'z{num}', f'Z{num}', -300, 400),
         Spring(springy=False, width=50),
         spinner(f'w{num}', f'Width{num}', 0, 300),
         spinner(f'h{num}', f'Height{num}', 0, 300),
