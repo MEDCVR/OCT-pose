@@ -10,10 +10,15 @@ from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 import pointcloud.pcloud_util as pc_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import ensure_keypoints_within_OCT_vol
 
 
 def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     volume_old_shape = volume.shape
+
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    # (added by Erik, remove if this causes issues)
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     # If the data is synthetic, apply the following preprocessing to make it more realistic
     volume = synthetic_to_real(
@@ -136,6 +141,8 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     for augmentation in augmentations:
         volume, keypoints = augmentation(volume, keypoints)
@@ -173,6 +180,9 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None,
         v2v pose net. 
     '''
 
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
     for augmentation in augmentations:
         volume, keypoints = augmentation(volume, keypoints)
 
@@ -205,38 +215,6 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None,
         'keypoints' : keypoints,
     }
 
-def transform_MedNet_cube(volume, keypoints, volume_path, config, augmentations=None):
-    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
-        v2v pose net. 
-    '''
-
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
-
-    # Change volume shape to downsample with and height, and ensure that each
-    # dimension is divisible by 8. Here we want to use a cubic input and output, 
-    # so our final shape will be (1, 56, 56, 56)
-    old_vol_shape = volume.shape
-    volume = volume[:, ::21, ::35] #output (28, 55, 56)
-    volume = np.pad(volume, pad_width=((14, 14), (1, 0), (0, 0)))
-    
-    new_vol_shape = volume.shape
-    volume = np.expand_dims(volume, axis=0) # Add channel dim
-
-    # Transform keypoints to match MedNets output shape
-    # The original mednet will generate an output 1/4 the size of the input
-    mednet_out_shape = tuple(int(ti/4) for ti in new_vol_shape)
-    ratio = np.divide(np.array(mednet_out_shape), np.array(old_vol_shape))
-    keypoints_out = keypoints * ratio[None, :]
-    
-    # Generate the heatmap 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
-
-    return {
-        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
-        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints,
-    }
 
 
 def transform_kitti_vox(volume, boxes, config, data_config, augmentations=None):
@@ -335,7 +313,9 @@ def transform_PointNet_regression(volume, keypoints, config, augmentations=None,
 
 
 def transform_PointNet_heatmaps(volume, keypoints, config, augmentations=None):
-    
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
     # Convert volume shape 
     vol_shape_orig = np.array(volume.shape)
     volume = volume[:, ::5, ::5]

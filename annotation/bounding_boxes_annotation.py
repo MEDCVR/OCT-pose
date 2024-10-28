@@ -309,8 +309,8 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "D:\\UofT\\code libs\\pose\\Data\\June 19\\other_objects+occlusion+out_of_view"
-    data_path = os.path.join(dir_path, "2.npy")
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 18\\other_object+out_of_view"
+    data_path = os.path.join(dir_path, "1.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
