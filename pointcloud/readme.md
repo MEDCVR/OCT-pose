@@ -89,7 +89,7 @@ Link to PyTorch implementation: https://github.com/charlesq34/pointnet2
 
 ### How to run the model
 1. in pointcloud.train.py, scroll down to lines 102 and 104. Change these to:
-`partial(trans.transform_PointNet_regression(config=config, augmentations=None, regress_pose_directly=False))`
+`partial(trans.transform_PointNet_regression, config=config, augmentations=augmentations, regress_pose_directly=False)`
 Set `regress_pose_directly` to true if you want to train the model to regress the pose vector [x,y,z,rx,ry,rz,theta1,theta2]. If `regress_pose_directly` is False, the model will regress keypoint coordinates instead.
 
 2. Change line 139 of the same file to: 
@@ -120,7 +120,7 @@ Link to the "heatmaps for pointclouds" paper: https://openaccess.thecvf.com/cont
 
 ### How to run the model: 
 1. in pointcloud.train.py, scroll down to lines 102 and 104. Change these to:
-`partial(trans.transform_PointNet_heatmaps(config=config, augmentations=None))`
+`partial(trans.transform_PointNet_heatmaps, config=config, augmentations=augmentations)`
 
 2. Change line 139 of the same file to: 
 `model = PointNet2Seg(num_classes=6, num_input_features=3)`, \

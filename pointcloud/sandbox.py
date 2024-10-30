@@ -38,8 +38,8 @@ def soft_argmax(voxels):
 
 
 
-vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 18\\other_objects+occlusion+out_of_view\\3_preview.npy'
-label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\labels_all\\June 18\\other_objects+occlusion+out_of_view\\3.json'
+vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 18\\other_object+mirror\\1_preview.npy'
+label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\labels_all\\June 18\\other_object+mirror\\1.json'
 
 
 volume = np.load(vol_path) / 255
