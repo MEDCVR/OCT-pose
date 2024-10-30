@@ -27,29 +27,31 @@ class BaseConfig(LocalConfig):
     loader_num_workers: int = 12 if platform.system() != 'Windows' else 0  # number of workers for the data loader
 
     is_data_real: bool = True  # real or synthetic data?
-    keypoints: bool = False  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
+    keypoints: bool = True  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
 
     # "STLs for real data pretraining"
-    data_root: str = "D:\\pose-estimation\\data"
+    data_root: str = "/home/polnirma/pose-estimation/data/" #E:\\pose-estimation\\data"
 
     output_channels: int = 6 if keypoints else 8
 
     # Real-time OCT scanner will produce (1, 28, 1936, 1152) volumes,
     # so we need the first dimension of our data to have 28 slices
     slices28: bool = True
+    downsample_factor: int = 8 if is_data_real else 2
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
     checkpoint_dir: str = f'./checkpoints/{date_time}'
 
     is_model_pretrained: bool = False
+    logging_enabled: bool = False
 
     # used when loading the pre-trained model. If you want to resume training, use resume_train above
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = None  # "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
 
-    epochs_num: int = 200
+    epochs_num: int = 500
     batch_size: int = 8
     lr: float = 1e-5
     val_split: float = 0.2
