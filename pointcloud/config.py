@@ -87,13 +87,9 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'F:\\pose-estimation\\data'
-    #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
     data_root: str = 'E:\\pose-estimation\\data' # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
     #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' # 
     
-    label_root: str = 'F:\\pose-estimation\\labels_all'
-    # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
     label_root: str = 'E:\\pose-estimation\\labels all' # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
     # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
     output_dir = 'E:\\pose-estimation\\output' # 'D:\\UofT\\code libs\\pose\\output'
