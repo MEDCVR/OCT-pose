@@ -87,12 +87,12 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
+    data_root: str = 'E:\\pose-estimation\\data' # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
     #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' # 
     
-    label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
+    label_root: str = 'E:\\pose-estimation\\labels all' # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
     # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
-    output_dir = 'D:\\UofT\\code libs\\pose\\output'
+    output_dir = 'E:\\pose-estimation\\output' # 'D:\\UofT\\code libs\\pose\\output'
     # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output'
 
     # For sim data
@@ -109,8 +109,11 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = 'D:\\UofT\\code libs\\pose\\checkpoints'
+    checkpoint_dir: str = 'E:\\pose-estimation\\checkpoints' # 'D:\\UofT\\code libs\\pose\\checkpoints'
     #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #
+
+    is_model_pretrained: bool = False
+    logging_enabled: bool = False
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
