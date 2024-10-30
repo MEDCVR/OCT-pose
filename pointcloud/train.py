@@ -152,7 +152,7 @@ if __name__ == '__main__':
     optimizer = optim.SGD(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay, momentum=0.9)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20, 50, 100], gamma=0.5)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20], gamma=0.1)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
