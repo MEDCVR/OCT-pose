@@ -8,13 +8,15 @@ import numpy as np
 
 class Trainer():
 
-    def __init__(self, config, model, optimizer, criterion, mm_per_vox, scheduler=None, metrics_func=None):
+    def __init__(self, config, model, optimizer, criterion, mm_per_vox, scheduler=None, metrics_func=None, wandb_run=None):
         self.config = config
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
         self.scheduler = scheduler
         self.metrics_func = metrics_func
+        self.wandb_run = wandb_run
+
         if self.metrics_func is not None:
             self.check_outputs = True
         else:
@@ -81,6 +83,15 @@ class Trainer():
 
         valid_loss = valid_running_loss/counter
         if self.check_outputs:
+
+            if self.wandb_run is not None:
+                self.wandb_run.log({
+                    f"val/loss": valid_loss,
+                    f"val/position_avg_dist_error": distances/counter,
+                    f"val/theta1_avg_error": wrist_angles/counter,
+                    f"val/theta2_avg_error": finger_angles/counter,
+                })
+
             return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss

@@ -153,6 +153,6 @@ if __name__ == '__main__':
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20, 50, 100], gamma=0.5)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
