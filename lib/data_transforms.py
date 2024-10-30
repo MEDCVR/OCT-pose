@@ -21,11 +21,11 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
     assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
 
     # Downsample the volume
@@ -35,8 +35,9 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
         xo, yo, zo = 0, 0, 0
 
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        # volume = volume[:28, :, :]
     else:
         volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
 
@@ -85,12 +86,13 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     volume_old_shape = volume.shape
 
     # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
     assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
+
 
     # Downsample the volume
     if config.random_downsample_offset:
@@ -98,13 +100,17 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     else:
         xo, yo, zo = 0, 0, 0
 
+    #print(volume.shape)
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        #print(volume.shape)
     else:
         volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
 
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+    # This is direct regression with no heatmap, the keypoints do not need to be scaled to volume
+    # keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
 
     # Apply augmentations
     for augmentation in augmentations:
@@ -113,6 +119,8 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     # V2V/Inception/ResNeXt requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
+
+    #print(volume.shape)
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
