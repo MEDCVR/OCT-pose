@@ -87,10 +87,12 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
+    data_root: str = 'F:\\pose-estimation\\data'
+    #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices'
     #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' # 
     
-    label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
+    label_root: str = 'F:\\pose-estimation\\labels_all'
+    # 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all'
     # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
     output_dir = 'D:\\UofT\\code libs\\pose\\output'
     # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output'
@@ -117,8 +119,8 @@ class BaseConfig(LocalConfig):
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
     checkpoint_interval: int = 50
 
-    epochs_num: int = 152
-    batch_size: int = 2
+    epochs_num: int = 202
+    batch_size: int = 16
     lr: float = 1e-4
     val_split: float = 0.1
     weight_decay: float = 1e-3

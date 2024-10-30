@@ -99,10 +99,10 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(trans.transform_MedNet_modified,
-                                          config=config, augmentations=augmentations, cube=True)
-    val_set.dataset.transform = partial(trans.transform_MedNet_modified,
-                                        config=config, augmentations=augmentations, cube=True)
+    train_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
+                                          augmentations=augmentations, cube=True)
+    val_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
+                                          augmentations=augmentations, cube=True)
     
 
     if config.mixup:
@@ -113,18 +113,19 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[0]
+    sample = train_set[80]
     #vis.visualize_point_cloud_tensor(sample['input'], None)
     #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
     vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    print('Visualized volume path:', sample['vol_path'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
-                              shuffle=False, num_workers=config.loader_num_workers, 
-                              collate_fn=None) #pc_util.collate_batch_torch)
+                              shuffle=True, num_workers=config.loader_num_workers, 
+                              collate_fn=None) 
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
-                            collate_fn=None) #pc_util.collate_batch_torch)
+                            collate_fn=None) 
 
     #######################################################################################
     # Model, criterion and optimizer
@@ -133,8 +134,8 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    model = MedNetMod.resnet101(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    saved_model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_101.pth'
+    model = MedNetMod.resnet200(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
+    saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
     load_backbone_weights(model, saved_model_path)
     model.cuda()
     example = train_set[0]
@@ -146,13 +147,12 @@ if __name__ == '__main__':
     print('Valid Data Size:', len(val_set))
     print('Volume shape:', example['input'].shape)
 
-
     # Train the network...
     model.cuda()
-    optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    optimizer = optim.SGD(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay, momentum=0.9)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20, 50, 100], gamma=0.5)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20], gamma=0.1)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     

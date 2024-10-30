@@ -16,7 +16,10 @@ def load_npy(data_path, downsample=False):
         vol_np = np.transpose(vol_np, (2, 0, 1))  # height, depth, width -> width, height, depth
 
     if downsample:
-        vol_np = vol_np[::7, ::7, ::7]
+        if vol_np.shape[0] == 28:
+            vol_np = vol_np[:, ::7, ::7]
+        else:
+            vol_np = vol_np[::7, ::7, ::7]
     vol_np = np.flip(vol_np, axis=1)
 
     vol_np = vol_np / 255.0
