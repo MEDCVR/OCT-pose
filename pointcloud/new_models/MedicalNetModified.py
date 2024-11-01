@@ -37,6 +37,29 @@ def downsample_basic_block(x, planes, stride, no_cuda=False):
 
     return out
 
+def multi_dim_softmax(tensor):
+    """
+    Applies softmax over the D, H, W dimensions of a 5D tensor.
+
+    Parameters:
+    - tensor (torch.Tensor): Input tensor of shape (batch_size, channels, D, H, W).
+
+    Returns:
+    - softmaxed_tensor (torch.Tensor): Tensor with softmax applied over D, H, W dimensions.
+    """
+    # Get the shape of the input tensor
+    batch_size, channels, D, H, W = tensor.shape
+
+    # Flatten the D, H, W dimensions into a single dimension
+    tensor_flat = tensor.view(batch_size, channels, -1)
+
+    # Apply softmax over the last dimension
+    softmax_flat = F.softmax(tensor_flat, dim=2)
+
+    # Reshape back to the original dimensions
+    softmaxed_tensor = softmax_flat.view(batch_size, channels, D, H, W)
+
+    return softmaxed_tensor
 
 class BasicBlock(nn.Module):
     expansion = 1
@@ -152,7 +175,7 @@ class ResNet(nn.Module):
             stride=1,
             padding=0
         )
-
+        self.sig = nn.Sigmoid()
         for m in self.modules():
             if isinstance(m, nn.Conv3d):
                 m.weight = nn.init.kaiming_normal(m.weight, mode='fan_out')
@@ -222,7 +245,7 @@ class ResNet(nn.Module):
         x = self.deconv_layers(x)
         x = self.final_layer(x)
 
-        return x
+        return multi_dim_softmax(x)
 
 def resnet10(**kwargs):
     """Constructs a ResNet-18 model.

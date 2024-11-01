@@ -13,7 +13,7 @@ from pointcloud.new_models.MedicalNetModified import resnet34
 from math import degrees
 from utils.vis_util import visualize_volume
 from utils.util import ensure_keypoints_within_OCT_vol
-from new_models.loss_funcs import FocalMSELoss
+from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
 
 def soft_argmax(voxels):
 	"""
@@ -80,8 +80,8 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 
 
 
-vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 18\\other_object+mirror\\1_preview.npy'
-label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\labels_all\\June 18\\other_object+mirror\\1.json'
+vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\data\\bot_1\\set1_1_artprev.npy'
+label_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
 
 
 volume = np.load(vol_path) / 255
@@ -112,6 +112,7 @@ ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
 keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
 
 heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=1)
+#heatmaps = pc_util.generate_3d_heatmap(keypoints_out, (56, 56, 56), sigma=1)
 
 #visualize_volume(volume, heatmaps=heatmaps)
 
@@ -127,7 +128,7 @@ print(keypoints_est)
 print(keypoints_est - keypoints_out)
 
 heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
-loss = FocalMSELoss(gamma=100)
+loss = WeightedMSELoss(weight=torch.tensor([1, 3]))
 
 print(loss(heatmaps[0], torch.zeros((56, 56, 56))))
 print(loss(heatmaps[0], heatmaps[1]))
