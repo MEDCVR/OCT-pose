@@ -136,7 +136,8 @@ if __name__ == '__main__':
 
     # Load the model
     model = MedNetMod.resnet200(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
+    saved_model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
+    #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
     load_backbone_weights(model, saved_model_path)
     model.cuda()
     example = train_set[0]
@@ -152,8 +153,8 @@ if __name__ == '__main__':
     model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = FocalMSELoss(gamma=100)
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [50, 150], gamma=0.2)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
+    criterion = torch.nn.MSELoss()
+    #scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [50, 150], gamma=0.2)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=None, wandb_run=None)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
