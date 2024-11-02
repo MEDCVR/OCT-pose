@@ -35,3 +35,42 @@ class FocalMSELoss(nn.Module):
             return loss.sum()
         else:  # 'none'
             return loss
+        
+
+
+class WeightedMSELoss(nn.Module):
+    def __init__(self, weight=None, reduction='mean'):
+        """
+        Weighted MSE Loss function.
+
+        Parameters:
+        - weight (torch.Tensor): A manual rescaling weight given to each class (positive and negative voxels).
+          Tensor of size 2: [weight_for_negative_class, weight_for_positive_class].
+        - reduction (str): Specifies the reduction to apply to the output:
+          'none' | 'mean' | 'sum'. Default is 'mean'.
+        """
+        super(WeightedMSELoss, self).__init__()
+        self.weight = weight
+        self.reduction = reduction
+
+    def forward(self, input, target):
+        # Compute the squared error
+        loss = (input - target) ** 2
+
+        if self.weight is not None:
+            # Create a weight tensor based on the target values
+            weight_map = torch.zeros_like(target)
+            weight_map[target == 0] = self.weight[0]  # Weight for negative class
+            weight_map[target > 0] = self.weight[1]   # Weight for positive class
+
+            # Apply the weights
+            loss = loss * weight_map
+
+        # Apply reduction
+        if self.reduction == 'mean':
+            return loss.mean()
+        elif self.reduction == 'sum':
+            return loss.sum()
+        else:  # 'none'
+            return loss
+
