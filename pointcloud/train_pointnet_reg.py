@@ -54,13 +54,13 @@ if __name__ == '__main__':
     print(asdict(config))
 
     # Uncomment below if you would like to use wandb (I don't know how to set this up)
-    run = wandb.init(
-        project="pose",
-        name=f"{'PointNet-Regress-KP' if config.keypoints else 'V2V Heatmap'} {config.date_time}",
-        config=asdict(config),
-        tags=["PointNet", "pretrained" if config.is_model_pretrained else "not pretrained"],
-        mode="online" if config.logging_enabled else "disabled",
-    )
+    #run = wandb.init(
+    #    project="pose",
+    #    name=f"{'PointNet-Regress-KP' if config.keypoints else 'V2V Heatmap'} {config.date_time}",
+    #    config=asdict(config),
+    #    tags=["PointNet", "pretrained" if config.is_model_pretrained else "not pretrained"],
+    #    mode="online" if config.logging_enabled else "disabled",
+    #)
 
     #######################################################################################
     # Data, transform, dataset and loader
@@ -149,6 +149,6 @@ if __name__ == '__main__':
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20], gamma=0.1)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=calc_errors_from_regr_kps, scheduler=scheduler, wandb_run=run)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=calc_errors_from_regr_kps, scheduler=scheduler, wandb_run=None)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
