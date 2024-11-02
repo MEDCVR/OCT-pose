@@ -13,6 +13,7 @@ from pointcloud.new_models.MedicalNetModified import resnet34
 from math import degrees
 from utils.vis_util import visualize_volume
 from utils.util import ensure_keypoints_within_OCT_vol
+from new_models.loss_funcs import FocalMSELoss
 
 def soft_argmax(voxels):
 	"""
@@ -37,6 +38,47 @@ def soft_argmax(voxels):
 	return coords
 
 
+def generate_3d_heatmap(shape, keypoint, sigma):
+    """
+    Generate a 3D normalized Gaussian heatmap centered on a keypoint.
+
+    Parameters:
+    - shape: Tuple of 3 integers (x_dim, y_dim, z_dim), the dimensions of the 3D voxel volume.
+    - keypoint: Tuple of 3 integers (x, y, z), the position of the keypoint in the voxel volume.
+    - sigma: Float, the standard deviation of the Gaussian distribution.
+
+    Returns:
+    - heatmap: 3D numpy array of shape `shape`, the normalized probability distribution.
+    """
+    # Create 3D grid of indices
+    x = np.arange(shape[0])
+    y = np.arange(shape[1])
+    z = np.arange(shape[2])
+    x_grid, y_grid, z_grid = np.meshgrid(x, y, z, indexing="ij")
+    
+    # Calculate squared distances from the keypoint
+    squared_distances = ((x_grid - keypoint[0]) ** 2 + 
+                         (y_grid - keypoint[1]) ** 2 + 
+                         (z_grid - keypoint[2]) ** 2)
+    
+    # Apply Gaussian function
+    heatmap = np.exp(-squared_distances / (2 * sigma ** 2))
+    
+    # Normalize to make it a probability distribution
+    heatmap /= np.sum(heatmap)
+    
+    return heatmap
+
+def generate_3d_heatmaps(shape, keypoints, sigma=1):
+	num_keypoints = keypoints.shape[0]
+	h_shape = (1, num_keypoints) + shape
+	h_shape = h_shape[1:]
+	heatmaps = np.zeros(h_shape)
+	for i in range(keypoints.shape[0]):
+		heatmaps[i, :] = generate_3d_heatmap(shape, keypoints[i, :], sigma=sigma)
+	return heatmaps
+
+
 
 vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 18\\other_object+mirror\\1_preview.npy'
 label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\labels_all\\June 18\\other_object+mirror\\1.json'
@@ -56,11 +98,39 @@ keypoints = keypoints / data_json["volume_size"] * old_vol_shape
 keypoints = ensure_keypoints_within_OCT_vol(keypoints, old_vol_shape, stepsize=1)
 
 # Transform keypoints and vol to visualize
-volume = volume[:, ::11, ::18] #output (28, 105, 106)
-volume = np.pad(volume, pad_width=((2, 2), (0, 0), (2, 2)))
-volume = volume[:, :-1, :]
-new_vol_shape = np.array(volume.shape)
-ratio = np.divide(new_vol_shape, old_vol_shape)
-keypoints_out = keypoints * ratio[None, :]
+volume = volume[:, ::21, ::35] #output (28, 55, 56)
+vol_shape_pre_pad = volume.shape
+x_pad = 14
+y_pad = 1
+z_pad = 0
+volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
+sigma = 1
+final_vol_shape = volume.shape
 
-visualize_volume(volume, keypoints_out)
+# Transform keypoints to match the new volumes shape
+ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
+keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+
+heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=1)
+
+#visualize_volume(volume, heatmaps=heatmaps)
+
+#heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
+#heatmaps = heatmaps.unsqueeze(dim=0)
+#keypoints_est = soft_argmax(heatmaps)
+keypoints_est = np.zeros(keypoints_out.shape)
+for i in range(keypoints_est.shape[0]):
+	keypoints_est[i, :] = pc_util.heatmap_to_keypoints(heatmaps[i, :], num_keypoints=1, sigma=1)
+
+print(keypoints_out)
+print(keypoints_est)
+print(keypoints_est - keypoints_out)
+
+heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
+loss = FocalMSELoss(gamma=100)
+
+print(loss(heatmaps[0], torch.zeros((56, 56, 56))))
+print(loss(heatmaps[0], heatmaps[1]))
+print(heatmaps[0].sum())
+
+n=1

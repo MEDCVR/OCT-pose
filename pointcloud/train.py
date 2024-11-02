@@ -35,6 +35,7 @@ import pointcloud.new_models.MedicalNet as MedNet
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
 import lib.data_transforms as trans
+from new_models.loss_funcs import FocalMSELoss
 
 
 
@@ -116,7 +117,7 @@ if __name__ == '__main__':
     sample = train_set[80]
     #vis.visualize_point_cloud_tensor(sample['input'], None)
     #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
-    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy()*100)
     print('Visualized volume path:', sample['vol_path'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
@@ -149,10 +150,10 @@ if __name__ == '__main__':
 
     # Train the network...
     model.cuda()
-    optimizer = optim.SGD(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay, momentum=0.9)
+    optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = torch.nn.MSELoss()
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [20], gamma=0.1)
+    criterion = FocalMSELoss(gamma=100)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [50, 150], gamma=0.2)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
     trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
     
