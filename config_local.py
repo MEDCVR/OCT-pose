@@ -10,24 +10,30 @@ def parse_args():
 
 
 # Local configuration for your machine
-# @dataclass(frozen=True)
-# class LocalConfig:
-#     is_local_dev: bool = True
-#
-#     data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"
-#     data_directory: str = "/Volumes/Crucial X9/pose-estimation/Gripper"
-#
-#     batch_size: int = 2
-#
-#     logging_enabled: bool = False
-
-# Remote configuration for the cluster training
 @dataclass(frozen=True)
 class LocalConfig:
-    is_local_dev: bool = False
+    is_local_dev: bool = True
 
-    data_directory: str = 'E:\\pose-estimation\\data'
+    data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"#
+    batch_size: int = 2
 
-    batch_size: int = 25
+    logging_enabled: bool = False
 
-    logging_enabled: bool = True
+# Remote configuration for the cluster training
+# @dataclass(frozen=True)
+# class LocalConfig:
+#     is_local_dev: bool = False
+#
+#     data_directory: str = 'E:\\pose-estimation\\data'
+#     label_root: str = 'E:\\pose-estimation\\labels_all'
+#     checkpoint_dir: str = 'E:\\pose-estimation\\saved_models'
+#     output_dir = 'E:\\pose-estimation\\output'
+#
+#     data_directory: str = '/home/polnirma/pose-estimation/data'
+#     label_root: str = '/home/polnirma/pose-estimation/labels_all'
+#     checkpoint_dir: str = '/home/polnirma/pose-estimation/saved_models'
+#     output_dir = '/home/polnirma/pose-estimation/output'
+#
+#     batch_size: int = 25
+#
+#     logging_enabled: bool = True
