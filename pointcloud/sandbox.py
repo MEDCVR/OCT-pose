@@ -14,8 +14,8 @@ from math import degrees
 from utils.vis_util import visualize_volume
 from utils.util import ensure_keypoints_within_OCT_vol
 from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
-from torchviz import make_dot
 import new_models.mednextv1.create_mednext_v1 as mednext
+from new_models.Attention_UNet3D.attention_unet_3d import UNet3D
 
 def soft_argmax(voxels):
 	"""
@@ -161,9 +161,14 @@ y = model(volume)
 make_dot(y.mean(), params=dict(model.parameters()))
 '''
 
-model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
+#model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
 
-tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
+
+
+model = UNet3D(in_channels=1, out_channels=6).cuda()
+
+tensor = torch.randn((1, 1, 32, 104, 112)).cuda()
+#out_tensor = model(tensor)
 tick = time.time()
 for i in range(50):
 	out_tensor = model(tensor)
