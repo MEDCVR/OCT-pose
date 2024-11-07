@@ -37,16 +37,16 @@ class BaseConfig(LocalConfig):
     is_data_real: bool = True  # real or synthetic data?
 
     # "ISMR OCT Data - Downsampled"
-    data_root: str = os.path.join(LocalConfig.data_directory, "STLs for real data pretraining")
+    data_root: str = LocalConfig.data_directory
 
-    downsample_factor: int = 2  # downsample by taking every n-th slice
+    downsample_factor: int = 8  # downsample by taking every n-th slice
     # Real-time OCT scanner will produce 28x1152x1936 volumes,
     # so we need the first dimension of our data to have 28 slices
     slices28: bool = True
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = f'./checkpoints/{model_type}-{date_time}'
+    checkpoint_dir: str = f'E:\\pose-estimation\\data{model_type}-{date_time}'
 
     # used when loading the pre-trained model. If you want to resume training, use resume_train above
     load_checkpoint: str = None

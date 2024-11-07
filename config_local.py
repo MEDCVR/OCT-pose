@@ -10,24 +10,24 @@ def parse_args():
 
 
 # Local configuration for your machine
-@dataclass(frozen=True)
-class LocalConfig:
-    is_local_dev: bool = True
-
-    data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"
-    data_directory: str = "/Volumes/Crucial X9/pose-estimation/Gripper"
-
-    batch_size: int = 2
-
-    logging_enabled: bool = False
-
-# # Remote configuration for the cluster training
 # @dataclass(frozen=True)
 # class LocalConfig:
-#     is_local_dev: bool = False
+#     is_local_dev: bool = True
 #
-#     data_directory: str = "/gpfs/space/home/zaliznyi/data/"
+#     data_directory: str = "/home/erik-fredin/code-libs/pose/ISMR OCT Data - Downsampled x7"
+#     data_directory: str = "/Volumes/Crucial X9/pose-estimation/Gripper"
 #
-#     batch_size: int = 25
+#     batch_size: int = 2
 #
-#     logging_enabled: bool = True
+#     logging_enabled: bool = False
+
+# Remote configuration for the cluster training
+@dataclass(frozen=True)
+class LocalConfig:
+    is_local_dev: bool = False
+
+    data_directory: str = 'E:\\pose-estimation\\data'
+
+    batch_size: int = 25
+
+    logging_enabled: bool = True
