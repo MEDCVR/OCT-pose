@@ -87,19 +87,17 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices' #'F:\\pose-estimation\\data' # 
-    #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice' # 
+    data_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data'
     
-    label_root: str = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels all' #'F:\\pose-estimation\\labels all' # 
-    # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\ISMR Data - 28 slice\\labels all'
-    output_dir = 'D:\\UofT\\code libs\\pose\\output'
-    # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output'
+    label_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all'
+
+    output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
 
     # For sim data
     sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
 
     output_channels: int = 6 if keypoints else 8
-    downsample_factor: int = 2 if is_data_real else 2
+    downsample_factor: int = 14 if is_data_real else 2
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
 
     # Data Parameters
@@ -109,7 +107,7 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models' #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #
+    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models' #
 
     is_model_pretrained: bool = False
     logging_enabled: bool = False
@@ -119,9 +117,9 @@ class BaseConfig(LocalConfig):
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
     checkpoint_interval: int = 20
 
-    epochs_num: int = 202
-    batch_size: int = 2
-    lr: float = 5e-5
+    epochs_num: int = 102
+    batch_size: int = 1
+    lr: float = 1e-4
     val_split: float = 0.1
     weight_decay: float = 1e-3
     num_boxes: float = 3

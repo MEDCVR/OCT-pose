@@ -35,7 +35,8 @@ import pointcloud.new_models.MedicalNet as MedNet
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
 import lib.data_transforms as trans
-from new_models.loss_funcs import FocalMSELoss
+from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
+from utils.napari_visualization_test import visualize_in_napari
 
 
 
@@ -101,9 +102,9 @@ if __name__ == '__main__':
     
 
     train_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
-                                          augmentations=augmentations, cube=True)
+                                          augmentations=augmentations, cube=False)
     val_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
-                                          augmentations=augmentations, cube=True)
+                                          augmentations=augmentations, cube=False)
     
 
     if config.mixup:
@@ -114,10 +115,12 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[80]
+    sample = train_set[30]
     #vis.visualize_point_cloud_tensor(sample['input'], None)
     #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
-    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy()*100)
+    #vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    
+    visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
     print('Visualized volume path:', sample['vol_path'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
@@ -135,9 +138,9 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    model = MedNetMod.resnet200(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    saved_model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
-    #'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
+    model = MedNetMod.resnet10(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
+    saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_10.pth'
+    #  'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
     load_backbone_weights(model, saved_model_path)
     model.cuda()
     example = train_set[0]
@@ -148,13 +151,15 @@ if __name__ == '__main__':
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
     print('Volume shape:', example['input'].shape)
+    
 
     # Train the network...
     model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
-    #scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [50, 150], gamma=0.2)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=None, wandb_run=None)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained')
+    print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
+    #trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained - 5Nov24')
     

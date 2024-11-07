@@ -14,6 +14,8 @@ from math import degrees
 from utils.vis_util import visualize_volume
 from utils.util import ensure_keypoints_within_OCT_vol
 from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
+from torchviz import make_dot
+import new_models.mednextv1.create_mednext_v1 as mednext
 
 def soft_argmax(voxels):
 	"""
@@ -80,10 +82,13 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 
 
 
-vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\data\\bot_1\\set1_1_artprev.npy'
-label_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
+vol_path = 'F:\\pose-estimation\\data\\July 5\\mirror+ofv\\1_preview.npy'
+#'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\data\\bot_1\\set1_1_artprev.npy'
+label_path = 'F:\\pose-estimation\\labels_all\\July 5\\mirror+ofv\\1.json'
+#'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
 
 
+'''
 volume = np.load(vol_path) / 255
 volume = volume.squeeze()
 volume = np.transpose(volume, (0, 2, 1))
@@ -111,8 +116,9 @@ final_vol_shape = volume.shape
 ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
 keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
 
-heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=1)
-#heatmaps = pc_util.generate_3d_heatmap(keypoints_out, (56, 56, 56), sigma=1)
+sigma = 3
+#heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=sigma)
+heatmaps = pc_util.generate_3d_heatmap(keypoints_out, (56, 56, 56), sigma=sigma)
 
 #visualize_volume(volume, heatmaps=heatmaps)
 
@@ -121,17 +127,47 @@ heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=1)
 #keypoints_est = soft_argmax(heatmaps)
 keypoints_est = np.zeros(keypoints_out.shape)
 for i in range(keypoints_est.shape[0]):
-	keypoints_est[i, :] = pc_util.heatmap_to_keypoints(heatmaps[i, :], num_keypoints=1, sigma=1)
+	keypoints_est[i, :] = pc_util.heatmap_to_keypoints(heatmaps[i, :], num_keypoints=1, sigma=sigma)
 
 print(keypoints_out)
 print(keypoints_est)
 print(keypoints_est - keypoints_out)
 
 heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
-loss = WeightedMSELoss(weight=torch.tensor([1, 3]))
+#loss = WeightedMSELoss(weight=torch.tensor([10, 1]))
+loss = torch.nn.MSELoss()
+#loss = FocalMSELoss(gamma=1)
 
-print(loss(heatmaps[0], torch.zeros((56, 56, 56))))
-print(loss(heatmaps[0], heatmaps[1]))
+print(loss(torch.zeros((56, 56, 56)), heatmaps[1]))
+print(loss(torch.ones((56, 56, 56))*heatmaps[1].mean(), heatmaps[1]))
+print(loss(heatmaps[4], heatmaps[1]))
+kps = np.array([[5, 5, 5],
+				[6, 6, 6]])
+hmaps = pc_util.generate_3d_heatmap(kps, (56, 56, 56), sigma=sigma)
+hmaps = torch.tensor(hmaps, dtype=torch.float32)
+print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
+
+#hmap1 = torch.tensor(generate_3d_heatmap((56, 56, 56), (5, 5, 5), sigma=sigma), dtype=torch.float32)
+#hmap2 = torch.tensor(generate_3d_heatmap((56, 56, 56), (6, 6, 6), sigma=sigma), dtype=torch.float32)
+#print(loss(hmap1, hmap2))
 print(heatmaps[0].sum())
 
-n=1
+model = MedNetMod.resnet152(sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).cuda()
+volume = torch.tensor(volume, dtype=torch.float32).cuda()
+volume = volume.unsqueeze(dim=0)
+volume = volume.unsqueeze(dim=0)
+y = model(volume)
+
+make_dot(y.mean(), params=dict(model.parameters()))
+'''
+
+model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
+
+tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
+tick = time.time()
+for i in range(50):
+	out_tensor = model(tensor)
+tock = time.time()
+
+print(out_tensor.shape)
+print('Time:', (tock - tick)/50)

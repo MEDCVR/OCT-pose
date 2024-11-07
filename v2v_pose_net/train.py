@@ -159,6 +159,7 @@ if __name__ == '__main__':
         val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
 
+
         # scheduler.step(val_epoch_loss)
         # scheduler.step()
         # run.log({"lr": scheduler.get_last_lr()[-1]})
