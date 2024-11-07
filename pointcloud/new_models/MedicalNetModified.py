@@ -245,7 +245,7 @@ class ResNet(nn.Module):
         x = self.deconv_layers(x)
         x = self.final_layer(x)
 
-        return multi_dim_softmax(x)
+        return x
 
 def resnet10(**kwargs):
     """Constructs a ResNet-18 model.

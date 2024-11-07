@@ -9,6 +9,7 @@ from numba import njit, prange
 import numpy as np
 from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
+import torch.nn as nn
 
 
 ############## Voxel functions (for e.g. MedNet) ######################
@@ -142,6 +143,35 @@ def heatmap_to_keypoints(heatmap, num_keypoints=None, threshold=None, window_siz
     
     return keypoints
 
+def heatmaps_to_keypoints(heatmaps, num_keypoints, sigma):
+    heatmaps = heatmaps.detach().cpu().numpy()
+    keypoints = np.zeros((num_keypoints, 3))
+    for i in range(num_keypoints):
+            keypoints[i, :] = heatmap_to_keypoints(heatmaps[i, :, :, :], num_keypoints=1, sigma=sigma)
+
+    return keypoints 
+
+def soft_argmax(voxels):
+	"""
+	Arguments: voxel patch in shape (batch_size, channel, H, W, depth)
+	Return: 3D coordinates in shape (batch_size, channel, 3)
+	"""
+	assert voxels.dim()==5
+	# alpha is here to make the largest element really big, so it
+	# would become very close to 1 after softmax
+	alpha = 1000.0 
+	N,C,H,W,D = voxels.shape
+	soft_max = nn.functional.softmax(voxels.view(N,C,-1)*alpha,dim=2)
+	soft_max = soft_max.view(voxels.shape)
+	indices_kernel = torch.arange(start=0,end=H*W*D).unsqueeze(0)
+	indices_kernel = indices_kernel.view((H,W,D))
+	conv = soft_max*indices_kernel
+	indices = conv.sum(2).sum(2).sum(2)
+	z = indices%D
+	y = (indices/D).floor()%W
+	x = (((indices/D).floor())/W).floor()%H
+	coords = torch.stack([x,y,z],dim=2)
+	return coords   
 
 def generate_3d_heatmap_norm(shape, keypoint, sigma):
     """

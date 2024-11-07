@@ -3,7 +3,9 @@ import zarr
 import dask.array as da
 import numpy as np
 import json
-
+import lib.data_transforms as trans
+from pointcloud.config import BaseConfig
+from dataclasses import dataclass
 
 def adjust_black_white_levels_dask(image: da.Array, black_threshold: int, white_threshold: int) -> da.Array:
     """Adjust black and white levels for contrast in dask array."""
@@ -88,17 +90,21 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
     if keypoints is not None:
         labels = create_keypoint_spheres(volume_data.shape, keypoints, radius=sphere_radius,
                                          scale_factors=scale_factors)
-        viewer.add_labels(labels, name='Keypoints', scale=scale_factors, opacity=0.5,
-                          color={0: 'red', 1: (1, 0.1, 0.3, 1)})
+        viewer.add_labels(labels, name='Keypoints', scale=scale_factors, opacity=0.5)
+                          #color={0: 'red', 1: (1, 0.1, 0.3, 1)})
 
     # Start the Napari viewer
     napari.run()
 
 
 # Example usage:
+@dataclass(frozen=True)
+class Config(BaseConfig):
+    pass
 if __name__ == "__main__":
-    data_root = 'E:\\pose-estimation\\data\\June 12\\other_objects\\2_preview.npy'
-    label_root = 'E:\\pose-estimation\\labels_all\\June 12\\other_objects\\2.json'
+    config = Config()
+    data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\ISMR\\bot_1\\set4_2_artprev.npy'
+    label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\ISMR\\bot_1\\set4_2.json'
 
     # Set black and white threshold for contrast adjustment
     black_threshold = 130
@@ -110,24 +116,32 @@ if __name__ == "__main__":
     data = np.flip(data, axis=1)
 
     # Remove noise in the volume
-    data[:, -10:, :] = 0  # Remove the noise at the top of volume
-    data[:, :60, :] = 0  # Remove the noise at the bottom of volume
+    #data[:, -10:, :] = 0  # Remove the noise at the top of volume
+    #data[:, :60, :] = 0  # Remove the noise at the bottom of volume
 
     # Load keypoints and adjust for the volume shape
     with open(label_root, "r") as f:
         data_json = json.load(f)
         keypoints = np.array(data_json["keypoints"])
         keypoints = keypoints / data_json["volume_size"] * data.shape
+    
+    #vol_dict = trans.transform_keypoints(data, keypoints, volume_path='', config=config, augmentations=[])
+    #keypoints = vol_dict[2]["keypoints"]
+    #data = vol_dict[0].detach().cpu().numpy().squeeze()
+    vol_dict = trans.transform_MedNet_modified(data, keypoints, '', config=config, augmentations=None, cube=False)
+    keypoints = vol_dict['keypoints']
+    data = vol_dict['input'].detach().cpu().numpy().squeeze()
 
     # Define scale factors based on your data properties
-    scaling_factors = (15.876 * 40, 13.481, 9.375)
-
+    scaling_factors = (1, 1, 1) #(15.876 * 40, 13.481, 9.375)
+    print('Vol_shape:', data.shape)
     # Visualize the volume with spherical keypoints in Napari
-    visualize_in_napari(
-        data,
-        keypoints=keypoints,
-        scale_factors=scaling_factors,
-        sphere_radius=200,
-        black_threshold=black_threshold,
-        white_threshold=white_threshold
-    )
+    visualize_in_napari(data, keypoints=keypoints)
+    #visualize_in_napari(
+    #    data,
+    #    keypoints=keypoints,
+    #    scale_factors=scaling_factors,
+    #    sphere_radius=200,
+    #    black_threshold=black_threshold,
+    #    white_threshold=white_threshold
+    #)

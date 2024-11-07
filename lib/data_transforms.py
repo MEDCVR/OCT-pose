@@ -167,7 +167,7 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
         y_pad = 1
         z_pad = 0
         volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
-        sigma = 1
+        sigma = 3
     else:
         volume = volume[:, ::11, ::18] #output (28, 105, 106)
         volume = volume[:, :-1, :]
@@ -176,7 +176,7 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
         y_pad = 0
         z_pad = 2
         volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (z_pad, z_pad)))
-        sigma = 2
+        sigma = 5
     
     final_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
@@ -186,13 +186,13 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
     
     # Generate the heatmap 
-    #heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
-    heatmap = pc_util.generate_3d_heatmaps_norm(final_vol_shape, keypoints_out, sigma=sigma)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
+    #heatmap = pc_util.generate_3d_heatmaps_norm(final_vol_shape, keypoints_out, sigma=sigma)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
         'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints,
+        'keypoints' : keypoints_out,
         'vol_path' : volume_path
     }
 
@@ -345,11 +345,12 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
         }
     else: 
         # Normalize keypoints from 0 to 1
-        keypoints = keypoints / vol_shape_orig[None, :]
-        target = keypoints.flatten()
+        keypoints_norm = keypoints / vol_shape_orig[None, :]
+        target = keypoints_norm.flatten()
 
         return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
                 'target' : torch.tensor(target, dtype=config.dtype).to(config.device),
+                'keypoints' : torch.tensor(keypoints, dtype=config.dtype).to(config.device),
                 "vol_path" : volume_path
                 }
 
