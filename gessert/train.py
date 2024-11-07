@@ -33,10 +33,10 @@ if __name__ == '__main__':
     print(asdict(config))
 
     run = wandb.init(
-        project="Pose Estimation using OCT ICRA 2025",
+        project="pose",
         name=f"{config.model_type} {config.date_time}",
         config=asdict(config),
-        tags=["Gessert"],
+        tags=["Gessert", config.model_type],
         mode="online" if config.logging_enabled else "disabled",
     )
 
