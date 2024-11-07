@@ -37,7 +37,7 @@ import utils.vis_util as vis
 import lib.data_transforms as trans
 from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
 from utils.napari_visualization_test import visualize_in_napari
-
+from pointcloud.new_models.Attention_UNet3D.attention_unet_3d import UNet3D
 
 
 
@@ -138,10 +138,12 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    model = MedNetMod.resnet10(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_10.pth'
+    model = UNet3D(in_channels=1, out_channels=6)
+    #model = MedNetMod.resnet10(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
+    #saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_10.pth'
     #  'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
-    load_backbone_weights(model, saved_model_path)
+    #load_backbone_weights(model, saved_model_path)
+    model.train()
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -154,7 +156,6 @@ if __name__ == '__main__':
     
 
     # Train the network...
-    model.cuda()
     optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
