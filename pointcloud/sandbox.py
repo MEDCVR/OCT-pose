@@ -82,13 +82,13 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 
 
 
-vol_path = 'F:\\pose-estimation\\data\\July 5\\mirror+ofv\\1_preview.npy'
+vol_path = 'E:\\pose-estimation\\data\\July 5\\mirror+ofv\\1_preview.npy'
 #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\data\\bot_1\\set1_1_artprev.npy'
-label_path = 'F:\\pose-estimation\\labels_all\\July 5\\mirror+ofv\\1.json'
+label_path = 'E:\\pose-estimation\\labels_all\\July 5\\mirror+ofv\\1.json'
 #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
 
 
-'''
+
 volume = np.load(vol_path) / 255
 volume = volume.squeeze()
 volume = np.transpose(volume, (0, 2, 1))
@@ -117,8 +117,9 @@ ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
 keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
 
 sigma = 3
+shape = (64, 64, 64) #(64, 64, 64) 
 #heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=sigma)
-heatmaps = pc_util.generate_3d_heatmap(keypoints_out, (56, 56, 56), sigma=sigma)
+heatmaps = pc_util.generate_3d_heatmap(keypoints_out, shape, sigma=sigma)
 
 #visualize_volume(volume, heatmaps=heatmaps)
 
@@ -138,12 +139,12 @@ heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
 loss = torch.nn.MSELoss()
 #loss = FocalMSELoss(gamma=1)
 
-print(loss(torch.zeros((56, 56, 56)), heatmaps[1]))
-print(loss(torch.ones((56, 56, 56))*heatmaps[1].mean(), heatmaps[1]))
+print(loss(torch.zeros(shape), heatmaps[1]))
+print(loss(torch.ones(shape)*heatmaps[1].mean(), heatmaps[1]))
 print(loss(heatmaps[4], heatmaps[1]))
 kps = np.array([[5, 5, 5],
 				[6, 6, 6]])
-hmaps = pc_util.generate_3d_heatmap(kps, (56, 56, 56), sigma=sigma)
+hmaps = pc_util.generate_3d_heatmap(kps, shape, sigma=sigma)
 hmaps = torch.tensor(hmaps, dtype=torch.float32)
 print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
 
@@ -152,22 +153,13 @@ print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
 #print(loss(hmap1, hmap2))
 print(heatmaps[0].sum())
 
-model = MedNetMod.resnet152(sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).cuda()
-volume = torch.tensor(volume, dtype=torch.float32).cuda()
-volume = volume.unsqueeze(dim=0)
-volume = volume.unsqueeze(dim=0)
-y = model(volume)
 
-make_dot(y.mean(), params=dict(model.parameters()))
-'''
+
 
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
+model = MedNetMod.resnet10(sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).cuda()
 
-
-
-model = UNet3D(in_channels=1, out_channels=6).cuda()
-
-tensor = torch.randn((1, 1, 32, 104, 112)).cuda()
+tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
 #out_tensor = model(tensor)
 tick = time.time()
 for i in range(50):
@@ -176,3 +168,8 @@ tock = time.time()
 
 print(out_tensor.shape)
 print('Time:', (tock - tick)/50)
+
+input_names = ["Input Volume"]
+output_names = ["Output Heatmap"]
+
+torch.onnx.export(model, tensor, "D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\mednetmod.onnx", input_names=input_names, output_names=output_names)

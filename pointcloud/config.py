@@ -87,9 +87,9 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data'
+    data_root: str = 'E:\\pose-estimation\\data'
     
-    label_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all'
+    label_root: str = 'E:\\pose-estimation\\labels_all'
 
     output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
 

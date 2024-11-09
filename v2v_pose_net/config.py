@@ -30,8 +30,7 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
 
     # "STLs for real data pretraining"
-    data_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data' 
-    #"/home/polnirma/pose-estimation/data/" #E:\\pose-estimation\\data"
+    data_root: str = "E:\\pose-estimation\\data"
 
     output_channels: int = 6 if keypoints else 8
 
@@ -42,7 +41,7 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 20
-    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\v2v_pose_net\\checkpoints\\V2V Full Dataset' #f'./checkpoints/{date_time}'
+    checkpoint_dir: str = f'./checkpoints/{date_time}'
 
     is_model_pretrained: bool = False
     logging_enabled: bool = False

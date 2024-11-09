@@ -23,7 +23,7 @@ from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
-
+import pointcloud.new_models.MedicalNetModified as MedNetMod
 
 #######################################################################################
 # Configurations
