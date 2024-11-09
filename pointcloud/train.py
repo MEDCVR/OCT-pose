@@ -38,7 +38,7 @@ import lib.data_transforms as trans
 from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
 from utils.napari_visualization_test import visualize_in_napari
 from pointcloud.new_models.Attention_UNet3D.attention_unet_3d import UNet3D
-
+from pointcloud.new_models.mednextv1 import create_mednext_v1
 
 
 
@@ -101,10 +101,10 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
-                                          augmentations=augmentations, cube=False)
-    val_set.dataset.transform = partial(trans.transform_MedNet_modified, config=config, 
-                                          augmentations=augmentations, cube=False)
+    train_set.dataset.transform = partial(trans.transform_MedNeXt, config=config, 
+                                          augmentations=augmentations, cube=True)
+    val_set.dataset.transform = partial(trans.transform_MedNeXt, config=config, 
+                                          augmentations=augmentations, cube=True)
     
 
     if config.mixup:
@@ -115,12 +115,12 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[30]
+    sample = train_set[50]
     #vis.visualize_point_cloud_tensor(sample['input'], None)
     #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
-    #vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
     
-    visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
+    #visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
     print('Visualized volume path:', sample['vol_path'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
@@ -138,7 +138,7 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    model = UNet3D(in_channels=1, out_channels=6)
+    model = create_mednext_v1.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S')
     #model = MedNetMod.resnet10(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
     #saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_10.pth'
     #  'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'

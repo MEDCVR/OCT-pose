@@ -17,9 +17,9 @@ def train_epoch(model, criterion, optimizer, train_loader, device=torch.device('
 
         if logger:
             logger(outputs, targets, extras, loss.item())
-    if logger:
+    #if logger:
         ## Eriks print statements (remove later)
-        print('Train Loss:', np.mean(logger.losses))
+        #print('Train Loss:', np.mean(logger.losses))
 
 
 def val_epoch(model, criterion, val_loader, device=torch.device('cuda'), dtype=torch.float, logger=None):
@@ -34,11 +34,11 @@ def val_epoch(model, criterion, val_loader, device=torch.device('cuda'), dtype=t
 
             if logger:
                 logger(outputs, targets, extras, loss.item())
-        if logger:
-            print('Valid Loss:', np.mean(logger.losses))
-            print('Keypoints pos. error:', np.mean(logger.position_errors))
-            print('Keypoints theta1 error:', np.mean(logger.theta1_errors))
-            print('Keypoints theta2 error:', np.mean(logger.theta2_errors))
+        #if logger:
+            #print('Valid Loss:', np.mean(logger.losses))
+            #print('Keypoints pos. error:', np.mean(logger.position_errors))
+            #print('Keypoints theta1 error:', np.mean(logger.theta1_errors))
+            #print('Keypoints theta2 error:', np.mean(logger.theta2_errors))
 
 
 def test_epoch(model, test_loader, result_collector, device=torch.device('cuda'), dtype=torch.float):
