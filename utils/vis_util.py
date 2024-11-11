@@ -6,6 +6,11 @@ from utils.preprocessing import adjust_black_white_levels
 import json
 from math import radians as rad
 from annotation.util import load_npy
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+import pointcloud.pcloud_util as pc_util
+from datasets.util import farthest_point_sample, pc_normalize
+
 
 def visualize_volume(vol_np_original: np.ndarray,
                      keypoints: np.ndarray | list = None, heatmaps: np.ndarray = None,
@@ -246,14 +251,76 @@ def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
 
     mlab.show()
 
-def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray = None):
+def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray = None, intensities : np.ndarray = None):
     mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
-    x, y, z = points.T
-    mlab.points3d(x, y, z, color=(0, 0, 1), mode='point')
+    x, y, z = points
+    if intensities is not None:
+        mlab.points3d(x, y, z, intensities, mode='point', scale_factor=0.1)
+    else:
+        mlab.points3d(x, y, z, color=(0, 0, 1), mode='point', scale_factor=0.1)
+    
     if keypoint_coordinates is not None:
         x_key, y_key, z_key = keypoint_coordinates.T
-        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=1.0, mode='sphere')
+        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=0.05, mode='sphere')
     mlab.show()
+
+def visualize_point_cloud_tensor(points: torch.tensor, keypoint_coordinates: torch.tensor = None, scale=None):
+    points = points.detach().cpu().numpy()
+    
+    if keypoint_coordinates is not None:
+        keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
+        keypoint_coordinates = np.reshape(keypoint_coordinates, (-1, 3))
+    
+    if scale is not None:
+        points = points * scale
+        if keypoint_coordinates is not None:
+            keypoint_coordinates = keypoint_coordinates * scale
+
+    visualize_point_cloud(points, keypoint_coordinates)
+
+def visualize_vector_field_with_point_cloud(points, vectors, keypoints=None):
+    """
+    Visualizes a 3D vector field together with a point cloud using Mayavi.
+
+    Parameters:
+    - points: Nx3 array of point coordinates
+    - vectors: Nx3 array of vector values
+    """
+    points = points.T
+    # Create a point cloud
+    mlab.points3d(points[:, 0], points[:, 1], points[:, 2], mode='point', scale_factor=0.1, color=(0, 0, 1))
+
+    # Normalize vectors for better visualization
+    #normalized_vectors = vectors / np.linalg.norm(vectors, axis=1)[:, np.newaxis]
+    normalized_vectors = vectors
+
+    # Create a quiver (vector field)
+    start_points = points
+    end_points = points + normalized_vectors * 0.1  # Scale vectors for better visibility
+
+    mlab.quiver3d(start_points[:, 0], start_points[:, 1], start_points[:, 2],
+                   normalized_vectors[:, 0], normalized_vectors[:, 1], normalized_vectors[:, 2],
+                   scale_factor=0.01, color=(1, 0, 0))
+    
+    # Visualize keypoints as well if given
+    if keypoints is not None:
+        x_key, y_key, z_key = keypoints.T
+        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=0.05, mode='sphere')
+
+    # Set axes and title
+    mlab.axes(xlabel='X', ylabel='Y', zlabel='Z')
+    mlab.title('3D Vector Field and Point Cloud')
+    
+    # Show the visualization
+    mlab.show()
+
+def visualize_pcheatmap_tensor(points : torch.tensor, heatmap : torch.tensor, keypoints : np.ndarray=None, keypoint_num : int = 3):
+    '''Visualizes a heatmap for point clouds'''
+    heatmap = heatmap.detach().cpu().numpy()
+    points = points.detach().cpu().numpy()
+    num_keypoints = int(heatmap.shape[1]/4)
+    visualize_point_cloud(points, keypoint_coordinates=keypoints, intensities=heatmap[:, keypoint_num])
+    visualize_vector_field_with_point_cloud(points, heatmap[:, num_keypoints+keypoint_num*3:num_keypoints+keypoint_num*3+3], keypoints)
 
 
 def visualize_stl(numpy_stl_mesh, keypoints=None):
@@ -322,17 +389,35 @@ if __name__ == "__main__":
     #         # visualize_volume(np_file_path, True)
 
     # Visualize sample volume instead 
-    vol_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/ISMR Volumes Downsample x7/side_1_downsample/set1_1.npy'
-    label_path = '/home/erik-fredin/code-libs/OpenPCDet/data/custom/labels all/side_1/set1_1.json'
+    vol_path = 'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\side_1\\set10_2_artprev.npy'
+    label_path = 'D:\\UofT\\code libs\\pose\Data\\ISMR OCT Data - 28 Slices\\labels all\\side_1\\set10_2.json'
 
     # Load volume
-    vol = load_npy(vol_path)
+    #vol = load_npy(vol_path)
+    volume = np.load(vol_path) / 255.0
+    volume = volume.squeeze()
+    volume = np.transpose(volume, (0, 2, 1))
+    volume = np.flip(volume, axis=1)
 
-    box_params = get_box_params_from_json(label_path)
+    #For point cloud
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::5, ::5]
+    vol_shape_ds = np.array(volume.shape)
+    point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set = point_set / vol_shape_ds[None, :]
     with open(label_path, "r") as f:
-        data_json = json.load(f)
-        keypoints = np.array(data_json["keypoints"])
+            data_json = json.load(f)
+            keypoints = np.array(data_json["keypoints"])
+            keypoints = keypoints / data_json["volume_size"]
+    
+    #box_params = get_box_params_from_json(label_path)
+    #with open(label_path, "r") as f:
+    #    data_json = json.load(f)
+    #    keypoints = np.array(data_json["keypoints"])
     
 
-    visualize_volume_with_bounding_boxes(vol, box_params)
-    #visualize_volume(vol, keypoints)
+    #visualize_volume_with_bounding_boxes(vol, box_params)
+    #visualize_volume(vol, keypoints=None)
+    visualize_point_cloud(point_set.T, keypoints)

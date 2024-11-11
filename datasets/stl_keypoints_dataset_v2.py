@@ -28,12 +28,18 @@ class STLKeypointsDataset(Dataset):
     def __getitem__(self, idx):
         stl_mesh, keypoints = self.get_stl(idx)
 
+        # Sys code is to suppress print outputs from function
+        text_trap = io.StringIO()
+        sys.stdout = text_trap
         volume = convert_stl_to_volume(stl_mesh, resolution=self.size)
-        assert self.size == 88
-        volume = trim_volume_to_size(volume, (56, 35, 88))
+        # now restore stdout function
+        sys.stdout = sys.__stdout__
+        
+        #assert self.size == 88
+        #volume = trim_volume_to_size(volume, (56, 35, 88))
         volume = remove_corner_cubes(volume)
-        if self.resize_to_cube:
-            volume = STLKeypointsDataset._resize(volume, self.size)
+        #if self.resize_to_cube:
+        #    volume = STLKeypointsDataset._resize(volume, self.size)
 
         keypoints = rescale_keypoints(keypoints, stl_mesh.min_, stl_mesh.max_, volume.shape)
 

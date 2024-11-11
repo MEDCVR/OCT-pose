@@ -30,25 +30,29 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
 
     # "STLs for real data pretraining"
-    data_root: str = os.path.join(LocalConfig.data_directory, "ISMR OCT Data - Downsampled")
+    data_root: str = "E:\\pose-estimation\\data"
 
     output_channels: int = 6 if keypoints else 8
-    downsample_factor: int = 2 if is_data_real else 2  # downsample by taking every n-th slice
-    # Real-time OCT scanner will produce 28x1152x1936 volumes,
+
+    # Real-time OCT scanner will produce (1, 28, 1936, 1152) volumes,
     # so we need the first dimension of our data to have 28 slices
     slices28: bool = True
+    downsample_factor: int = 15 if is_data_real else 2
 
     save_checkpoint: bool = True
-    checkpoint_per_epochs: int = 100
+    checkpoint_per_epochs: int = 20
     checkpoint_dir: str = f'./checkpoints/{date_time}'
+
+    is_model_pretrained: bool = False
+    logging_enabled: bool = False
 
     # used when loading the pre-trained model. If you want to resume training, use resume_train above
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
-    load_checkpoint: str = "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
+    load_checkpoint: str = None  # "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
 
     epochs_num: int = 500
-    # batch_size: int = 25 - defined in LocalConfig
+    batch_size: int = 1
     lr: float = 1e-5
     val_split: float = 0.2
     weight_decay: float = 0  # 1e-3
@@ -79,7 +83,7 @@ class BaseConfig(LocalConfig):
     # Applying pre-processing to the data takes a significant amount of time, so the training becomes slow.
     # cache_dir can be used to store the pre-processed data, so that it doesn't have to be re-calculated every time.
     # Note that it effectively doubles the disk space required for the data.
-    cache_dir: str = os.path.join(LocalConfig.data_directory, 'cache',
+    cache_dir: str = os.path.join(data_root, 'cache',
                                   f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
         if not is_data_real and not LocalConfig.is_local_dev else None
 

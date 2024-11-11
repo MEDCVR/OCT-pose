@@ -23,7 +23,7 @@ from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
-
+import pointcloud.new_models.MedicalNetModified as MedNetMod
 
 #######################################################################################
 # Configurations
@@ -37,10 +37,10 @@ if __name__ == '__main__':
     print(asdict(config))
 
     run = wandb.init(
-        project="Pose Estimation using OCT ICRA 2025",
+        project="pose",
         name=f"{'V2V' if config.keypoints else 'V2V Regression'} {config.date_time}",
         config=asdict(config),
-        tags=["V2V Pose Net"],
+        tags=["V2V Pose Net", "pretrained" if config.is_model_pretrained else "not pretrained"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -58,13 +58,12 @@ if __name__ == '__main__':
 
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root, labels_dir="all")
+        dataset = RealDataset(config.data_root)
     else:
         print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
         dataset = STLKeypointsDatasetV3(config.data_root)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
-    # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
@@ -150,13 +149,16 @@ if __name__ == '__main__':
         if config.keypoints else MetricsCalcRegression(run, "train")
     metrics_calc_val = MetricsCalcKeypoints(run, coordinate_adjuster, config.mixed_loss, "val") \
         if config.keypoints else MetricsCalcRegression(run, "val")
+
     for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
         train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
                     logger=metrics_calc_train if not config.mixup else None)
+
         metrics_calc_train.log_epoch()
 
         val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
         val_epoch_loss = metrics_calc_val.log_epoch()
+
 
         # scheduler.step(val_epoch_loss)
         # scheduler.step()

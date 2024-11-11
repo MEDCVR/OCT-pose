@@ -23,9 +23,9 @@ def spinner(value, label, low, high):
 
 def bbox_ui(num):
     return [
-        spinner(f'x{num}', f'X{num}', 0, 300),
-        spinner(f'y{num}', f'Y{num}', 0, 300),
-        spinner(f'z{num}', f'Z{num}', 0, 300),
+        spinner(f'x{num}', f'X{num}', -100, 400),
+        spinner(f'y{num}', f'Y{num}', 0, 400),
+        spinner(f'z{num}', f'Z{num}', -300, 400),
         Spring(springy=False, width=50),
         spinner(f'w{num}', f'Width{num}', 0, 300),
         spinner(f'h{num}', f'Height{num}', 0, 300),
@@ -309,11 +309,11 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\June 12\\occlusion+mirror+out_of_view"
-    data_path = os.path.join(dir_path, "1.npy")
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\July 11\\mirror"
+    data_path = os.path.join(dir_path, "10.npy")
     label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
-    model_path = 'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
+    model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 
                                   model_path=model_path, downsample=True)
     visualization.configure_traits()

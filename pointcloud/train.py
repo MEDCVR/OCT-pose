@@ -1,7 +1,7 @@
 import makepath
 import os
 import sys
-
+import time
 #sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dataclasses import dataclass, asdict
@@ -14,112 +14,33 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
 
-from models import build_network, model_fn_decorator
+#from models import build_network, model_fn_decorator
 from trainer import Trainer
-
-from config import BaseConfig, pcdet_cfg, DataConfig
-from real_dataset import PointCloudDataset
-from util import uniform_split
-#from keypoints.keypoint_calculations import calc_targets_np
-#from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
-#from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-#from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-import utils.pcloud_util as pc_util
+import config
+from config import BaseConfig
+#from real_dataset import PointCloudDataset
+from util import *
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints, flip_keypoints
 from mixup import Mixup
 #from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
+from datasets.real_dataset import PointCloudDataset, RealDataset
+from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
+from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
+from pointcloud.new_models.pointnet2_cls_msg import get_model as PointNet2Class
+import pointcloud.new_models.MedicalNetModified as MedNetMod
+import pointcloud.new_models.MedicalNet as MedNet
+import lib.metrics as metric_funcs
+import utils.vis_util as vis 
+import lib.data_transforms as trans
+from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
+from utils.napari_visualization_test import visualize_in_napari
+from pointcloud.new_models.Attention_UNet3D.attention_unet_3d import UNet3D
+from pointcloud.new_models.mednextv1 import create_mednext_v1
 
 
-'''
-def transform_regression(volume, keypoints, volume_path, config):
-    volume_old_shape = volume.shape
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None)
-    if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
-        volume = volume[:28, :, :]
-        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-    if config.random_flip:
-        volume, keypoints = flip_volume_and_keypoints(volume, keypoints)
-
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position
-    target[3:6] = orientation
-    target[6] = theta1
-    target[7] = theta2
-
-    return torch.from_numpy(volume), torch.from_numpy(target), {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-    }
-
-
-def transform_vox(volume, boxes, config, augmentations=None):
-    """Data transform for voxel-based detectors amoung the kitti models"""
-    volume_old_shape = volume.shape
-
-    if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), ::2, ::2]
-        volume = volume[:28, :, :]
-        # volume = zoom(volume, [28 / volume.shape[0], 1.0, 1.0], order=5)  # resize first dimension to 28 slices
-        boxes = pc_util.transform_bounding_boxes(boxes, volume_old_shape, volume.shape)
-
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    return {
-        "voxels" : torch.tensor(volume, dtype=config.dtype).to(config.device),
-        "target" : torch.tensor(boxes, dtype=config.dtype).to(config.device),
-        "voxel_num_points": volume.size
-    }
-'''
-def transform_pcloud(volume, boxes, config, data_config, augmentations=None):
-    """Data transformation for the point cloud format. This function
-        voxelizes point clouds in the format that PcDet wants. 
-        For now, this works better for the OpenPcDet model.
-
-        Parameters:
-        - Volume: nx4 point cloud data 
-        - boxes: boxes as numpy array
-        - config: Data config for PcDet models (not the regular config)
-        - augmentations: not really immplemented yet. 
-    """
-    voxel_size = data_config.voxel_size.tolist()
-    coors_range = data_config.point_cloud_range.tolist()
-    pcloud = torch.tensor(volume, dtype=config.dtype).to(config.device)
-    voxel, voxel_num_points = pc_util.voxelize_point_cloud(pcloud, voxel_size, coors_range, data_config.num_point_features, 5)
-    voxel_features, voxel_coords = pc_util.voxelize_points(volume, data_config.voxel_size, data_config.grid_size)
-    
-    # Voxel coords is oriented incorrectly, fix:
-    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
-    voxel_coords_new[:, 0] = voxel_coords[:, 2]
-    voxel_coords_new[:, 2] = voxel_coords[:, 0]
-
-
-    return {
-        "voxels": voxel.to(config.device),
-        "voxel_num_points": voxel_num_points.to(config.device),
-        "voxel_features": voxel_features.to(config.device),
-        "voxel_coords": voxel_coords_new.to(config.device),
-        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device),
-        "voxel_coords": voxel_coords_new.to(config.device),
-        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
-    }
-    
 
 ######################################################################################
 # Configurations
@@ -132,17 +53,16 @@ if __name__ == '__main__':
     config = Config()
     print(asdict(config))
 
-
-    # Load data config for Kitti Detectors
-    data_config = DataConfig()
-
-    #run = wandb.init(
-    #    project="Pose Estimation using OCT ICRA 2025",
-    #    name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
-    #    config=asdict(config),
-    #    tags=["synthetic-dataset", "V2V Pose Net"],
-    #    mode="online" if config.logging_enabled else "disabled",
-    #)
+    # Uncomment below if you would like to use wandb (I don't know how to set this up)
+    '''
+    run = wandb.init(
+        project="Pose Estimation using OCT ICRA 2025",
+        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
+        config=asdict(config),
+        tags=["synthetic-dataset", "V2V Pose Net"],
+        mode="online" if config.logging_enabled else "disabled",
+    )
+    '''
 
     #######################################################################################
     # Data, transform, dataset and loader
@@ -150,29 +70,24 @@ if __name__ == '__main__':
     # Data
     print('==> Preparing data ..')
 
-    if not os.path.exists(config.checkpoint_dir):
-        os.makedirs(config.checkpoint_dir)
+    #if not os.path.exists(config.checkpoint_dir):
+    #    os.makedirs(config.checkpoint_dir)
 
-
-    # Set the SPCONV_DEBUG_SAVE_PATH environment variable
-    os.environ['SPCONV_DEBUG_SAVE_PATH'] = '/home/microlab/Erik/pose/pointcloud'
-    os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
 
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = PointCloudDataset(config.data_root, labels_dir=config.label_root)
-
-
+    dataset = RealDataset(config.data_root, config.label_root)
+    
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
 
-    '''
+    
     augmentations = []
     if config.random_flip:
         augmentations.append(RandomFlip())
@@ -184,15 +99,13 @@ if __name__ == '__main__':
         augmentations.append(RandomContrast())
     if config.random_occlusion:
         augmentations.append(RandomOcclusion())
-    '''
-
-    train_set.dataset.transform = partial(transform_pcloud,
-                                          config=config, data_config=data_config, augmentations=None)
-    val_set.dataset.transform = partial(transform_pcloud,
-                                        config=config, data_config=data_config, augmentations=None)
     
-    # Set grid size in dataset config
-    #data_config.grid_size = np.array(train_set[0]['voxels'].squeeze().shape)
+
+    train_set.dataset.transform = partial(trans.transform_MedNeXt, config=config, 
+                                          augmentations=augmentations, cube=True)
+    val_set.dataset.transform = partial(trans.transform_MedNeXt, config=config, 
+                                          augmentations=augmentations, cube=True)
+    
 
     if config.mixup:
         mixup = Mixup(config.mixup_alpha)
@@ -200,18 +113,23 @@ if __name__ == '__main__':
     else:
         collate = None
 
-    torch.cuda.empty_cache()
-    torch.autograd.set_detect_anomaly(True)
 
-    train_set[0]
+    # Visualize an example as sanity check
+    sample = train_set[50]
+    #vis.visualize_point_cloud_tensor(sample['input'], None)
+    #vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
+    vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
+    
+    #visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
+    print('Visualized volume path:', sample['vol_path'])
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
-                              shuffle=False, num_workers=config.loader_num_workers, 
-                              collate_fn=pc_util.collate_batch_torch)
+                              shuffle=True, num_workers=config.loader_num_workers, 
+                              collate_fn=None) 
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
-                            collate_fn=pc_util.collate_batch_torch)
+                            collate_fn=None) 
 
     #######################################################################################
     # Model, criterion and optimizer
@@ -219,8 +137,13 @@ if __name__ == '__main__':
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
-    # TODO: Load Kitti Models
-    model = build_network(model_cfg=pcdet_cfg.MODEL, num_class=len(pcdet_cfg.CLASS_NAMES), dataset=data_config)
+    # Load the model
+    model = create_mednext_v1.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S')
+    #model = MedNetMod.resnet10(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
+    #saved_model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_10.pth'
+    #  'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedicalNet_pytorch_files2\\pretrain\\resnet_200.pth'
+    #load_backbone_weights(model, saved_model_path)
+    model.train()
     model.cuda()
     example = train_set[0]
     #visualize_tensor_volume_with_bounding_boxes(example['volume'], example['target'])
@@ -229,14 +152,15 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    print('Volume shape:', example['voxels'].shape)
-
+    print('Volume shape:', example['input'].shape)
+    
 
     # Train the network...
-    model.cuda()
-    optimizer = optim.Adam(params=model.parameters(), lr=config.lr)
-    criterion = torch.nn.SmoothL1Loss()
-    trainer = Trainer(config, model, optimizer, criterion, data_config.grid_size)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'VoxelRCNN')
-    
+    optimizer = optim.Adam(params=model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    #criterion = pc_util.pcheatmap_loss
+    criterion = torch.nn.MSELoss()
+    print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=None, scheduler=scheduler, wandb_run=None)
+    #trainer.train(train_loader, train_set, val_loader, val_set, 'Medical Net Mod Cubic Pretrained - 5Nov24')
     

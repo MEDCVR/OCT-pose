@@ -169,3 +169,83 @@ def measure_inference_time(model):
     total_end_time = time.time()
     print(f"Total Execution Time: {total_end_time - total_start_time}")
     print(f"Execution Time Average: {time_accum / (num_samples - 1)}")
+
+
+def check_if_kp_within_axis_bounds(kp, axis, vol_shape):
+
+    return kp[axis] < vol_shape[axis] and kp[axis] > 0
+
+def check_if_kp_within_multi_axes_bounds(kp, axes, vol_shape, exhaustive_check=False):
+
+    if exhaustive_check:
+        out_of_view_axes = []
+        for i in range(len(axes)):
+            current_axis = axes[i]
+            if not check_if_kp_within_axis_bounds(kp, current_axis, vol_shape):
+                out_of_view_axes.append(current_axis)
+        return tuple(out_of_view_axes)
+    else:
+        for i in range(len(axes)):
+            current_axis = axes[i]
+            if not check_if_kp_within_axis_bounds(kp, current_axis, vol_shape):
+                return False
+        
+        return True
+
+def translate_keypoint_into_vol(kp_out, kp_link, out_of_view_axes, vol_shape, stepsize=0.5):
+    '''
+    Moves a keypoint that is out of the field of view of the oct volume
+    along a links axis until it is within view. 
+
+    Parameters:
+    - kp_out: the keypoint that is outside of the field of view 
+    - kp_link: the other keypoint on the same link as kp_out. This
+    keypoint must be in the OCT volumes field of view
+    - vol_shape: (tuple) shape of volume
+    - out_of_view_axes: tuple containing axes along which the keypoint is outside of 
+    the field of view. 
+    '''
+
+    link = kp_link - kp_out
+    link_length = np.linalg.norm(link)
+    unit_link = link/link_length
+
+    trans_dist = 0
+    while trans_dist < link_length:
+        trans_dist += stepsize
+        l = unit_link * trans_dist
+        kp_out_new = kp_out + l
+
+        if len(out_of_view_axes) == 1:
+            if check_if_kp_within_axis_bounds(kp_out_new, int(out_of_view_axes[0]), vol_shape):
+                return kp_out_new    
+        else:
+            if check_if_kp_within_multi_axes_bounds(kp_out_new, out_of_view_axes, vol_shape):
+                return kp_out_new
+    
+    raise Exception("The keypoint could not be translated into the OCT's field of view. Please \
+                    double check that the other keypoint on the same link is within the field of view")
+
+
+def ensure_keypoints_within_OCT_vol(keypoints, vol_shape, stepsize=0.5):
+    '''Checks if keypoints are within OCT volumes field of view. If one or more
+        are not, those keypoints are translated along their links axis until they are. 
+        This assumes that each link of the magbot has at least one keypoint that 
+        is within the field of view of the OCT volume. 
+    '''
+
+    for i in range(keypoints.shape[0]):
+        keypoint = keypoints[i, :]
+
+        out_of_view_axes = check_if_kp_within_multi_axes_bounds(keypoint, (0, 1, 2), vol_shape, exhaustive_check=True)
+        if len(out_of_view_axes) > 0:
+            if i % 2 == 0:
+                kp_link = keypoints[i+1, :]
+            else:
+                kp_link = keypoints[i-1, :]
+            
+            keypoints[i, :] = translate_keypoint_into_vol(keypoint, kp_link, out_of_view_axes, vol_shape, stepsize)
+
+    return keypoints
+        
+

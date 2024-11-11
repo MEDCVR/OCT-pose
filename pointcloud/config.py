@@ -55,7 +55,7 @@ pcdet_cfg_path : str = '/home/microlab/Erik/pose/pointcloud/cfg files/voxel_rcnn
 pcdet_cfg = EasyDict()
 pcdet_cfg.ROOT_DIR = (Path(__file__).resolve().parent / '../').resolve()
 pcdet_cfg.LOCAL_RANK = 0
-cfg_from_yaml_file(pcdet_cfg_path, pcdet_cfg)
+#cfg_from_yaml_file(pcdet_cfg_path, pcdet_cfg)
 
 
 class DataConfig():
@@ -87,26 +87,41 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = '/home/microlab/Erik/pose/Data/custom/points'
-    label_root: str = '/home/microlab/Erik/pose/Data/custom/labels'
+    data_root: str = 'E:\\pose-estimation\\data'
+    
+    label_root: str = 'E:\\pose-estimation\\labels_all'
+
+    output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
+
+    # For sim data
+    sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
 
     output_channels: int = 6 if keypoints else 8
-    downsample_factor: int = 2 if is_data_real else 2
+    downsample_factor: int = 14 if is_data_real else 2
     slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
+
+    # Data Parameters
+    size_voxels = np.array([200, 124, 300])
+    size_mm = np.array([17.43, 10.83, 26.14])
+    vox2mm = np.divide(size_mm, size_voxels)
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = f'./checkpoints/{date_time}'
+    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models' #
+
+    is_model_pretrained: bool = False
+    logging_enabled: bool = False
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
+    checkpoint_interval: int = 20
 
-    epochs_num: int = 500
-    # batch_size: int = 25 - defined in LocalConfig
-    lr: float = 1e-5
-    val_split: float = 0.2
-    weight_decay: float = 0  # 1e-3
+    epochs_num: int = 102
+    batch_size: int = 1
+    lr: float = 1e-4
+    val_split: float = 0.1
+    weight_decay: float = 1e-3
     num_boxes: float = 3
 
     coordinate_adjuster_scale_factor: float = 1.2

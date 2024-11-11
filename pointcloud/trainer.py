@@ -8,13 +8,15 @@ import numpy as np
 
 class Trainer():
 
-    def __init__(self, config, model, optimizer, criterion, mm_per_vox, scheduler=None, metrics_func=None):
+    def __init__(self, config, model, optimizer, criterion, mm_per_vox, scheduler=None, metrics_func=None, wandb_run=None):
         self.config = config
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
         self.scheduler = scheduler
         self.metrics_func = metrics_func
+        self.wandb_run = wandb_run
+
         if self.metrics_func is not None:
             self.check_outputs = True
         else:
@@ -36,12 +38,12 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                #image, target = data['voxels'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
-                target = data['gt_boxes']
+                input, target = data['input'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
+                #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
                 #with torch.cuda.amp.autocast(enabled=True):
-                outputs = self.model(data)               
+                outputs = self.model(input)               
                 loss = self.criterion(outputs, target)
                 train_running_loss += loss.item()
 
@@ -50,7 +52,6 @@ class Trainer():
             
         train_loss = train_running_loss/counter
         return train_loss
-
 
 
     def __validate(self, dataloader, dataset):
@@ -67,21 +68,30 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                image, target = data['voxels'].to(self.config.device), data['target'].to(self.config.device)
+                points, target, keypoints = data['input'].to(self.config.device), data['target'].to(self.config.device), data['keypoints'].to(self.config.device)
 
-                outputs = self.model(image)
+                outputs = self.model(points)
                 
                 loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, target, self.mm_per_vox)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, keypoints, self.mm_per_vox)
                     distances += d_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err
 
         valid_loss = valid_running_loss/counter
         if self.check_outputs:
+
+            if self.wandb_run is not None:
+                self.wandb_run.log({
+                    f"val/loss": valid_loss,
+                    f"val/position_avg_dist_error": distances/counter,
+                    f"val/theta1_avg_error": wrist_angles/counter,
+                    f"val/theta2_avg_error": finger_angles/counter,
+                })
+
             return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss
@@ -114,14 +124,14 @@ class Trainer():
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
             else:
-                val_epoch_loss = self.__validate(valid_loader, valid_data, check_outputs=False)
+                val_epoch_loss = self.__validate(valid_loader, valid_data)
             
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
             print(f"Train Loss: {train_epoch_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
-                print('Distance Error:', d_err, 'mm')
+                print('Keypoint Distance Error:', d_err, 'mm')
                 print('Theta1 Error', a1_err, 'degrees')
                 print('Theta2 Error:', a2_err, 'degrees')
 

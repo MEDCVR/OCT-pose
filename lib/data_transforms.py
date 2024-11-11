@@ -2,23 +2,30 @@ import os
 
 import numpy as np
 import torch
-
+from datasets.util import farthest_point_sample, pc_normalize
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
 from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
+import pointcloud.pcloud_util as pc_util
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import ensure_keypoints_within_OCT_vol
 
 
 def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     volume_old_shape = volume.shape
 
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    # (added by Erik, remove if this causes issues)
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
     # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
     assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
 
     # Downsample the volume
@@ -28,8 +35,9 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
         xo, yo, zo = 0, 0, 0
 
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        # volume = volume[:28, :, :]
     else:
         volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
 
@@ -78,12 +86,13 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     volume_old_shape = volume.shape
 
     # If the data is synthetic, apply the following preprocessing to make it more realistic
-    volume = synthetic_to_real(
-        volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-        config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-        cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    )
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
     assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
+
 
     # Downsample the volume
     if config.random_downsample_offset:
@@ -91,13 +100,17 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     else:
         xo, yo, zo = 0, 0, 0
 
+    #print(volume.shape)
     if config.slices28:
-        volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:28, :, :]
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        #print(volume.shape)
     else:
         volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
 
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+    # This is direct regression with no heatmap, the keypoints do not need to be scaled to volume
+    # keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
 
     # Apply augmentations
     for augmentation in augmentations:
@@ -106,6 +119,8 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
     # V2V/Inception/ResNeXt requires the input volume size to be divisible by 8
     volume = pad_volume_until_divisible_by(volume, 8)
     volume = volume[np.newaxis, :]
+
+    #print(volume.shape)
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
@@ -123,3 +138,306 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
         "theta2": theta2,
         "volume_size": volume.shape[-3:],
     }
+
+
+
+
+############# Erik's data transforms #########################
+
+
+def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Change volume shape to downsample with and height, and ensure that each
+    # dimension is divisible by 8. The final shape of the volume is
+    # (1, 32, 104, 112)
+    old_vol_shape = volume.shape
+    if cube:
+        volume = volume[:, ::21, ::35] #output (28, 55, 56)
+        vol_shape_pre_pad = volume.shape
+        x_pad = 14
+        y_pad = 1
+        z_pad = 0
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
+        sigma = 3
+    else:
+        volume = volume[:, ::11, ::18] #output (28, 105, 106)
+        volume = volume[:, :-1, :]
+        vol_shape_pre_pad = volume.shape
+        x_pad = 2
+        y_pad = 0
+        z_pad = 2
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (z_pad, z_pad)))
+        sigma = 5
+    
+    final_vol_shape = volume.shape
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
+    #heatmap = pc_util.generate_3d_heatmaps_norm(final_vol_shape, keypoints_out, sigma=sigma)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'keypoints' : keypoints_out,
+        'vol_path' : volume_path
+    }
+
+def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Change volume shape to downsample with and height, and ensure that each
+    # dimension is divisible by 8. The final shape of the volume is
+    # (1, 32, 104, 112)
+    old_vol_shape = volume.shape
+    if cube:
+        volume = volume[:, ::18, ::30] #output (28, 64, 65)
+        volume = volume[:, :, :-1]
+        vol_shape_pre_pad = volume.shape
+        x_pad = 18
+        y_pad = 0
+        z_pad = 0
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
+        sigma = 3
+    else:
+        volume = volume[:, ::12, ::20] #output (28, 96, 97)
+        volume = volume[:, :, :-1]
+        vol_shape_pre_pad = volume.shape
+        x_pad = 2
+        y_pad = 0
+        z_pad = 2
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (0, 0)))
+        sigma = 3
+    
+    final_vol_shape = volume.shape
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
+    #heatmap = pc_util.generate_3d_heatmaps_norm(final_vol_shape, keypoints_out, sigma=sigma)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'keypoints' : keypoints_out,
+        'vol_path' : volume_path
+    }
+
+
+def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
+        v2v pose net. 
+    '''
+
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Change volume shape to downsample with and height, and ensure that each
+    # dimension is divisible by 8. The final shape of the volume is
+    # (1, 32, 104, 112)
+    old_vol_shape = np.array(volume.shape)
+    if cube:
+        volume = volume[:, ::21, ::35] #output (28, 55, 56)
+        vol_shape_pre_pad = volume.shape
+        x_pad = 14
+        y_pad = 1
+        z_pad = 0
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
+    else:
+        volume = volume[:, ::11, ::18] #output (28, 105, 106)
+        volume = volume[:, :-1, :]
+        vol_shape_pre_pad = volume.shape
+        x_pad = 2
+        y_pad = 0
+        z_pad = 2
+        volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (z_pad, z_pad)))
+    final_vol_shape = np.array(volume.shape)
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match MedNets output shape
+    # The original mednet will generate an output 1/4 the size of the input
+    mednet_out_shape = tuple([dim // 4 for dim in final_vol_shape])
+    ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
+    # These keypoints are going to be in the final vol's shape
+    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+    # While these keypoints are going to be in the output shape of the mednet
+    keypoints_out = keypoints_out * np.divide(mednet_out_shape, final_vol_shape)[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'keypoints' : keypoints,
+        'vol_path' : volume_path
+    }
+
+
+
+def transform_kitti_vox(volume, boxes, config, data_config, augmentations=None):
+    """Data transformation for the kitti models. This function
+        voxelizes point clouds in the format that PcDet wants. 
+        For now, this works better for the OpenPcDet model.
+
+        Parameters:
+        - Volume: nx4 point cloud data 
+        - boxes: boxes as numpy array
+        - config: Data config for PcDet models (not the regular config)
+        - augmentations: not really immplemented yet. 
+    """
+    voxel_size = data_config.voxel_size.tolist()
+    coors_range = data_config.point_cloud_range.tolist()
+    pcloud = torch.tensor(volume, dtype=config.dtype).to(config.device)
+    voxel, voxel_num_points = pc_util.voxelize_point_cloud(pcloud, voxel_size, coors_range, data_config.num_point_features, 5)
+    voxel_features, voxel_coords = pc_util.voxelize_points(volume, data_config.voxel_size, data_config.grid_size)
+    
+    # Voxel coords is oriented incorrectly, fix:
+    voxel_coords_new = torch.tensor(voxel_coords, dtype=torch.float32)
+    voxel_coords_new[:, 0] = voxel_coords[:, 2]
+    voxel_coords_new[:, 2] = voxel_coords[:, 0]
+
+
+    return {
+        "voxels": voxel.to(config.device),
+        "voxel_num_points": voxel_num_points.to(config.device),
+        "voxel_features": voxel_features.to(config.device),
+        "voxel_coords": voxel_coords_new.to(config.device),
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).to(config.device),
+        "voxel_coords": voxel_coords_new.to(config.device),
+        "gt_boxes": torch.tensor(boxes, dtype=torch.float32).cuda()
+    }
+
+def normalize_pcloud(pcloud, workspace_size):
+    '''Normalize point cloud based on size of OCT workspace'''
+    return pcloud / workspace_size[None, :]
+
+
+def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None, regress_pose_directly=False):
+    '''Transformation function for regression-based pointnet++ model
+        Params:
+        - Volume: voxel volume with shape (D, H, W)
+        - Keypoints: ndarray of keypoints with shape (num_keypoints, 3)
+        - augmentations: data augmentation, this is not used here
+        - regress_pose_directly: if true, this will create a target tensor containing the pose params, 
+        including x,y, z position, joint angles and orientation. If False, this function create a target conisiting
+        of keypoints.
+    '''
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Convert the voxel volume to a list of points with shape (3, N),
+    # Where N is the number of points.
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::5, ::5]
+    vol_shape_ds = np.array(volume.shape)
+    point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    # Change npoints below depending on how many points in point cloud
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set = point_set / vol_shape_ds[None, :]
+    point_set = np.transpose(point_set, (1, 0))
+    
+    volume_old_shape = config.size_voxels
+
+    #normalize keypoints
+    keypoints = keypoints.reshape((-1, 3))
+    
+    if regress_pose_directly:
+        # Convert keypoints to mm first
+        ratio = np.divide(config.size_mm, vol_shape_orig)
+        keypoints = keypoints / ratio[None, :]
+        position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+        # For target, normalize stuff
+        target = np.zeros(8, dtype=np.float64)
+        target[:3] = position / config.size_mm
+        target[3:6] = orientation 
+        target[6] = theta1 / 90
+        target[7] = theta2 / 90
+
+        return {
+            "input" : torch.tensor(point_set, dtype=torch.float32),
+            "target" : torch.tensor(target, dtype=torch.float32),
+            "keypoints": keypoints,
+            "position": position,
+            "orientation": orientation,
+            "theta1": theta1,
+            "theta2": theta2,
+            "vol_path" : volume_path
+        }
+    else: 
+        # Normalize keypoints from 0 to 1
+        keypoints_norm = keypoints / vol_shape_orig[None, :]
+        target = keypoints_norm.flatten()
+
+        return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+                'target' : torch.tensor(target, dtype=config.dtype).to(config.device),
+                'keypoints' : torch.tensor(keypoints, dtype=config.dtype).to(config.device),
+                "vol_path" : volume_path
+                }
+
+
+def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
+    
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+    
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # Convert volume shape 
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::5, ::5]
+    vol_shape_ds = np.array(volume.shape)
+    point_set = pc_util.convert_volume_to_pcloud(volume, 0.6)
+    npoints = 13000
+    point_set = farthest_point_sample(point_set, npoints)
+    point_set = point_set / vol_shape_ds[None, :]
+    
+    
+    volume_old_shape = config.size_voxels
+
+    #normalize keypoints
+    keypoints = keypoints.reshape((-1, 3))
+    keypoints = keypoints / vol_shape_orig[None, :]
+
+    # Generate Heatmap    
+    heatmap = pc_util.calc_pcheatmaps(point_set, keypoints, k=100, r=1/4)
+
+    point_set = np.transpose(point_set, (1, 0))
+    return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
+            'target' : torch.tensor(heatmap, dtype=config.dtype).to(config.device),
+            'keypoints' : keypoints,
+            'vol_path' : volume_path
+            }
