@@ -42,12 +42,9 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     raise ValueError(f"Reached max iterations {max_iterations}")
 
 
-def generate_low_and_high_res_keypoint(mesh, keypoints, volume_shape, volume, target_size):
-    high_res_shape = (1096 // 4, 1152 // 4, 1936 // 4)
-    volume_high_res = np.zeros(high_res_shape)
+def generate_keypoints(mesh, keypoints, volume_shape, volume, target_size):
 
     keypoints_28 = rescale_keypoints(keypoints, mesh.min_, mesh.max_, np.array(volume_shape) - 1)
-    keypoints_1096 = rescale_keypoints(keypoints, mesh.min_, mesh.max_, np.array(volume_high_res.shape) - 1)
 
     # Cut out the parts outside the target volume
     volume_start_coord_28 = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_,
@@ -58,15 +55,7 @@ def generate_low_and_high_res_keypoint(mesh, keypoints, volume_shape, volume, ta
              volume_start_coord_28[2]:volume_start_coord_28[2] + target_size[2]]
     keypoints_28 -= volume_start_coord_28
 
-    ## REPEAT FOR HIGH RES VOLUME
-    volume_start_coord_1096 = rescale_keypoints([[0, 0, 0]], mesh.min_, mesh.max_,
-                                                np.array(volume_high_res.shape) - 1)[0].astype(np.int32)
-    volume_high_res = volume_high_res[volume_start_coord_1096[0]:volume_start_coord_1096[0] + high_res_shape[0],
-                      volume_start_coord_1096[1]:volume_start_coord_1096[1] + high_res_shape[1],
-                      volume_start_coord_1096[2]:volume_start_coord_1096[2] + high_res_shape[2]]
-    keypoints_1096 -= volume_start_coord_1096
-
-    return keypoints_28, keypoints_1096 * 4
+    return keypoints_28
 
 
 def trim_volume(volume, target_shape=(28, 1152, 1936)):
@@ -93,13 +82,13 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
 
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
 
-    keypoints_28, keypoints_1096 = generate_low_and_high_res_keypoint(mesh, keypoints, volume.shape, volume, target_size)
+    keypoints_28 = generate_keypoints(mesh, keypoints, volume.shape, volume, target_size)
 
     # Volume can be slightly higher sometimes depending on pose of gripper in volume, where part of it goes outside.
     # But keypoints are always inside the volume. So we trim the volume to the target size.
     volume = trim_volume(volume, target_shape=target_size)
     print("Trimmed Volume shape: ", volume.shape)
-    return volume, keypoints_28, keypoints_1096
+    return volume, keypoints_28
 
 
 def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time, commit_hash):
@@ -147,10 +136,9 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
-    volume, keypoints, keypoints_1096 = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
+    volume, keypoints = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
     print(volume.shape)
     print(keypoints)
-    print("Keypoints 1096: ", keypoints_1096)
 
     # Visualize voxel volume
     # volume = np.repeat(volume, 8, axis=0) this is mainly for scaling the 28 slices up so its easier to visualize
@@ -163,7 +151,6 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
         json.dump({
             "keypoints": keypoints.tolist(),
-            "keypoints_1096": keypoints_1096.tolist(),
             "volume_size": target_size.tolist(),
             "origin": gripper_origin.tolist(),
             "translation": np.array([x, y, z]).tolist(),
@@ -176,8 +163,8 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
 
 
 if __name__ == '__main__':
-    input_dir = "E:/Github/pose/CAD/STLs Raw/"
-    output_dir = "E:/Github/pose/CAD/STLs Raw/"
+    input_dir = "/home/medcvr/nirmal/STLs Raw/"
+    output_dir = "/home/medcvr/nirmal/STLs Raw/"
     num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
     target_size = calc_volume_size(1936)  # generated volume size
     # datetime and commit hash are written into metadata for data lineage/provenance.
