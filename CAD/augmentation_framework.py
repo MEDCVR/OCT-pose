@@ -141,9 +141,12 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     print(keypoints)
 
     # Visualize voxel volume
-    # volume = np.repeat(volume, 8, axis=0) this is mainly for scaling the 28 slices up so its easier to visualize
+    # volume = np.repeat(volume, 8, axis=0) # this is mainly for scaling the 28 slices up so its easier to visualize
+    # volume = volume[::, ::8, ::8]
     # keypoints[:, 0] *= 8
-    visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    # keypoints[:, 1] /= 8
+    # keypoints[:, 2] /= 8
+    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
 
     # Save the volume and metadata
     with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
