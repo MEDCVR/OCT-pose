@@ -5,7 +5,7 @@ import os
 from scipy.ndimage import gaussian_filter1d
 
 # Path to the directory containing the OCT volumes
-data_folder = "/media/medcvr/Crucial X9/Raising Gripper - June 12/raising_gripper"
+data_folder = "/home/medcvr/nirmal/Raising Gripper - June 12/raising_gripper"
 
 # List all .npy files in the directory
 volume_files = sorted([f for f in os.listdir(data_folder) if f.startswith("gripper_preview_") and f.endswith(".npy")])
@@ -27,13 +27,32 @@ for file in volume_files:
 # Step 2: Calculate an averaged height profile across all volumes
 avg_height_profile = np.mean(height_profiles, axis=0)  / 255
 
+# Define the ranges to interpolate
+ranges = [
+    (1, 276),
+    (493, 660),
+    (1014, 1150)
+]
+
+# Function to apply linear interpolation within specified ranges
+def linear_interpolate_ranges(arr, ranges):
+    arr_copy = arr.copy()  # Make a copy to avoid modifying the original array
+    
+    for start, end in ranges:
+        # Get the value before the range and after the range
+        start_value = arr_copy[start - 1]
+        end_value = arr_copy[end + 1]
+        
+        # Create interpolated values for the range
+        interpolated_values = np.linspace(start_value, end_value, end - start + 1)
+        
+        # Replace the range in the array with interpolated values
+        arr_copy[start:end + 1] = interpolated_values
+        
+    return arr_copy
+
 # Remove elements from index 1 to 276, 493 to 660, and 1014 to 1150
-avg_height_profile = np.concatenate((
-    avg_height_profile[:1],        # Keep from start to index 1
-    avg_height_profile[277:493],   # Keep from index 277 to 492
-    avg_height_profile[661:1014],  # Keep from index 661 to 1013
-    avg_height_profile[1151:]      # Keep from index 1151 to end
-))
+avg_height_profile = linear_interpolate_ranges(avg_height_profile, ranges)
 
 # Print the updated array
 print(avg_height_profile)

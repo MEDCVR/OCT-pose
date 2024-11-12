@@ -148,7 +148,7 @@ def signal_loss_depthwise_V1(volume, threshold=0.8, base_attenuation_rate=0.1, d
 
     return attenuated_volume
 
-def signal_loss_depthwise_V2(volume, I0 = 114.5, alpha = 0.000405, random_factor=0.05):
+def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor=0.05):
     """
     Apply depthwise signal loss to the synthetic 3D OCT volume using an exponential decay model 
     fitted using empirical model.
@@ -178,11 +178,20 @@ def signal_loss_depthwise_V2(volume, I0 = 114.5, alpha = 0.000405, random_factor
     for i in range(num_depth_slices):
         # Apply decay across the height (rows) of the B-scan
         for j in range(height):
-            decay_factor = np.exp(-alpha_randomized * j*80)  # Apply exponential decay for the j-th row
-            volume[i, j, :] *= decay_factor  # Apply decay to all pixels in this row
-            print(decay_factor)
+            
+            if j < 1014//8:
+                decay_factor = np.exp(-alpha_randomized * j * 8)  # Apply exponential decay for the j-th row
+                volume[i, j, :] *= decay_factor  # Apply decay to all pixels in this row
+            
+            else:
+                # Linear decay to zero from index 1014 to 1150
+                start_decay_value = np.exp(-alpha_randomized * 1014 * 8)  # The decay factor at index 1014
+                decay_factor = start_decay_value * (1 - (j - 1014) / (1150 - 1014))  # Linear decay to zero
+            
+            print(j, decay_factor)
+
         # After the decay, multiply by I0_randomized to scale the signal
-        #volume[i, :, :] *= I0_randomized  # Apply I0 to the entire B-scan
+        volume[i, :, :] *= I0_randomized  # Apply I0 to the entire B-scan
     
     # Optionally, normalize or clip values if they go out of range (e.g., for visual display)
     volume = np.clip(volume, 0, 1)  # Ensure the volume is within the range [0, 1]
