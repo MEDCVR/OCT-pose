@@ -101,7 +101,8 @@ HINT: You can connect to the remote machine (cluster node) using VS Code, so you
   
 ## Additional Materials  
   
-- The OCT volume from the OCT machine comes to us as ***(1, 1096, 1936, 1152)*** for this project
+- The OCT dataset was collected from the OCT machine with shape of ***(1, 1096, 1936, 1152)***.
+- But the input to the models will be preview OCT volumes of shape ***(1, 28, 1936, 1152)*** which contains 28 evenly spaced B-scans
     - The 1 refers to intensity values (but the OCT machine can provide phase values too)
     - **1096** is the number of B-scans/Slices (**Depth**) with 15.9 um spacing between them
     - **1936** is the number of A-scans (**WIDTH**) with 13.5 um spacing between them
