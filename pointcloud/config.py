@@ -7,9 +7,10 @@ import numpy as np
 #import git
 import torch
 import torch.backends.cudnn as cudnn
-from config_local import LocalConfig, parse_args
+from pointcloud.config_local import LocalConfig, parse_args, ModelZoo, RegressOutput
 import yaml
 from easydict import EasyDict
+
 
 
 def merge_new_config(config, new_config):
@@ -74,7 +75,7 @@ class BaseConfig(LocalConfig):
     #commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
     device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype: torch.dtype = torch.float
+    dtype: torch.dtype = torch.float32
 
     args = parse_args()
     resume_train: bool = args.resume >= 0
@@ -87,57 +88,28 @@ class BaseConfig(LocalConfig):
     keypoints: bool = True
 
     # "STLs for real data pretraining"
-    data_root: str = 'E:\\pose-estimation\\data'
+    data_root: str = LocalConfig.data_directory
     
-    label_root: str = 'E:\\pose-estimation\\labels_all'
+    label_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all'
 
-    output_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\output' #'D:\\UofT\\code libs\\pose\\output'
+    output_dir = os.path.join(os.getcwd(), 'pointcloud/output/') 
 
     # For sim data
     sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
 
-    output_channels: int = 6 if keypoints else 8
-    downsample_factor: int = 14 if is_data_real else 2
-    slices28: bool = True  # Real-time OCT scanner will produce 28x1152x1936 volumes
-
     # Data Parameters
-    size_voxels = np.array([200, 124, 300])
     size_mm = np.array([17.43, 10.83, 26.14])
-    vox2mm = np.divide(size_mm, size_voxels)
 
     save_checkpoint: bool = True
-    checkpoint_per_epochs: int = 100
-    checkpoint_dir: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models' #'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models' #
-
-    is_model_pretrained: bool = False
-    logging_enabled: bool = False
-
-    # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
-    # ./checkpoints/keypoints-157x164x277/epoch14.pth
+    checkpoint_dir: str = os.path.join(os.getcwd(), f'pointcloud/saved_models/') 
     load_checkpoint: str = None #"./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
     checkpoint_interval: int = 20
 
-    epochs_num: int = 102
-    batch_size: int = 1
-    lr: float = 1e-4
+    # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
+    # ./checkpoints/keypoints-157x164x277/epoch14.pth
+
     val_split: float = 0.1
-    weight_decay: float = 1e-3
-    num_boxes: float = 3
-
-    coordinate_adjuster_scale_factor: float = 1.2
-
-    # Mixed Loss is only supported for the keypoints model.
-    # It enables the model to predict not only the heatmap but also the keypoints (coordinates).
-    # Then, the loss is calculated as a combination (mix) of the heatmap loss and the keypoint loss.
-    mixed_loss: bool = False and keypoints
-    softargmax_softmax_temperature_init: float = 1000.0
-    one_hot_heatmap: bool = False and mixed_loss
-    heatmap_weight: float = 1.0
-    keypoint_weight: float = 0.0
-    position_weight: float = 0.0
-    orientation_weight: float = 0.0
-    theta1_weight: float = 0.0
-    theta2_weight: float = 0.0
+    weight_decay: float = 0 #1e-3
 
     # Preprocessing to make data more realistic
     remove_bright_voxels: bool = True and not is_data_real
@@ -154,14 +126,13 @@ class BaseConfig(LocalConfig):
     # Data Augmentation
     random_flip: bool = True
     random_shift: bool = False
-    random_intensity: bool = False
-    random_contrast: bool = False
-    random_occlusion: bool = False
-    random_downsample_offset: bool = False
-
+    random_intensity: bool = True
+    random_contrast: bool = True
+    random_occlusion: bool = True
+    random_downsample_offset: bool = True
+    
     mixup: bool = False
     mixup_alpha: float = 0.2
-
     ## Point Cloud Model config 
     
     def __post_init__(self):

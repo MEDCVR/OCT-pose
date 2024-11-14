@@ -11,6 +11,8 @@ import os
 import lib.data_transforms as trans
 from functools import partial
 from new_models.loss_funcs import WeightedMSELoss
+import new_models.mednextv1.create_mednext_v1 as mednext
+
 
 def test_and_plot_single_sample(vol_path, label_path, model, transform):
     """ Check heatmap generateion for a single sample and plot the results. 
@@ -38,26 +40,36 @@ def test_and_plot_single_sample(vol_path, label_path, model, transform):
     loss = WeightedMSELoss(weight=torch.tensor([1, 10]))
     print('Loss:', loss(heatmaps_est, vol_dict['target']))
     heatmaps_est = heatmaps_est.detach().cpu()
-    keypoints_est = pc_util.soft_argmax(heatmaps_est)
+    heatmaps_est = heatmaps_est.squeeze()
+    keypoints_est = pc_util.heatmaps_to_keypoints(heatmaps_est, 6, sigma=3) #pc_util.soft_argmax(heatmaps_est)
     keypoints_gt = vol_dict['keypoints']
 
+    np.set_printoptions(suppress=True)
+    keypoints_est = keypoints_est.squeeze()
     print('Estimated keypoints:')
     print(keypoints_est)
     print('Ground Truth keypoints:')
     print(keypoints_gt)
+    
+    print('Keypoint distance error:')
+    for i in range(keypoints_est.shape[0]):
+        print(np.linalg.norm(keypoints_est[i, :] - keypoints_gt[i, :]))
 
-    #heatmaps_est -= torch.ones(heatmaps_est.shape)*heatmaps_est.min()
-    #heatmaps_est = torch.divide(heatmaps_est, heatmaps_est.max())
+    visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy())
+
     
 
-    visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy()[1:, :, :, :])
-
-    
-
-def eval_on_test_data(data_root, label_root, model):
+def eval_on_test_data(set, model):
     """ Evaluate a model on an entire test dataset, printing
         all relevant metrics. 
     """
+    for i in range(len(set)):
+        current_set = set[i]
+        vol, keypoints_mm, trans_dict = current_set['volume'], current_set['keypoints_mm'], current_set['trans_dict']
+
+        
+    
+    return
 
 # Configurations
 @dataclass(frozen=True)
@@ -67,15 +79,16 @@ class Config(BaseConfig):
 
 if __name__ == '__main__':
     config = Config()
-    vol_path = 'F:\\pose-estimation\\data\\July 17\\other_object\\3_preview.npy'
-    label_path = 'F:\\pose-estimation\\labels_all\\July 17\\other_object\\3.json'
-    model_name = 'Medical Net Mod Cubic Pretrained - 3Nov24_60.pth'
+    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\July 2\\other_object+mirror\\12_preview.npy'
+    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\July 2\\other_object+mirror\\12.json'
+    model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\MedNeXt - 11Nov24_320.pth'
 
-    model = MedNetMod.resnet200(shortcut_type='B', sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).to(config.device)
-    saved_model = torch.load(os.path.join(config.checkpoint_dir, model_name))
+    torch.manual_seed(0)
+    model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S')
+    saved_model = torch.load(model_path)
     model.load_state_dict(saved_model['model_state_dict'])
     model.to(config.device)
     model.eval()
 
-    transform = partial(trans.transform_MedNet_modified, config=config, augmentations=None, cube=True)
+    transform = partial(trans.transform_MedNeXt, config=config, augmentations=None, cube=True)
     test_and_plot_single_sample(vol_path, label_path, model, transform)

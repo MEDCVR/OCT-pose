@@ -4,7 +4,7 @@ import torch
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 import numpy as np
-
+import os
 
 class Trainer():
 
@@ -16,8 +16,7 @@ class Trainer():
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run
-
-        if self.metrics_func is not None:
+        if metrics_func is not None:
             self.check_outputs = True
         else:
             self.check_outputs = False
@@ -68,15 +67,15 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                points, target, keypoints = data['input'].to(self.config.device), data['target'].to(self.config.device), data['keypoints'].to(self.config.device)
+                input, target, metrics_dict = data['input'].to(self.config.device), data['target'].to(self.config.device), \
+                                            data["metrics_dict"]
 
-                outputs = self.model(points)
-                
+                outputs = self.model(input)
                 loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, keypoints, self.mm_per_vox)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     distances += d_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err
@@ -107,6 +106,10 @@ class Trainer():
             self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
+
+        save_dir = os.path.join(os.path.join(self.config.checkpoint_dir, savename, self.config.date_time))
+        if not os.path.exists(save_dir):
+            os.mkdir(save_dir)
 
         train_loss = []
         val_loss = []
@@ -145,9 +148,10 @@ class Trainer():
                             'model_state_dict': self.model.state_dict(),
                             'optimizer_state_dict': self.optimizer.state_dict(),
                             'loss': self.criterion,
-                            }, self.config.checkpoint_dir + '/' + savename + '_' + str(epoch) + '.pth')
+                            }, save_dir + '/' + savename + '_' + str(epoch) + '.pth')
             
-        
+        if not os.path.exists(self.config.output_dir):
+            os.mkdir(self.config.output_dir)
         # loss plots
         plt.figure(figsize=(10, 7))
         plt.plot(train_loss, color='orange', label='train loss')
@@ -155,7 +159,7 @@ class Trainer():
         plt.xlabel('Epochs')
         plt.ylabel('Loss')
         plt.legend()
-        plt.savefig(f"{self.config.output_dir}/loss_{savename}.png")
+        plt.savefig(f"{self.config.output_dir}/loss_{savename + self.config.date_time}.png")
 
         if self.check_outputs:
             plt.figure(2)
@@ -170,7 +174,7 @@ class Trainer():
             plt.xlabel('Epochs')
             plt.ylabel('Angular Error (degrees)')
             plt.legend()
-            plt.savefig(f"{self.config.output_dir}/metrics_{savename}.png")
+            plt.savefig(f"{self.config.output_dir}/metrics_{savename + self.config.date_time}.png")
 
         plt.show()
 

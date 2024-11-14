@@ -2,7 +2,7 @@ import csv
 
 import matplotlib.pyplot as plt
 import numpy as np
-
+import torch
 from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 from math import acos, degrees
@@ -300,14 +300,14 @@ def calc_errs_regression(outputs, targets, size_mm):
 
 
 #####--------------------- Keypoints related metrics --------------------------------------
-def get_keypoint_errors(output, target, size_mm):
+def get_keypoint_errors(output, target):
     # Calculate estimated position and joint angles
 
     if len(target.shape) == 1:
         output = output.reshape((-1, 3))
         target = target.reshape((-1, 3))
-    output *= size_mm
-    target *= size_mm
+    
+
     # Calc average keypoint distance
     pos_err = np.linalg.norm(output - target, axis=1)
     pos_err = np.mean(pos_err)
@@ -324,18 +324,45 @@ def get_keypoint_errors(output, target, size_mm):
     
     return pos_err, theta1_err, theta2_err
 
+def convert_keypoints_vox2mm(keypoints_vox, metrics_dict):
+    '''Converts keypoints in voxel format back to mm
+    '''
+    transl = metrics_dict['trans_pad'][0]
+    ratio = metrics_dict["vox2mm_ratio"][0]
+    kps_vox_pre_pad = keypoints_vox - np.ones((keypoints_vox.shape[0], 3)) * transl[None, :]
+    return kps_vox_pre_pad * ratio[None, :]
 
-def calc_errors_from_regr_kps(outputs, targets, size_mm):
+
+def detach_dict_to_numpy(dict):
+    """Detaches each item in dictionary to numpy"""
+
+    for key in dict:
+        item = dict[key]
+        if torch.is_tensor(item):
+            if item.is_cuda:
+                item = item.detach().cpu().numpy()
+            else:
+                item = item.detach().numpy()
+            if len(item.shape) == 1 and len(item) == 1:
+                item = float(item)
+            dict[key] = item
+
+    return dict
+
+def calc_errors_from_regr_kps(outputs, metrics_dict):
     '''Calculate errors using keypoints'''
     # Detach stuff to numpy
     b = outputs.shape[0]
     outputs = outputs.detach().cpu().numpy()
-    targets = targets.detach().cpu().numpy()
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    keypoints_gt_mm = metrics_dict['keypoints_mm']
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
     for i in range(b):
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(outputs[i, :], targets[i, :], size_mm)
+        keypoints_est_vox = outputs[i].reshape((-1, 3))
+        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox[i, :], metrics_dict)
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[i, :])
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
@@ -344,22 +371,20 @@ def calc_errors_from_regr_kps(outputs, targets, size_mm):
     return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 
 
-def calc_error_from_heatmap(output, keypoints_gt, size_mm):
+def calc_error_from_heatmap(output, metrics_dict):
     '''Calculates errors for a (voxel based) heatmap'''
     output = output.detach().cpu().numpy()
-    keypoints_gt = keypoints_gt.detach().cpu().numpy()
-
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    keypoints_gt_mm = metrics_dict['keypoints_mm']
     batch_size, kps, sx, sy, sz = output.shape
-
+    
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
     for b in range(batch_size):
-        keypoints_est = np.zeros((kps, 3))
-        for k in range(kps):
-            keypoints_est[k, :] = pc_util.heatmap_to_keypoints(output[b, k, :, :, :], num_keypoints=1, sigma=0.75)
-        scale = np.divide(np.array([sx, sy, sz]), size_mm)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est, keypoints_gt[b, :, :], scale)
+        keypoints_est_vox = pc_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=metrics_dict["sigma"])
+        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[b, :, :])
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
@@ -389,7 +414,7 @@ def calc_error_from_pcheatmap_kps(points, outputs, keypoints, size_mm):
 
 
 
-#####--------------------- Bounding box related metrics --------------------------------------
+#####--------------------- Bounding box related metrics (OLD!!) --------------------------------------
 
 
 def metrics_box_coords(output_pos, output_dirs, target_pos, target_dirs, mm2vox_ratio):

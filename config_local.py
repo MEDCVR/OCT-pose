@@ -19,6 +19,8 @@ class LocalConfig:
 
     logging_enabled: bool = False
 
+    
+
 # Remote configuration for the cluster training
 # @dataclass(frozen=True)
 # class LocalConfig:

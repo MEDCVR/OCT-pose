@@ -145,7 +145,7 @@ def transform_regression(volume, keypoints, volume_path, config, augmentations):
 ############# Erik's data transforms #########################
 
 
-def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentations=None):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
@@ -160,7 +160,7 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
     old_vol_shape = volume.shape
-    if cube:
+    if config.cube:
         volume = volume[:, ::21, ::35] #output (28, 55, 56)
         vol_shape_pre_pad = volume.shape
         x_pad = 14
@@ -192,11 +192,19 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
         'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints_out,
-        'vol_path' : volume_path
+        'vol_path' : volume_path,
+        'metrics_dict' : {
+            'keypoints' : keypoints_out,
+            'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
+            'vol_path' : volume_path,
+            'trans_pad' : np.array([x_pad, y_pad, z_pad]),
+            "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
+            "sigma" : sigma 
+            }
+        
     }
 
-def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
@@ -211,7 +219,7 @@ def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
     old_vol_shape = volume.shape
-    if cube:
+    if config.cube:
         volume = volume[:, ::18, ::30] #output (28, 64, 65)
         volume = volume[:, :, :-1]
         vol_shape_pre_pad = volume.shape
@@ -244,28 +252,33 @@ def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
         'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints_out,
-        'vol_path' : volume_path
+        'vol_path' : volume_path,
+        'metrics_dict' : {
+            'keypoints' : keypoints_out,
+            'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
+            'vol_path' : volume_path,
+            'trans_pad' : np.array([x_pad, y_pad, z_pad]),
+            "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
+            "sigma" : sigma 
+            }
     }
 
 
-def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None, cube=False):
+def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
         v2v pose net. 
     '''
-
     # If some keypoints are outside of FoV of OCT vol, translate them into vol
     keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
-
     # Change volume shape to downsample with and height, and ensure that each
     # dimension is divisible by 8. The final shape of the volume is
     # (1, 32, 104, 112)
     old_vol_shape = np.array(volume.shape)
-    if cube:
+    if config.cube:
         volume = volume[:, ::21, ::35] #output (28, 55, 56)
         vol_shape_pre_pad = volume.shape
         x_pad = 14
@@ -292,14 +305,22 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None,
     # While these keypoints are going to be in the output shape of the mednet
     keypoints_out = keypoints_out * np.divide(mednet_out_shape, final_vol_shape)[None, :]
     
+    sigma = 3
     # Generate the heatmap 
-    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=3)
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=sigma)
 
     return {
         'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
         'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
-        'keypoints' : keypoints,
-        'vol_path' : volume_path
+        'vol_path' : volume_path,
+        'metrics_dict' : {
+            'keypoints' : keypoints_out,
+            'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
+            'vol_path' : volume_path,
+            'trans_pad' : np.array([x_pad, y_pad, z_pad]),
+            "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
+            "sigma" : sigma 
+            }
     }
 
 
@@ -342,7 +363,7 @@ def normalize_pcloud(pcloud, workspace_size):
     return pcloud / workspace_size[None, :]
 
 
-def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None, regress_pose_directly=False):
+def transform_PointNet_regression(volume, keypoints, volume_path, config, augmentations=None):
     '''Transformation function for regression-based pointnet++ model
         Params:
         - Volume: voxel volume with shape (D, H, W)
@@ -373,7 +394,7 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
     #normalize keypoints
     keypoints = keypoints.reshape((-1, 3))
     
-    if regress_pose_directly:
+    if config.regress_output == 1:
         # Convert keypoints to mm first
         ratio = np.divide(config.size_mm, vol_shape_orig)
         keypoints = keypoints / ratio[None, :]
@@ -402,8 +423,13 @@ def transform_PointNet_regression(volume, keypoints, volume_path, config, augmen
 
         return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
                 'target' : torch.tensor(target, dtype=config.dtype).to(config.device),
-                'keypoints' : torch.tensor(keypoints, dtype=config.dtype).to(config.device),
-                "vol_path" : volume_path
+                'vol_path' : volume_path,
+                'metrics_dict' : {
+                    'keypoints_vox' : torch.tensor(keypoints, dtype=config.dtype).to(config.device),
+                    'keypoints_mm' : keypoints * np.divide(config.size_mm, vol_shape_orig)[None, :],
+                    'trans_pad' : np.array([0, 0, 0]),
+                    "vox2mm_ratio" : config.size_mm,
+                }
                 }
 
 
@@ -439,5 +465,10 @@ def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmenta
     return {'input' : torch.tensor(point_set, dtype=config.dtype).to(config.device),
             'target' : torch.tensor(heatmap, dtype=config.dtype).to(config.device),
             'keypoints' : keypoints,
-            'vol_path' : volume_path
-            }
+            'keypoints_mm' : keypoints * np.divide(config.size_mm, vol_shape_orig)[None, :],
+            'vol_path' : volume_path,
+            'trans_dict' : {
+                    "trans_pad" : np.array([0, 0, 0]),
+                    "vox2mm_ratio" : config.size_mm,
+                }
+        }

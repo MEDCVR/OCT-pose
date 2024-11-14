@@ -1,6 +1,6 @@
 import argparse
 from dataclasses import dataclass
-
+from enum import Enum
 
 def parse_args():
     parser = argparse.ArgumentParser(description='Pose Estimation using OCT ICRA 2025')
@@ -8,17 +8,40 @@ def parse_args():
     args = parser.parse_args()
     return args
 
+class ModelZoo(Enum):
+    MedNeXt = 0
+    AttentionUNet = 1
+    PointNetReg = 2
+    PointNetHeatmap = 3
+
+class RegressOutput(Enum):
+    Keypoints = 0
+    PoseEuler = 1
+    PoseQuaternion = 2
 
 # Local configuration for your machine
 @dataclass(frozen=True)
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_directory: str = "/home/microlab/Erik/OpenPCDet/data/custom"
+    data_directory: str = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\data"
 
-    batch_size: int = 16
+    batch_size: int = 1
+    epochs_num: int = 500
+    learning_rate: float = 1e-5
 
-    logging_enabled: bool = False
+    # Select the model you'd like to train here. 
+    train_model = ModelZoo.MedNeXt
+    # Set the following to true if you want the volume to be a cube
+    cube = True
+    # Select whether you'd like to visualize a sample before training (not supported for all models)
+    vis_model = False
+    # If you selected a regression based model, select the ouput to be regressed (if you're using heatmap, ignore)
+    regress_output = RegressOutput.Keypoints
+    # Set this to true if you want metrics to be calculated during validation. 
+    # (Note that this doesn't do wandb automatically, you'll still need to uncomment this in the train file)
+    logging_enabled: bool = True
+    
 
 # # Remote configuration for the cluster training
 # @dataclass(frozen=True)
