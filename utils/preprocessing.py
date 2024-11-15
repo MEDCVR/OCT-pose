@@ -6,8 +6,8 @@ from scipy.ndimage import zoom
 from utils.util import flip_keypoints
 
 
-def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
-                      gaussian_noise=True, speckle_noise=True, rescale_to_oct=True,
+def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=True,
+                      gaussian_noise=True, speckle_noise=True, add_mirror_artifact=True, mirror_portion=None, rescale_to_oct=True,
                       rescale_target_resolution=300, cache_path=None):
     all_true = all([remove_bright_voxels, signal_loss, gaussian_noise, speckle_noise, rescale_to_oct])
     if cache_path is not None and all_true and os.path.exists(cache_path):
@@ -16,7 +16,8 @@ def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
         except ValueError:
             print(f"{cache_path} is corrupted. Removing...")
             os.remove(cache_path)
-
+    if add_mirror_artifact:
+        volume, keypoints = mirror_artifact(volume, keypoints, mirror_portion=mirror_portion)
     if remove_bright_voxels:
         volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
     if signal_loss:
@@ -31,7 +32,7 @@ def synthetic_to_real(volume, remove_bright_voxels=True, signal_loss=True,
     if cache_path is not None and all_true:
         np.save(cache_path, volume)
 
-    return volume
+    return volume, keypoints
 
 
 def rescale_norm_to_oct(volume, target_depth_resolution=277):
@@ -172,7 +173,7 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
     width = sorted_dims[0]          # Largest dimension (width)
     height = sorted_dims[1]         # Second largest dimension (height)
     num_depth_slices = sorted_dims[2]  # Smallest dimension (number of depth slices)
-    
+    print("width, height, num_depth_slices:", width, height, num_depth_slices)
     # Randomize the parameters I0 and alpha within the given random_factor
     I0_randomized = I0 * (1 + np.random.uniform(0, random_factor))
     alpha_randomized = alpha * (1 + np.random.uniform(0, random_factor))
@@ -183,7 +184,7 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
         for j in range(height):
             
             decay_factor = np.exp(-alpha_randomized * j * 8)  # Apply exponential decay for the j-th row
-            volume[i, j, :] *= decay_factor  # Apply decay to all pixels in this row
+            volume[i, :, j] *= decay_factor  # Apply decay to all pixels in this row
             #print(j, decay_factor)
 
         # After the decay, multiply by I0_randomized to scale the signal
@@ -193,6 +194,65 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
     volume = np.clip(volume, 0, 1)  # Ensure the volume is within the range [0, 1]
     print("Signalwise depth loss model with (I0, alpha) values of :", I0_randomized, alpha_randomized)
     return volume
+
+
+def mirror_artifact(volume, keypoints, mirror_portion=None):
+    """
+    Apply a mirror artifact effect to the synthetic 3D OCT volume. The mirror artifact effect is applied to the top
+    portion of the volume, where the top portion is mirrored and max value is taken for the mirror region.
+
+    Parameters:
+        volume (numpy.ndarray): The synthetic 3D OCT volume with shape (num_depth_slices, height, width).
+        mirror_portion (float): The portion of the height to apply the mirror artifact effect (default is None).
+    """
+
+    # Convert the volume to float for processing, ensuring we avoid integer overflow or truncation
+    volume = volume.astype(np.float32)
+
+    # Sort the dimensions of the volume by size (descending order)
+    sorted_dims = sorted(volume.shape, reverse=True)
+
+    # Assign width, height, and num_depth_slices based on the sorted dimensions
+    width = sorted_dims[0]  # Largest dimension (width)
+    height = sorted_dims[1]  # Second largest dimension (height)
+    num_depth_slices = sorted_dims[2]  # Smallest dimension (number of depth slices)
+    print("width, height, num_depth_slices:", width, height, num_depth_slices)
+
+    # Define the upward shift in pixels
+    if mirror_portion is not None:
+        shift_amount = int(height * mirror_portion)
+        print("mirror_portion:", mirror_portion)
+        print("shift_amount:", shift_amount)
+    else:
+        shift_amount = int(height * np.random.uniform(0, 0.3))
+        print("shift_amount:", shift_amount)
+
+    # modified_volume now contains the synthetic OCT volume with the mirror artifact effect at the top.
+    raised_volume = np.roll(volume, shift=-shift_amount, axis=2)
+
+    # Extract the wrapped portion at the bottom
+    wrapped_portion = raised_volume[:, :, -shift_amount:]
+
+    # Flip each column in the wrapped portion along the height axis
+    mirrored_portion = np.flip(wrapped_portion, axis=2)
+
+    # Take the top portion of raised_volume to be combined with mirrored_portion
+    top_portion = raised_volume[:, :, :shift_amount]
+
+    # Compute the element-wise maximum
+    max_top = np.maximum(top_portion, mirrored_portion)
+
+    # Replace the top part of raised_volume with the averaged result
+    modified_volume = raised_volume.copy()  # Make a copy to avoid modifying raised_volume
+    modified_volume[:, :, :shift_amount] = max_top
+
+    # Zero out the bottom portion of the volume where np.roll() wrapped the values
+    modified_volume[:, :, -shift_amount:] = 0
+
+    # Apply the shift to the z-axis (third column) of keypoints
+    keypoints[:, 2] -= shift_amount
+    return modified_volume, keypoints
+
 
 def add_speckle_noise(volume, mean=0.5, std=0.1):
     speckle_noise = np.random.normal(loc=mean, scale=std, size=volume.shape)
