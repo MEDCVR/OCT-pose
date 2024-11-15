@@ -148,7 +148,7 @@ def signal_loss_depthwise_V1(volume, threshold=0.8, base_attenuation_rate=0.1, d
 
     return attenuated_volume
 
-def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor=0.05):
+def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor=10):
     """
     Apply depthwise signal loss to the synthetic 3D OCT volume using an exponential decay model 
     fitted using empirical model.
@@ -165,37 +165,33 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
     # Convert the volume to float for processing, ensuring we avoid integer overflow or truncation
     volume = volume.astype(np.float32)
 
-    # Get the number of depth slices (B-scans)
-    num_depth_slices = volume.shape[0]
-    height = volume.shape[1]  # This corresponds to 144
-    width = volume.shape[2]  # This corresponds to 242
+    # Sort the dimensions of the volume by size (descending order)
+    sorted_dims = sorted(volume.shape, reverse=True)
+
+    # Assign width, height, and num_depth_slices based on the sorted dimensions
+    width = sorted_dims[0]          # Largest dimension (width)
+    height = sorted_dims[1]         # Second largest dimension (height)
+    num_depth_slices = sorted_dims[2]  # Smallest dimension (number of depth slices)
     
     # Randomize the parameters I0 and alpha within the given random_factor
-    I0_randomized = I0 * (1 + np.random.uniform(-random_factor, random_factor))
-    alpha_randomized = alpha * (1 + np.random.uniform(-random_factor, random_factor))
+    I0_randomized = I0 * (1 + np.random.uniform(0, random_factor))
+    alpha_randomized = alpha * (1 + np.random.uniform(0, random_factor))
     
     # Apply the signal loss (exponential decay) to each row in each B-scan (along the height dimension)
     for i in range(num_depth_slices):
         # Apply decay across the height (rows) of the B-scan
         for j in range(height):
             
-            if j < 1014//8:
-                decay_factor = np.exp(-alpha_randomized * j * 8)  # Apply exponential decay for the j-th row
-                volume[i, j, :] *= decay_factor  # Apply decay to all pixels in this row
-            
-            else:
-                # Linear decay to zero from index 1014 to 1150
-                start_decay_value = np.exp(-alpha_randomized * 1014 * 8)  # The decay factor at index 1014
-                decay_factor = start_decay_value * (1 - (j - 1014) / (1150 - 1014))  # Linear decay to zero
-            
-            print(j, decay_factor)
+            decay_factor = np.exp(-alpha_randomized * j * 8)  # Apply exponential decay for the j-th row
+            volume[i, j, :] *= decay_factor  # Apply decay to all pixels in this row
+            #print(j, decay_factor)
 
         # After the decay, multiply by I0_randomized to scale the signal
         volume[i, :, :] *= I0_randomized  # Apply I0 to the entire B-scan
     
     # Optionally, normalize or clip values if they go out of range (e.g., for visual display)
     volume = np.clip(volume, 0, 1)  # Ensure the volume is within the range [0, 1]
-    
+    print("Signalwise depth loss model with (I0, alpha) values of :", I0_randomized, alpha_randomized)
     return volume
 
 def add_speckle_noise(volume, mean=0.5, std=0.1):
