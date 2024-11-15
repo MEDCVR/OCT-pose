@@ -16,6 +16,7 @@ from utils.vis_util import visualize_volume, visualize_stl
 
 
 def extract_angles(filepath: str):
+    filepath = os.path.basename(filepath)
     theta1, theta2 = filepath.split("/")[-1].split(".")[0].split("_")
     theta1, theta2 = theta1[1:], theta2[1:]
     return int(theta1), int(theta2)
@@ -88,7 +89,11 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     # But keypoints are always inside the volume. So we trim the volume to the target size.
     volume = trim_volume(volume, target_shape=target_size)
     print("Trimmed Volume shape: ", volume.shape)
-    return volume, keypoints_28
+
+    swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1936, 1152)
+    swapped_keypoints = keypoints_28[:, [0, 2, 1]]
+
+    return swapped_volume, swapped_keypoints
 
 
 def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time, commit_hash):
@@ -148,6 +153,8 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # keypoints[:, 2] /= 8
     # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
 
+    target_size[-1], target_size[-2] = target_size[-2], target_size[-1]
+
     # Save the volume and metadata
     with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
         np.save(f, volume.astype(np.uint8))
@@ -155,9 +162,9 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
         json.dump({
             "keypoints": keypoints.tolist(),
             "volume_size": target_size.tolist(),
-            "origin": gripper_origin.tolist(),
-            "translation": np.array([x, y, z]).tolist(),
-            "rotation": np.array([rx, ry, rz]).tolist(),
+            #"origin": gripper_origin.tolist(),
+            #"translation": np.array([x, y, z]).tolist(),
+            #"rotation": np.array([rx, ry, rz]).tolist(),
             "theta1": theta1,
             "theta2": theta2,
             "commit_hash": commit_hash,
