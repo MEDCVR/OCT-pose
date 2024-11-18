@@ -13,6 +13,9 @@ def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=
                       rescale_to_oct=True,
                       rescale_target_resolution=300, cache_path=None):
     all_true = all([remove_bright_voxels, signal_loss, gaussian_noise, oct_noise, rescale_to_oct])
+    
+    logs = {}
+    
     if cache_path is not None and all_true and os.path.exists(cache_path):
         try:
             return np.load(cache_path)
@@ -21,25 +24,31 @@ def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=
             os.remove(cache_path)
     if surface_only:
         volume = retain_surface(volume)
+        logs["surface_only"] = True
     if remove_bright_voxels:
         volume = randomly_remove_voxels(volume, percentage=0.5, threshold=0.8)
+        logs["remove_bright_voxels"] = True
     if occlusion:
-        volume = generate_occlusion(volume, keypoints)
+        volume, occlusion_size, occlusion_start = generate_occlusion(volume, keypoints)
+        logs["occlusion"] = {"occlusion_size": occlusion_size, "occlusion_start": occlusion_start}  
     if signal_loss: # Comes before mirror artifact so that mirror portion signal loss is correcly shown as in real-life
-        volume = signal_loss_depthwise_V2(volume)
+        volume, I0, alpha = signal_loss_depthwise_V2(volume)
+        logs["signal_loss_depthwise"] = {"I0": I0, "alpha": alpha}
     if add_mirror_artifact:
-        volume, keypoints = mirror_artifact(volume, keypoints, mirror_portion=mirror_portion)
+        volume, keypoints, mirror_shift = mirror_artifact(volume, keypoints, mirror_portion=mirror_portion)
+        logs["mirror_artifact"] = mirror_shift
     if oct_noise:
         volume = add_empirical_oct_noise(volume)
+        logs["oct_noise"] = True
     if gaussian_noise:
-        volume = add_gaussian_noise(volume, std=0.05)
-    #if rescale_to_oct:
-    #    volume = rescale_norm_to_oct(volume, rescale_target_resolution)
+        volume, gaussian_mean = add_gaussian_noise(volume, std=0.05)
+        logs["gaussian_noise"] = gaussian_mean
+    
 
     if cache_path is not None and all_true:
         np.save(cache_path, volume)
 
-    return volume, keypoints
+    return volume, keypoints, logs
 
 
 def rescale_norm_to_oct(volume, target_depth_resolution=277):
@@ -151,7 +160,7 @@ def signal_loss_depthwise_V1(volume, threshold=0.8, base_attenuation_rate=0.1, d
                     attenuation_rate += depth_attenuation_factor
                 attenuation_rate = min(attenuation_rate, 1.0)
 
-    return attenuated_volume
+    return attenuated_volume, 
 
 def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor=2):
     """
@@ -198,7 +207,7 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
     # Optionally, normalize or clip values if they go out of range (e.g., for visual display)
     volume = np.clip(volume, 0, 1)  # Ensure the volume is within the range [0, 1]
     print("Signalwise depth loss model with (I0, alpha) values of :", I0_randomized, alpha_randomized)
-    return volume
+    return volume, I0_randomized, alpha_randomized
 
 def mirror_artifact(volume, keypoints, mirror_portion=None):
     """
@@ -246,7 +255,7 @@ def mirror_artifact(volume, keypoints, mirror_portion=None):
 
         print("No mirror artifact applied as keypoints cannot be translated back inside the volume.")
         keypoints[:, 2] += shift_amount # Undo the change
-        return volume, keypoints
+        return volume, keypoints, 0
 
     print("final shift_amount:", shift_amount)
     # modified_volume now contains the synthetic OCT volume with the mirror artifact effect at the top.
@@ -271,7 +280,7 @@ def mirror_artifact(volume, keypoints, mirror_portion=None):
     # Zero out the bottom portion of the volume where np.roll() wrapped the values
     modified_volume[:, :, -shift_amount:] = 0
 
-    return modified_volume, keypoints
+    return modified_volume, keypoints, shift_amount
 
 def retain_surface(volume):
     # Perform binary erosion
@@ -426,7 +435,7 @@ def generate_occlusion(volume, keypoints, occlusion_factor_low=0.2, occlusion_fa
         occlusion_start[2] + occlusion_size[2]:
     ] = 0.0
 
-    return volume
+    return volume, occlusion_size, occlusion_start
 
 def add_gaussian_noise(volume, std=0.1):
     mean = np.unique(volume)[1] # Second smallest value in the volume which is non-zero
@@ -434,7 +443,7 @@ def add_gaussian_noise(volume, std=0.1):
     gaussian_noise = np.random.normal(loc=mean, scale=std, size=volume.shape)
     volume = volume + gaussian_noise
     volume = np.clip(volume, 0.0, 1.0)
-    return volume
+    return volume, mean
 
 
 def randomly_remove_voxels(volume, percentage=0.5, threshold=0.8):

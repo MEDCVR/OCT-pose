@@ -59,12 +59,19 @@ keypoints = np.array(metadata["keypoints"])
 volume_size = np.array(metadata["volume_size"])
 keypoints = keypoints / volume_size * np.array(volume.shape)
 
-
 # If the data is synthetic, apply the following preprocessing to make it more realistic
-volume, keypoints = synthetic_to_real(
+volume, keypoints, logs = synthetic_to_real(
     volume, keypoints, remove_bright_voxels, signal_loss_depthwise, gaussian_noise, speckle_noise, add_mirror_artifact, mirror_portion,
     rescale_to_oct, cache_path=os.path.join(cache_dir, volume_path) if cache_dir else None
 )
+
+# Update metadata
+metadata["keypoints"] = keypoints.tolist()
+metadata["logs"] = logs
+
+# Save updated metadata
+with open(metadata_path, "w") as f:
+    json.dump(metadata, f, indent=4)
 
 print("Processed synthetic data, shape:", volume.shape)
 print("Max and min values:", volume.max(), volume.min())
