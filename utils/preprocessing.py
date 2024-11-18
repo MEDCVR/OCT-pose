@@ -8,20 +8,12 @@ from utils.util import flip_keypoints
 
 
 def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=True,
-                      gaussian_noise=True, oct_noise=True, surface_only=True, add_mirror_artifact=True, mirror_portion=None,
-                      occlusion=True,
-                      rescale_to_oct=True,
-                      rescale_target_resolution=300, cache_path=None):
-    all_true = all([remove_bright_voxels, signal_loss, gaussian_noise, oct_noise, rescale_to_oct])
+                      gaussian_noise=True, oct_noise=True, surface_only=True, 
+                      add_mirror_artifact=True, manual_mirror_portion=0,
+                      occlusion=True):
     
     logs = {}
     
-    if cache_path is not None and all_true and os.path.exists(cache_path):
-        try:
-            return np.load(cache_path)
-        except ValueError:
-            print(f"{cache_path} is corrupted. Removing...")
-            os.remove(cache_path)
     if surface_only:
         volume = retain_surface(volume)
         logs["surface_only"] = True
@@ -35,7 +27,7 @@ def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=
         volume, I0, alpha = signal_loss_depthwise_V2(volume)
         logs["signal_loss_depthwise"] = {"I0": I0, "alpha": alpha}
     if add_mirror_artifact:
-        volume, keypoints, mirror_shift = mirror_artifact(volume, keypoints, mirror_portion=mirror_portion)
+        volume, keypoints, mirror_shift = mirror_artifact(volume, keypoints, manual_mirror_portion=manual_mirror_portion)
         logs["mirror_artifact"] = mirror_shift
     if oct_noise:
         volume = add_empirical_oct_noise(volume)
@@ -44,10 +36,6 @@ def synthetic_to_real(volume, keypoints, remove_bright_voxels=True, signal_loss=
         volume, gaussian_mean = add_gaussian_noise(volume, std=0.05)
         logs["gaussian_noise"] = gaussian_mean
     
-
-    if cache_path is not None and all_true:
-        np.save(cache_path, volume)
-
     return volume, keypoints, logs
 
 
@@ -209,7 +197,7 @@ def signal_loss_depthwise_V2(volume, I0 = 0.543, alpha = 0.000818, random_factor
     print("Signalwise depth loss model with (I0, alpha) values of :", I0_randomized, alpha_randomized)
     return volume, I0_randomized, alpha_randomized
 
-def mirror_artifact(volume, keypoints, mirror_portion=None):
+def mirror_artifact(volume, keypoints, manual_mirror_portion=0):
     """
     Apply a mirror artifact effect to the synthetic 3D OCT volume. The mirror artifact effect is applied to the top
     portion of the volume, where the top portion is mirrored and max value is taken for the mirror region.
@@ -218,7 +206,6 @@ def mirror_artifact(volume, keypoints, mirror_portion=None):
         volume (numpy.ndarray): The synthetic 3D OCT volume with shape (num_depth_slices, height, width).
         mirror_portion (float): The portion of the height to apply the mirror artifact effect (default is None).
     """
-
     # Convert the volume to float for processing, ensuring we avoid integer overflow or truncation
     volume = volume.astype(np.float32)
 
@@ -232,13 +219,11 @@ def mirror_artifact(volume, keypoints, mirror_portion=None):
     print("width, height, num_depth_slices:", width, height, num_depth_slices)
 
     # Define the upward shift in pixels
-    if mirror_portion is not None:
-        shift_amount = int(height * mirror_portion)
-        print("mirror_portion:", mirror_portion)
-        print("shift_amount:", shift_amount)
-    else:
-        shift_amount = int(height * np.random.uniform(0, 0.3))
-        print("shift_amount:", shift_amount)
+    print("height:", height)
+    rand_shift = np.random.uniform(0.1, 0.3)
+    print("rand_shift:", rand_shift)
+    shift_amount = height * rand_shift
+    print("shift_amount:", shift_amount)
 
     keypoint_temp = keypoints.copy()
 
@@ -258,6 +243,9 @@ def mirror_artifact(volume, keypoints, mirror_portion=None):
         return volume, keypoints, 0
 
     print("final shift_amount:", shift_amount)
+    
+    shift_amount = int(shift_amount)
+    print("voxel shift_amount:", shift_amount)
     # modified_volume now contains the synthetic OCT volume with the mirror artifact effect at the top.
     raised_volume = np.roll(volume, shift=-shift_amount, axis=2)
 
