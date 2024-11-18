@@ -91,7 +91,8 @@ def calc_volume_size(width: int):
     WIDTH, HEIGHT, DEPTH = 1936, 1152, 28 # Comes from (1936 -> take every 7th, 1096 -> 28, 1152 -> take every 7th to 165)
 
     width_new = width
-    depth_new = round(DEPTH * width_new / WIDTH)
+    #depth_new = round(DEPTH * width_new / WIDTH)
+    depth_new = round(28)
     height_new = round(HEIGHT * width_new / WIDTH)
 
     return np.array([depth_new, height_new, width_new])

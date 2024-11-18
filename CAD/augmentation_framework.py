@@ -28,18 +28,31 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     Finds random translation and rotation that keeps all keypoints inside the volume.
     tolerance_percentage is the percentage of the volume size that the keypoints can be outside the volume.
     """
+    out_of_view = "False"
     min_allowed_coords = -volume_size * tolerance_percentage
     max_allowed_coords = volume_size * (1 + tolerance_percentage)
     for i in range(max_iterations):
         x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
-        rx, ry, rz = np.random.randint(0, 360, size=3)
+        #rx, ry, rz = np.random.randint(0, 360, size=3)
+        rx, ry, rz = np.random.randint(-90, 90, size=3)
+
 
         out_keypoints = keypoints.copy()
         out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
         out_keypoints += np.array([x, y, z])
 
         if np.all(out_keypoints > min_allowed_coords) and np.all(out_keypoints < max_allowed_coords):
-            return out_keypoints, x, y, z, rx, ry, rz
+            # 30% of the time, randomly perturb the keypoints until at least one keypoint is outside
+            if np.random.rand() < 0.3:
+                while np.all((out_keypoints >= min_allowed_coords) & (out_keypoints <= max_allowed_coords)):
+                    perturbation = np.random.uniform(-2.5, 2.5, size=3)
+                    perturbation[1] = 0 # Do not raise the gripper upwards
+                    out_keypoints += perturbation
+                    x += perturbation[0]
+                    y += perturbation[1]
+                    z += perturbation[2]
+                out_of_view = "True"
+            return out_keypoints, x, y, z, rx, ry, rz, out_of_view
     raise ValueError(f"Reached max iterations {max_iterations}")
 
 
@@ -64,10 +77,11 @@ def trim_volume(volume, target_shape=(28, 1152, 1936)):
     assert len(volume.shape) == len(target_shape), "Volume shape does not match the target shape in dimensions"
 
     # Create slices for each dimension based on the target shape
-    slices = tuple(slice(0, min(vol_dim, target_dim)) for vol_dim, target_dim in zip(volume.shape, target_shape))
+    #slices = tuple(slice(0, min(vol_dim, target_dim)) for vol_dim, target_dim in zip(volume.shape, target_shape))
+    #trimmed_volume = volume[slices]
 
-    # Apply the slices to trim the volume
-    trimmed_volume = volume[slices]
+    # Trim the volume
+    trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
 
     return trimmed_volume
 
@@ -79,7 +93,7 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     print("Mesh Min, Max: ", mesh.min_, mesh.max_)
     print("Mesh Volume Size: ", mesh_volume_size)
     print("Target Size, Volume Scale Factor, Product: ", target_size, volume_scale_factor,
-          target_size * volume_scale_factor)
+          np.round(target_size * volume_scale_factor))
 
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
 
@@ -93,7 +107,7 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1936, 1152)
     swapped_keypoints = keypoints_28[:, [0, 2, 1]]
 
-    return swapped_volume, swapped_keypoints
+    return swapped_volume, swapped_keypoints, np.round(target_size * volume_scale_factor)
 
 
 def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time, commit_hash):
@@ -101,19 +115,21 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
 
     # Given a voxel volume, aligned keypoints and volume size.
     uid = str(uid)
-    mesh_volume_size = np.array([17.5, 10.9, 26.2])  # DEPTH, HEIGHT, WIDTH in mm
+    #mesh_volume_size = np.array([17.5, 10.9, 26.2])  # DEPTH, HEIGHT, WIDTH in mm
+    mesh_volume_size = np.array([17.426, 10.829, 26.136])  # DEPTH, HEIGHT, WIDTH in mm
 
     theta1, theta2 = extract_angles(filepath)
 
     mesh = o3d.io.read_triangle_mesh(filepath)
 
     gripper_origin = np.array([0.8, 2.3, 1.3])
+
     keypoints = get_keypoints(theta1, theta2)
     keypoints += gripper_origin
 
     # print(keypoints)
     # Apply random translations/rotations to the keypoints and check if they are still inside the volume. If not, repeat.
-    keypoints, x, y, z, rx, ry, rz = find_random_translation_and_rotation(keypoints, gripper_origin, mesh_volume_size)
+    keypoints, x, y, z, rx, ry, rz, out_of_view = find_random_translation_and_rotation(keypoints, gripper_origin, mesh_volume_size)
     # print(keypoints)
 
     # Perform rotations
@@ -141,19 +157,19 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
-    volume, keypoints = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
+    volume, keypoints, volume_size = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
     print(volume.shape)
     print(keypoints)
 
     # Visualize voxel volume
-    # volume = np.repeat(volume, 8, axis=0) # this is mainly for scaling the 28 slices up so its easier to visualize
-    # volume = volume[::, ::8, ::8]
+    # volume_vis = volume.copy()
+    # volume_vis = np.repeat(volume_vis, 8, axis=0) # this is mainly for scaling the 28 slices up so its easier to visualize
     # keypoints[:, 0] *= 8
-    # keypoints[:, 1] /= 8
-    # keypoints[:, 2] /= 8
-    # visualize_volume(volume, keypoints=keypoints, point_3d_mode="point")
+    # visualize_volume(volume_vis, keypoints=keypoints, point_3d_mode="point")
+    # keypoints[:, 0] /= 8
 
-    target_size[-1], target_size[-2] = target_size[-2], target_size[-1]
+    target_size[-1], target_size[-2] = target_size[-2], target_size[-1] # Matches shape to (28, 1936, 1152)
+    volume_size[-1], volume_size[-2] = volume_size[-2], volume_size[-1] # Matches size to (28, 1936, 1152)
 
     # Save the volume and metadata
     with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
@@ -161,22 +177,24 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
         json.dump({
             "keypoints": keypoints.tolist(),
-            "volume_size": target_size.tolist(),
+            "volume_size": volume_size.tolist(),
             #"origin": gripper_origin.tolist(),
-            #"translation": np.array([x, y, z]).tolist(),
-            #"rotation": np.array([rx, ry, rz]).tolist(),
+            "translation": np.array([x, y, z]).tolist(),
+            "rotation": np.array([rx, ry, rz]).tolist(),
             "theta1": theta1,
             "theta2": theta2,
+            "out_of_view": out_of_view,
             "commit_hash": commit_hash,
             "date_time": date_time,
         }, f)
 
 
 if __name__ == '__main__':
-    input_dir = "/home/medcvr/nirmal/STLs Raw/"
-    output_dir = "/home/medcvr/nirmal/STLs Raw/"
+
+    input_dir = "E:\\Github\\pose\\CAD\\STLs Raw\\"
+    output_dir = "E:\\Github\\pose\\CAD\\Unprocessed_Syn_Data\\"
     num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
-    target_size = calc_volume_size(1936)  # generated volume size
+    target_size = calc_volume_size(242) # calc_volume_size(1936)  # generated volume size
     # datetime and commit hash are written into metadata for data lineage/provenance.
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
@@ -185,7 +203,7 @@ if __name__ == '__main__':
                                       output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
     # Generate one sample
-    generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
+    # generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
 
     # Generate samples for every file in the input directory
     # uid = 0
@@ -201,26 +219,26 @@ if __name__ == '__main__':
     #     uid += 1
 
     # Generate samples using multiprocessing
-    # import multiprocessing
-    #
-    # num_cores = 8 # multiprocessing.cpu_count()
-    # print(f"Using {num_cores} cores.")
-    #
-    # start = 0 # 4756
-    # files = os.listdir(input_dir)
-    # uids = list(range(len(files)))
-    # files, uids = files[start:], uids[start:]
-    # with multiprocessing.Pool(num_cores) as pool:
-    #     pool.starmap(generate_sample_partial, zip(files, uids))
-    #
-    # # Generate samples that are missing (e.g. in case of multithreading restarting)
-    # files = os.listdir(input_dir)
-    # uids = list(range(len(files)))
-    # present_files = os.listdir(output_dir)
-    # for i in range(len(files)):
-    #     if f"{uids[i]}.npy" not in present_files:
-    #         generate_sample_partial(files[i], uids[i])
-    #         print(f"Generated {uids[i]}")
+    import multiprocessing
+
+    num_cores = 8 # multiprocessing.cpu_count()
+    print(f"Using {num_cores} cores.")
+
+    start = 0 # 4756
+    files = os.listdir(input_dir)
+    uids = list(range(len(files)))
+    files, uids = files[start:], uids[start:]
+    with multiprocessing.Pool(num_cores) as pool:
+        pool.starmap(generate_sample_partial, zip(files, uids))
+
+    # Generate samples that are missing (e.g. in case of multithreading restarting)
+    files = os.listdir(input_dir)
+    uids = list(range(len(files)))
+    present_files = os.listdir(output_dir)
+    for i in range(len(files)):
+        if f"{uids[i]}.npy" not in present_files:
+            generate_sample_partial(files[i], uids[i])
+            print(f"Generated {uids[i]}")
 
     # Check if all metadata files are valid, delete otherwise
     print(len(os.listdir(input_dir)) * 3)
