@@ -23,7 +23,7 @@ def extract_angles(filepath: str):
 
 
 def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size,
-                                         tolerance_percentage=-0.05, max_iterations=10_000):
+                                         tolerance_percentage=-0.05, max_iterations=100_000):
     """
     Finds random translation and rotation that keeps all keypoints inside the volume.
     tolerance_percentage is the percentage of the volume size that the keypoints can be outside the volume.
@@ -32,14 +32,20 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
     min_allowed_coords = -volume_size * tolerance_percentage
     max_allowed_coords = volume_size * (1 + tolerance_percentage)
     for i in range(max_iterations):
-        x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
-        #rx, ry, rz = np.random.randint(0, 360, size=3)
-        rx, ry, rz = np.random.randint(-90, 90, size=3)
+
+        if max_iterations == 9998:
+            print(f"Reached max iterations {max_iterations}. Returning original keypoints.")
+            x, y, z = 0, 0, 0
+            rx, ry, rz = 0, 0, 0
+        else:
+            x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
+            #rx, ry, rz = np.random.randint(0, 360, size=3)
+            rx, ry, rz = np.random.randint(-90, 90, size=3)
 
 
-        out_keypoints = keypoints.copy()
-        out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
-        out_keypoints += np.array([x, y, z])
+            out_keypoints = keypoints.copy()
+            out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
+            out_keypoints += np.array([x, y, z])
 
         if np.all(out_keypoints > min_allowed_coords) and np.all(out_keypoints < max_allowed_coords):
             # 30% of the time, randomly perturb the keypoints until at least one keypoint is outside
