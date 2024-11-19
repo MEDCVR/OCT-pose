@@ -35,7 +35,7 @@ def create_keypoint_spheres(volume_shape, keypoints, radius=2, scale_factors=(1,
     )
 
     for kp in keypoints:
-        x, y, z = map(int, np.round(kp))
+        x, y, z = map(int, np.floor(kp))
         xs, ys, zs = np.ogrid[
                      -x:volume_shape[0] - x,
                      -y:volume_shape[1] - y,
@@ -81,6 +81,7 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
     # Add the 3D volume layer
     layer = viewer.add_image(volume_data, name='Volume', scale=scale_factors, rgb=False)
     layer.rendering = 'attenuated_mip'
+    layer.colormap = 'turbo'
     layer.depiction = 'volume'
     layer.blending = 'additive'
     layer.interpolation3d = 'nearest'
@@ -90,7 +91,7 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
     if keypoints is not None:
         labels = create_keypoint_spheres(volume_data.shape, keypoints, radius=sphere_radius,
                                          scale_factors=scale_factors)
-        viewer.add_labels(labels, name='Keypoints', scale=scale_factors, opacity=0.5)
+        viewer.add_labels(labels, name='Keypoints', scale=scale_factors, opacity=0.9)
                           #color={0: 'red', 1: (1, 0.1, 0.3, 1)})
 
     # Start the Napari viewer

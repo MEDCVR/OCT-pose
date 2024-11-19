@@ -199,14 +199,14 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
             'vol_path' : volume_path,
             'trans_pad' : np.array([x_pad, y_pad, z_pad]),
             "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
-            "sigma" : sigma 
+            "sigma" : sigma
             }
-        
+
     }
 
 def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None):
-    ''' Transforms real data for use for voxel-based models such as MedNet3D or even 
-        v2v pose net. 
+    ''' Transforms real data for use for voxel-based models such as MedNet3D or even
+        v2v pose net.
     '''
     # If some keypoints are outside of FoV of OCT vol, translate them into vol
     keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
@@ -237,7 +237,7 @@ def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None
         z_pad = 2
         volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (0, 0)))
         sigma = 3
-    
+
     final_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
@@ -267,7 +267,7 @@ def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None
             'vol_path' : volume_path,
             'trans_pad' : np.array([x_pad, y_pad, z_pad]),
             "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
-            "sigma" : sigma 
+            "sigma" : sigma
             }
     }
 
@@ -314,7 +314,7 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None)
     keypoints_out = keypoints_out * np.divide(mednet_out_shape, final_vol_shape)[None, :]
     
     sigma = 3
-    # Generate the heatmap 
+    # Generate the heatmap
     heatmap = pc_util.generate_3d_heatmap(keypoints_out, mednet_out_shape, sigma=sigma)
 
     return {
@@ -326,7 +326,7 @@ def transform_MedNet(volume, keypoints, volume_path, config, augmentations=None)
             'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
             'trans_pad' : np.array([x_pad, y_pad, z_pad]),
             "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
-            "sigma" : sigma 
+            "sigma" : sigma
             }
     }
 
@@ -757,3 +757,60 @@ def transform_PointNet_heatmaps(volume, keypoints, volume_path, config, augmenta
                     "vox2mm_ratio" : config.size_mm,
                 }
         }
+
+
+############# MIP Model data transforms #########################
+
+def transform_StandardMIP(volume, keypoints, volume_path, config, augmentations=None):
+    ''' Transforms data to convert 3D Volume into 2D MIP images from three sides of the volume
+    '''
+
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Generate MIP images from different views
+    # Top view MIP (XY plane, projection along Z-axis)
+    mip_top_view = np.max(volume, axis=0)  # Shape will be (1152, 1936)
+
+    # Side view MIP (YZ plane, projection along X-axis)
+    mip_side_view = np.max(volume, axis=1)  # Shape will be (28, 1936)
+
+    # Front view MIP (XZ plane, projection along Y-axis)
+    mip_front_view = np.max(volume, axis=2)  # Shape will be (28, 1152)
+
+    # Resize MIP images to 224x224
+    mip_top_view_resized = resize_image(mip_top_view, new_shape=(224, 224))
+    mip_side_view_resized = resize_image(mip_side_view, new_shape=(224, 224))
+    mip_front_view_resized = resize_image(mip_front_view, new_shape=(224, 224))
+
+    # Add channel dimension to make them (224, 224, 1)
+    mip_top_view_resized = mip_top_view_resized[..., np.newaxis]
+    mip_side_view_resized = mip_side_view_resized[..., np.newaxis]
+    mip_front_view_resized = mip_front_view_resized[..., np.newaxis]
+
+    # Stack the MIP images into 3 channels (top, side, front) to make a (224, 224, 3) image
+    mip_combined = np.stack([mip_top_view_resized.squeeze(),
+                         mip_side_view_resized.squeeze(),
+                         mip_front_view_resized.squeeze()], axis=-1)
+
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+    target[3:6] = orientation  # already normalized unit vector
+    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+
+    return torch.from_numpy(mip_combined), target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+        "volume_size": volume.shape[-3:],
+        "MIP_combined": mip_combined
+    }
