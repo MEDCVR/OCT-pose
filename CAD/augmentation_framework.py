@@ -110,9 +110,6 @@ def trim_volume(volume, target_shape=(28, 1152, 1936)):
 
     # Trim the volume
     trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
-    
-    # Trim the volume
-    trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
 
     # Raise exception if the trimmed volume does not match the target shape
     if tuple(trimmed_volume.shape) != tuple(target_shape):
@@ -213,8 +210,8 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # visualize_volume(volume_vis, keypoints=keypoints, point_3d_mode="point")
     # keypoints[:, 0] /= 8
 
-    #target_size[-1], target_size[-2] = target_size[-2], target_size[-1] # Matches shape to (28, 1936, 1152)
-    #volume_size[-1], volume_size[-2] = volume_size[-2], volume_size[-1] # Matches size to (28, 1936, 1152)
+    target_size[-1], target_size[-2] = target_size[-2], target_size[-1] # Matches shape to (28, 1936, 1152)
+    volume_size[-1], volume_size[-2] = volume_size[-2], volume_size[-1] # Matches size to (28, 1936, 1152)
 
     # Save the volume and metadata
     with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
@@ -234,13 +231,13 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
         }, f)
         
     
-    surface_only: bool = False if np.random.rand() > 0.2 else False
-    remove_bright_voxels: bool = False if np.random.rand() > 0.2 else False
-    occlusion: bool = False if np.random.rand() > 0.5 else False
-    signal_loss_depthwise: bool = False if np.random.rand() > 0.1 else False
-    add_mirror_artifact: bool = False if np.random.rand() > 0.5 else False      
-    gaussian_noise: bool = False if np.random.rand() > 0.5 else False  
-    oct_noise: bool = False if np.random.rand() > 0.2 else False  
+    surface_only: bool = True if np.random.rand() > 0.2 else False
+    remove_bright_voxels: bool = True if np.random.rand() > 0.2 else False
+    occlusion: bool = True if np.random.rand() > 0.5 else False
+    signal_loss_depthwise: bool = True if np.random.rand() > 0.1 else False
+    add_mirror_artifact: bool = True if np.random.rand() > 0.5 else False      
+    gaussian_noise: bool = True if np.random.rand() > 0.5 else False  
+    oct_noise: bool = True if np.random.rand() > 0.2 else False  
     
     volume = np.load(f"{os.path.join(output_dir, uid)}.npy")
     print("Synthetic data loaded, shape:", volume.shape)
@@ -297,7 +294,7 @@ if __name__ == '__main__':
 
     empirical_noise = np.load(os.path.join(os.path.dirname(__file__), 'empirical_noise.npy'))
     
-    generate_sample_partial = partial(generate_sample, target_size=target_size, input_dir=input_dir,
+    generate_sample_partial = partial(generate_sample, input_dir=input_dir,
                                         output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
     # generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
@@ -310,11 +307,12 @@ if __name__ == '__main__':
     #generate_sample_partial(random_filename, 0)
 
     # Generate samples for every file in the input directory
-    # uid = 0
-    # for filename in tqdm(os.listdir(input_dir)):
-    #     for _ in range(num_generations_per_sample):
-    #         generate_sample_partial(filename, uid)
-    #         uid += 1
+    uid = 0
+    for filename in tqdm(os.listdir(input_dir)):
+        for _ in range(num_generations_per_sample):
+            target_size = calc_volume_size(242)  # generated volume size
+            generate_sample_partial(filename, uid, target_size)
+            uid += 1
 
     # Generate <N> samples for random files in the input directory
     # for uid in tqdm(range(1000)):
@@ -323,44 +321,44 @@ if __name__ == '__main__':
     #     uid += 1
 
     # Generate samples using multiprocessing
-    import multiprocessing
+    # import multiprocessing
 
-    num_cores = 8 # multiprocessing.cpu_count()
-    print(f"Using {num_cores} cores.")
+    # num_cores = 8 # multiprocessing.cpu_count()
+    # print(f"Using {num_cores} cores.")
 
-    start = 0 # 4756
-    files = os.listdir(input_dir)
-    uids = list(range(len(files)))
-    files, uids = files[start:], uids[start:]
-    with multiprocessing.Pool(num_cores) as pool:
-        pool.starmap(generate_sample_partial, zip(files, uids))
+    # start = 0 # 4756
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # files, uids = files[start:], uids[start:]
+    # with multiprocessing.Pool(num_cores) as pool:
+    #     pool.starmap(generate_sample_partial, zip(files, uids))
 
-    # Generate samples that are missing (e.g. in case of multithreading restarting)
-    files = os.listdir(input_dir)
-    uids = list(range(len(files)))
-    present_files = os.listdir(output_dir)
-    for i in range(len(files)):
-        if f"{uids[i]}.npy" not in present_files:
-            generate_sample_partial(files[i], uids[i])
-            print(f"Generated {uids[i]}")
+    # # Generate samples that are missing (e.g. in case of multithreading restarting)
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # present_files = os.listdir(output_dir)
+    # for i in range(len(files)):
+    #     if f"{uids[i]}.npy" not in present_files:
+    #         generate_sample_partial(files[i], uids[i])
+    #         print(f"Generated {uids[i]}")
 
-    # Check if all metadata files are valid, delete otherwise
-    print(len(os.listdir(input_dir)) * 3)
-    print(len(os.listdir(output_dir)))
-    for filename in tqdm(os.listdir(output_dir)):
-        if filename.endswith(".json"):
-            try:
-                _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
-                _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
-                with open(os.path.join(output_dir, filename)) as f:
-                    metadata = json.load(f)
-                    _ = np.array(metadata["keypoints"])
-                    _ = np.array(metadata["volume_size"])
-            except:
-                print(f"Deleting {filename}")
-                os.remove(os.path.join(output_dir, filename))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
+    # # Check if all metadata files are valid, delete otherwise
+    # print(len(os.listdir(input_dir)) * 3)
+    # print(len(os.listdir(output_dir)))
+    # for filename in tqdm(os.listdir(output_dir)):
+    #     if filename.endswith(".json"):
+    #         try:
+    #             _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
+    #             _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
+    #             with open(os.path.join(output_dir, filename)) as f:
+    #                 metadata = json.load(f)
+    #                 _ = np.array(metadata["keypoints"])
+    #                 _ = np.array(metadata["volume_size"])
+    #         except:
+    #             print(f"Deleting {filename}")
+    #             os.remove(os.path.join(output_dir, filename))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
 
     # out_files = os.listdir(output_dir)
     # for filename in os.listdir("C:/Data/OCT/STLs V3"):

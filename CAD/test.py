@@ -58,7 +58,7 @@ directory = "/home/medcvr/nirmal/synthetic_data/" #"E:\\Github\\pose\\CAD\\STLs 
 
 
 ##### PREPROCESSING #####
-file_num = "2"
+file_num = "5"
 volume = np.load(directory+file_num+".npy")
 print("Synthetic data loaded, shape:", volume.shape)
 print("Max and min values:", volume.max(), volume.min())
