@@ -23,18 +23,21 @@ empirical_noise_path = os.path.join(os.path.dirname(__file__), 'empirical_noise.
 
 # Ensure logs are JSON-serializable
 def make_json_serializable(obj):
-    if isinstance(obj, np.ndarray):
-        return obj.tolist()
-    elif isinstance(obj, (np.float32, np.float64)):
-        return float(obj)  # Convert NumPy float to Python float
-    elif isinstance(obj, (np.int32, np.int64)):
-        return int(obj)  # Convert NumPy int to Python int
-    elif isinstance(obj, dict):
-        return {k: make_json_serializable(v) for k, v in obj.items()}
-    elif isinstance(obj, (list, tuple)):
-        return [make_json_serializable(x) for x in obj]
-    else:
+    """Convert a dictionary with numpy values to JSON serializable Python types."""
+    if isinstance(obj, dict):
+        return {key: make_json_serializable(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [make_json_serializable(item) for item in obj]
+    elif isinstance(obj, np.integer):  # Handle numpy integer types
+        return int(obj)
+    elif isinstance(obj, np.floating):  # Handle numpy float types
+        return float(obj)
+    elif isinstance(obj, np.ndarray):
+        return make_json_serializable(obj.tolist())
+    elif isinstance(obj, (bool, int, float, str)):
         return obj
+    else:
+        return str(obj)  # Convert any other types to string
     
 def extract_angles(filepath: str):
     filepath = os.path.basename(filepath)
@@ -130,8 +133,10 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     print("Target Size, Volume Scale Factor, Product: ", target_size, volume_scale_factor,
           np.round(target_size * volume_scale_factor))
 
+    print("generating volume ")
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
 
+    print("generating keypoints ")
     keypoints_28 = generate_keypoints(mesh, keypoints, volume.shape, volume, target_size)
 
     # Volume can be slightly higher sometimes depending on pose of gripper in volume, where part of it goes outside.
@@ -189,7 +194,7 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     mesh = o3d.geometry.TriangleMesh.compute_triangle_normals(mesh)
     o3d.io.write_triangle_mesh(f"{os.path.join(output_dir, uid)}.STL", mesh)
     mesh = stl_mesh.Mesh.from_file(f"{os.path.join(output_dir, uid)}.STL")
-    # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
+    #visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
     volume, keypoints, volume_size = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
@@ -208,8 +213,8 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # visualize_volume(volume_vis, keypoints=keypoints, point_3d_mode="point")
     # keypoints[:, 0] /= 8
 
-    target_size[-1], target_size[-2] = target_size[-2], target_size[-1] # Matches shape to (28, 1936, 1152)
-    volume_size[-1], volume_size[-2] = volume_size[-2], volume_size[-1] # Matches size to (28, 1936, 1152)
+    #target_size[-1], target_size[-2] = target_size[-2], target_size[-1] # Matches shape to (28, 1936, 1152)
+    #volume_size[-1], volume_size[-2] = volume_size[-2], volume_size[-1] # Matches size to (28, 1936, 1152)
 
     # Save the volume and metadata
     with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
@@ -229,13 +234,13 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
         }, f)
         
     
-    surface_only: bool = True if np.random.rand() > 0.2 else False
-    remove_bright_voxels: bool = True if np.random.rand() > 0.2 else False
-    occlusion: bool = True if np.random.rand() > 0.5 else False
-    signal_loss_depthwise: bool = True if np.random.rand() > 0.1 else False
-    add_mirror_artifact: bool = True if np.random.rand() > 0.5 else False      
-    gaussian_noise: bool = True if np.random.rand() > 0.5 else False  
-    oct_noise: bool = True if np.random.rand() > 0.2 else False  
+    surface_only: bool = False if np.random.rand() > 0.2 else False
+    remove_bright_voxels: bool = False if np.random.rand() > 0.2 else False
+    occlusion: bool = False if np.random.rand() > 0.5 else False
+    signal_loss_depthwise: bool = False if np.random.rand() > 0.1 else False
+    add_mirror_artifact: bool = False if np.random.rand() > 0.5 else False      
+    gaussian_noise: bool = False if np.random.rand() > 0.5 else False  
+    oct_noise: bool = False if np.random.rand() > 0.2 else False  
     
     volume = np.load(f"{os.path.join(output_dir, uid)}.npy")
     print("Synthetic data loaded, shape:", volume.shape)
@@ -267,11 +272,16 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # Save updated metadata
     with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
         json.dump(metadata, f, indent=4)
-        
-    # swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1152, 1936)
-    # swapped_keypoints = keypoints[:, [0, 2, 1]]
-    # visualize_in_napari(swapped_volume, keypoints=swapped_keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
+    
+    with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
+        np.save(f, volume.astype(np.uint8))
+    
+    print("volume shape after preprocessing:", volume.shape)
+    # if volume.shape == (28, 242, 144):
+    #     volume = volume.transpose(0, 2, 1)
+    #     keypoints = keypoints[:, [0, 2, 1]]
 
+    # visualize_in_napari(volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
 
 
 if __name__ == '__main__':
@@ -291,7 +301,13 @@ if __name__ == '__main__':
                                         output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
     # generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
+    # generate_sample_partial(os.path.join(input_dir, "w50_f25.STL"), 0)
+    # generate_sample_partial(os.path.join(input_dir, "w50_f25.STL"), 0)
 
+    # # Pick a random file from the input directory
+    # random_filename = np.random.choice(os.listdir(input_dir))
+    #print(random_filename)
+    #generate_sample_partial(random_filename, 0)
 
     # Generate samples for every file in the input directory
     # uid = 0
