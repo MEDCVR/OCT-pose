@@ -144,7 +144,7 @@ def heatmap_to_keypoints(heatmap, num_keypoints=None, threshold=None, window_siz
     return keypoints
 
 def heatmaps_to_keypoints(heatmaps, num_keypoints, sigma):
-    if type(heatmaps) == torch.tensor:
+    if torch.is_tensor(heatmaps):
         heatmaps = heatmaps.detach().cpu().numpy()
     keypoints = np.zeros((num_keypoints, 3))
     for i in range(num_keypoints):
@@ -217,6 +217,103 @@ def generate_3d_heatmaps_norm(shape, keypoints, sigma=1):
     for i in range(keypoints.shape[0]):
         heatmaps[i, :] = generate_3d_heatmap_norm(shape, keypoints[i, :], sigma=sigma)
     return heatmaps
+
+################## -------------------- Angle regression functions ----------------------- ##################
+from math import sin, cos, radians as rad, degrees as deg
+
+def euler_to_rotation_matrix(rx, ry, rz):
+    """ Convert Euler angles (roll, pitch, yaw) to a rotation matrix.
+        This assumes ZYX (yaw-pitch-roll) convention for Euler angles.
+    """
+    # Convert degrees to radians
+    roll = np.deg2rad(rx)
+    pitch = np.deg2rad(ry)
+    yaw = np.deg2rad(rz)
+
+    # Rotation matrix for roll (rotation about the x-axis)
+    R_x = np.array([[1, 0, 0],
+                    [0, np.cos(roll), -np.sin(roll)],
+                    [0, np.sin(roll), np.cos(roll)]])
+
+    # Rotation matrix for pitch (rotation about the y-axis)
+    R_y = np.array([[np.cos(pitch), 0, np.sin(pitch)],
+                    [0, 1, 0],
+                    [-np.sin(pitch), 0, np.cos(pitch)]])
+
+    # Rotation matrix for yaw (rotation about the z-axis)
+    R_z = np.array([[np.cos(yaw), -np.sin(yaw), 0],
+                    [np.sin(yaw), np.cos(yaw), 0],
+                    [0, 0, 1]])
+
+    # Combine the rotations (ZYX convention: yaw -> pitch -> roll)
+    return R_z@R_y@R_x
+
+def transform_rotation_matrix(R, scaling_factors):
+    sx, sy, sz = scaling_factors
+    # Scaling matrix: the diagonal entries are the scaling factors
+    S = np.diag([sx, sy, sz])
+    # Apply the scaling to the rotation matrix (scaling affects rotation axes)
+    R_scaled = np.dot(S, R)
+    return R_scaled
+
+def rotation_matrix_to_euler(R):
+    pitch = np.arcsin(-R[2, 0])
+    roll = np.arctan2(R[2, 1], R[2, 2])
+    yaw = np.arctan2(R[1, 0], R[0, 0])
+    return roll, pitch, yaw
+
+def transform_euler_angles(roll, pitch, yaw, scaling_factors):
+    """ Transform Euler angles given non-uniform scaling. """
+    
+    # Convert Euler angles to rotation matrix in the original coordinate system
+    R = euler_to_rotation_matrix(roll, pitch, yaw)
+    
+    # Extract the new Euler angles from the scaled rotation matrix
+    # This assumes that the original rotation was ZYX, so we need to reverse-engineer the Euler angles
+    # from the scaled rotation matrix (we'll use the inverse of the rotation sequence).
+    R_scaled = transform_rotation_matrix(R, scaling_factors)
+    # Compute the new Euler angles based on the scaled rotation matrix
+    # The inverse of ZYX is still ZYX, but we are interpreting it in the new scaled frame
+    roll_new, pitch_new, yaw_new = rotation_matrix_to_euler(R_scaled)
+
+    # Convert the angles back to degrees
+    return deg(roll_new), deg(pitch_new), deg(yaw_new)
+
+
+
+############## Swin3D Model Related funcs ##########################
+def get_swin3d_input(volume):
+    """Note: this only works on Linux, revisit later"""
+    
+    import MinkowskiEngine as ME
+
+    # Assume voxel_volume is a torch tensor of shape (X, Y, Z)
+    voxel_volume = ...  # Your voxel volume tensor
+
+    # Get the indices of occupied voxels (non-zero entries)
+    occupied_indices = voxel_volume.nonzero()  # Shape: (N, 3), where N is the number of occupied voxels
+    batch_size = 1
+    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32)  # Shape: (N, 1)
+    # Concatenate batch indices and occupied voxel coordinates
+    coordinates = torch.cat([batch_indices, occupied_indices], dim=1)  # Shape: (N, 4)
+    # Create features tensor (e.g., ones)
+    features = torch.ones((occupied_indices.size(0), 1), dtype=torch.float32)  # Shape: (N, 1)
+
+    # Create the sp SparseTensor
+    sp = ME.SparseTensor(features=features, coordinates=coordinates)
+    # Normalize voxel coordinates
+    X_dim, Y_dim, Z_dim = voxel_volume.shape
+    normalized_coords = occupied_indices.float()
+    normalized_coords[:, 0] /= X_dim
+    normalized_coords[:, 1] /= Y_dim
+    normalized_coords[:, 2] /= Z_dim
+
+    # Concatenate batch indices with normalized coordinates
+    embeddings = torch.cat([batch_indices.float(), normalized_coords], dim=1)  # Shape: (N, 4)
+    # Create the coords_sp SparseTensor
+    coords_sp = ME.SparseTensor(features=embeddings, coordinates=coordinates)
+
+
 
 
 ############## PointCloud Heatmap functions ############################

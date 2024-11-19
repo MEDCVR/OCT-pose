@@ -7,10 +7,11 @@ import tqdm
 from datasets.util import pc_normalize, farthest_point_sample
 
 class RealDataset(Dataset):
-    def __init__(self, data_root, labels_dir=None, transform=None):
+    def __init__(self, data_root, labels_dir=None, transform=None, return_boxes=False):
         self.data_root = data_root
         self.labels_dir = labels_dir
         self.transform = transform
+        self.return_boxes = return_boxes
 
         self.data = []
         self._load_data()
@@ -32,10 +33,18 @@ class RealDataset(Dataset):
         volume = np.transpose(volume, (0, 2, 1))
         volume = np.flip(volume, axis=1)
 
+        
         with open(metadata_path, "r") as f:
             data_json = json.load(f)
-            keypoints = np.array(data_json["keypoints"])
-            keypoints = keypoints / data_json["volume_size"] * volume.shape
+            if self.return_boxes:
+                labels = {"bbox0" : data_json["bbox0"],
+                            "bbox1" : data_json["bbox1"],
+                            "bbox2" : data_json["bbox2"],
+                            "vol_shape_orig" : data_json["volume_size"]
+                            }
+            else:
+                keypoints = np.array(data_json["keypoints"])
+                labels = keypoints / data_json["volume_size"] * volume.shape
 
         # Below is the conversion from volume to voxelized point-cloud and from volume to voxelized depth-map
         # from utils.preprocessing import adjust_black_white_levels, signal_loss_depthwise
@@ -45,8 +54,8 @@ class RealDataset(Dataset):
         # volume = signal_loss_depthwise(volume, threshold=0.0, base_attenuation_rate=0.0, depth_attenuation_factor=100)
 
         if self.transform:
-            return self.transform(volume, keypoints, volume_path)
-        return volume, keypoints
+            return self.transform(volume, labels, volume_path)
+        return volume, labels
 
     def __len__(self):
         return len(self.data)

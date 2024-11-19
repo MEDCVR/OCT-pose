@@ -14,7 +14,7 @@ from new_models.loss_funcs import WeightedMSELoss
 import new_models.mednextv1.create_mednext_v1 as mednext
 
 
-def test_and_plot_single_sample(vol_path, label_path, model, transform):
+def test_and_plot_single_sample(vol_path, label_path, model, transform, show_outputs=True):
     """ Check heatmap generateion for a single sample and plot the results. 
         Good for some initial sanity checking of trained models, or looking 
         into how they perform on specific volumes. 
@@ -35,41 +35,78 @@ def test_and_plot_single_sample(vol_path, label_path, model, transform):
     in_vol = vol_dict['input']
     in_vol = in_vol.unsqueeze(dim=0)
     heatmaps_est = model(in_vol)
-    #heatmaps_est = heatmaps_est.squeeze()
-    #loss = torch.nn.MSELoss()
-    loss = WeightedMSELoss(weight=torch.tensor([1, 10]))
-    print('Loss:', loss(heatmaps_est, vol_dict['target']))
+    
     heatmaps_est = heatmaps_est.detach().cpu()
     heatmaps_est = heatmaps_est.squeeze()
     keypoints_est = pc_util.heatmaps_to_keypoints(heatmaps_est, 6, sigma=3) #pc_util.soft_argmax(heatmaps_est)
-    keypoints_gt = vol_dict['keypoints']
+    keypoints_gt = vol_dict['metrics_dict']['keypoints']
 
     np.set_printoptions(suppress=True)
     keypoints_est = keypoints_est.squeeze()
-    print('Estimated keypoints:')
-    print(keypoints_est)
-    print('Ground Truth keypoints:')
-    print(keypoints_gt)
     
-    print('Keypoint distance error:')
-    for i in range(keypoints_est.shape[0]):
-        print(np.linalg.norm(keypoints_est[i, :] - keypoints_gt[i, :]))
+    num_kps = keypoints_est.shape[0]
+    distances = np.zeros(num_kps)
+    for i in range(num_kps):
+        distances[i] = np.linalg.norm(keypoints_est[i, :] - keypoints_gt[i, :])
 
-    visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy())
+    if show_outputs:
+        print('Estimated keypoints:')
+        print(keypoints_est)
+        print('Ground Truth keypoints:')
+        print(keypoints_gt)
+        print('Keypoint distance error:')
+        print(distances)
+        visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy())
+
+    return distances
 
     
 
-def eval_on_test_data(set, model):
+def eval_on_test_data(set, model, transform):
     """ Evaluate a model on an entire test dataset, printing
         all relevant metrics. 
     """
     for i in range(len(set)):
         current_set = set[i]
         vol, keypoints_mm, trans_dict = current_set['volume'], current_set['keypoints_mm'], current_set['trans_dict']
-
         
     
     return
+
+
+def loop_through_val_txt(val_txt_path, root_path, model, transform):
+    
+    val_paths = []
+    val_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data'
+    with open(val_txt_path) as val_file:
+        for path in val_file:
+            path = os.path.normpath(path)
+            path = path.replace(val_root, root_path)
+            path = path.replace("\n", "")
+            val_paths.append(path)
+
+    good_vols = []
+    bad_vols = []
+    for path in val_paths:
+        label_path = path.replace("data", "labels_all")
+        label_path = label_path.replace("_artprev", "")
+        label_path = label_path.replace("_preview", "")
+        label_path = label_path.replace(".npy", ".json")
+
+        if not path == "":
+            distances = test_and_plot_single_sample(path, label_path, model, transform, show_outputs=False)
+            if np.max(distances) > 7:
+                bad_vols.append(path)
+            else:
+                good_vols.append(path)
+
+    print('Good volumes (all keypoints are below 7 vox error):')
+    for path in good_vols: print(path)
+    print('Bad volumes:')
+    for path in bad_vols: print(path)
+
+    return
+
 
 # Configurations
 @dataclass(frozen=True)
@@ -79,9 +116,9 @@ class Config(BaseConfig):
 
 if __name__ == '__main__':
     config = Config()
-    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\July 2\\other_object+mirror\\12_preview.npy'
-    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\July 2\\other_object+mirror\\12.json'
-    model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\MedNeXt - 11Nov24_320.pth'
+    vol_path = 'E:\\pose-estimation\\data\\July 5\\other_object+mirror+ofv\\11_preview.npy'
+    label_path = 'E:\\pose-estimation\\labels_all\\July 5\\other_object+mirror+ofv\\11.json'
+    model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedNeXt - 11Nov24_320.pth'
 
     torch.manual_seed(0)
     model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S')
@@ -90,5 +127,9 @@ if __name__ == '__main__':
     model.to(config.device)
     model.eval()
 
-    transform = partial(trans.transform_MedNeXt, config=config, augmentations=None, cube=True)
+    transform = partial(trans.transform_MedNeXt, config=config, augmentations=None)
     test_and_plot_single_sample(vol_path, label_path, model, transform)
+    
+    #val_text_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\validation_set.txt'
+    #data_root = 'E:\\pose-estimation\\data'
+    #loop_through_val_txt(val_text_path, data_root, model, transform)
