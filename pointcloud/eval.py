@@ -42,7 +42,7 @@ def test_and_plot_single_sample(vol_path, label_path, model, transform):
     heatmaps_est = heatmaps_est.detach().cpu()
     heatmaps_est = heatmaps_est.squeeze()
     keypoints_est = pc_util.heatmaps_to_keypoints(heatmaps_est, 6, sigma=3) #pc_util.soft_argmax(heatmaps_est)
-    keypoints_gt = vol_dict['keypoints']
+    keypoints_gt = vol_dict['metrics_dict']['keypoints']
 
     np.set_printoptions(suppress=True)
     keypoints_est = keypoints_est.squeeze()
@@ -55,7 +55,7 @@ def test_and_plot_single_sample(vol_path, label_path, model, transform):
     for i in range(keypoints_est.shape[0]):
         print(np.linalg.norm(keypoints_est[i, :] - keypoints_gt[i, :]))
 
-    visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy())
+    #visualize_volume(in_vol.detach().cpu().numpy().squeeze(), heatmaps=heatmaps_est.squeeze().numpy())
 
     
 
@@ -79,8 +79,8 @@ class Config(BaseConfig):
 
 if __name__ == '__main__':
     config = Config()
-    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\July 2\\other_object+mirror\\12_preview.npy'
-    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\July 2\\other_object+mirror\\12.json'
+    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\May 22\\other_objects\\6_artprev.npy'
+    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\May 22\\other_objects\\6.json'
     model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\MedNeXt - 11Nov24_320.pth'
 
     torch.manual_seed(0)
@@ -90,5 +90,5 @@ if __name__ == '__main__':
     model.to(config.device)
     model.eval()
 
-    transform = partial(trans.transform_MedNeXt, config=config, augmentations=None, cube=True)
+    transform = partial(trans.transform_MedNeXt, config=config, augmentations=None)
     test_and_plot_single_sample(vol_path, label_path, model, transform)

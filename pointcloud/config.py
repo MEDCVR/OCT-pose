@@ -126,7 +126,7 @@ class BaseConfig(LocalConfig):
     # Data Augmentation
     random_flip: bool = True
     random_shift: bool = False
-    random_intensity: bool = True
+    random_intensity: bool = False
     random_contrast: bool = True
     random_occlusion: bool = True
     random_downsample_offset: bool = True

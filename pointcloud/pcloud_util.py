@@ -144,7 +144,7 @@ def heatmap_to_keypoints(heatmap, num_keypoints=None, threshold=None, window_siz
     return keypoints
 
 def heatmaps_to_keypoints(heatmaps, num_keypoints, sigma):
-    if type(heatmaps) == torch.tensor:
+    if torch.is_tensor(heatmaps):
         heatmaps = heatmaps.detach().cpu().numpy()
     keypoints = np.zeros((num_keypoints, 3))
     for i in range(num_keypoints):

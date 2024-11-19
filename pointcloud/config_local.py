@@ -35,7 +35,7 @@ class LocalConfig:
     # Set the following to true if you want the volume to be a cube
     cube = True
     # Select whether you'd like to visualize a sample before training (not supported for all models)
-    vis_model = False
+    vis_model = True
     # If you selected a regression based model, select the ouput to be regressed (if you're using heatmap, ignore)
     regress_output = RegressOutput.Keypoints
     # Set this to true if you want metrics to be calculated during validation. 

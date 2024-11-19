@@ -142,7 +142,7 @@ if __name__ == '__main__':
     train_set.dataset.transform = partial(transform_func, config=config, 
                                           augmentations=augmentations)
     val_set.dataset.transform = partial(transform_func, config=config, 
-                                          augmentations=augmentations)
+                                          augmentations=None)
     
 
     if config.mixup:
@@ -161,7 +161,7 @@ if __name__ == '__main__':
             vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
         elif  config.train_model == ModelZoo.AttentionUNet or config.train_model == ModelZoo.MedNeXt:
             vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
-            visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
+            visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['metrics_dict']['keypoints'])
     
     print('Visualized volume path:', sample['vol_path'])
 
