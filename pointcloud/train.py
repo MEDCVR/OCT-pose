@@ -40,7 +40,7 @@ from pointcloud.new_models.Attention_UNet3D.attention_unet_3d import UNet3D
 import pointcloud.new_models.mednextv1.create_mednext_v1 as create_mednext
 from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
 from pointcloud.new_models.pointnet2_cls_msg import get_model as PointNet2Class
-
+import pointcloud.new_models.MedicalNetReg as MedNetReg
 
 
 ######################################################################################
@@ -75,6 +75,7 @@ if __name__ == '__main__':
     #    os.makedirs(config.checkpoint_dir)
 
     ####### ----- Load approprate model, transform function and metrics function ---- ####
+    return_boxes = False
     if config.train_model == ModelZoo.AttentionUNet:
         transform_func = trans.transform_MedNeXt
         metrics_func = metrics.calc_error_from_heatmap
@@ -103,6 +104,20 @@ if __name__ == '__main__':
         metrics_func = None #metrics.calc_error_from_pcheatmap_kps
         model = PointNet2Seg(num_classes=6).to(config.device)
         savename = "PointNetHeatmap" 
+    elif config.train_model == ModelZoo.MedNetReg:
+        if config.regress_output == RegressOutput.Keypoints:
+            num_classes = 3 * 6
+            savename = 'MedNetReg-KP'
+        elif config.regress_output == RegressOutput.PoseEuler:
+            num_classes = 8
+            savename = 'MedNetReg-Euler'
+        elif config.regress_output == RegressOutput.Pose6D:
+            num_classes = 15
+            savename = 'MedNetReg-6DRot'
+        model = MedNetReg.resnet10(num_classes=num_classes)
+        transform_func = trans.transform_MedNet_6Dangle_reg2
+        metrics_func = metric_funcs.calc_error_from_regr_6D
+        return_boxes = True
     else:
         model = None
         transform_func = None
@@ -116,7 +131,7 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = RealDataset(config.data_root, config.label_root)
+    dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -153,7 +168,7 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[50]
+    sample = train_set[40]
     if config.vis_model:
         if config.train_model == ModelZoo.PointNetReg:
             vis.visualize_point_cloud_tensor(sample['input'], None)
@@ -161,7 +176,16 @@ if __name__ == '__main__':
             vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
         elif  config.train_model == ModelZoo.AttentionUNet or config.train_model == ModelZoo.MedNeXt:
             vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
-            visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['metrics_dict']['keypoints'])
+            visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
+        elif config.train_model == ModelZoo.MedNetReg:
+            volume = sample['input'].detach().cpu().numpy().squeeze()
+            scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), volume.shape))
+            orien_kps = sample["metrics_dict"]["orientation_kps"]
+            for i in range(3):
+                orien_kps[i*3+1, :] = (orien_kps[i*3+1, :] - orien_kps[i*3, :])*10 + orien_kps[i*3, :]
+                orien_kps[i*3+2, :] = (orien_kps[i*3+2, :] - orien_kps[i*3, :])*10 + orien_kps[i*3, :]
+            #vis.visualize_volume(volume, keypoints=orien_kps)
+            visualize_in_napari(volume_data= volume *255, keypoints=sample['metrics_dict']['orientation_kps'], scale_factors=scale_factor)
     
     print('Visualized volume path:', sample['vol_path'])
 

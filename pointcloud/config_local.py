@@ -13,31 +13,32 @@ class ModelZoo(Enum):
     AttentionUNet = 1
     PointNetReg = 2
     PointNetHeatmap = 3
+    MedNetReg = 4
 
 class RegressOutput(Enum):
     Keypoints = 0
     PoseEuler = 1
-    PoseQuaternion = 2
+    Pose6D = 2
 
 # Local configuration for your machine
 @dataclass(frozen=True)
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_directory: str = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\data"
+    data_directory: str = "E:\\pose-estimation\\data"
 
     batch_size: int = 1
-    epochs_num: int = 500
+    epochs_num: int = 200
     learning_rate: float = 1e-5
 
     # Select the model you'd like to train here. 
-    train_model = ModelZoo.MedNeXt
+    train_model = ModelZoo.MedNetReg
     # Set the following to true if you want the volume to be a cube
     cube = True
     # Select whether you'd like to visualize a sample before training (not supported for all models)
     vis_model = True
     # If you selected a regression based model, select the ouput to be regressed (if you're using heatmap, ignore)
-    regress_output = RegressOutput.Keypoints
+    regress_output = RegressOutput.Pose6D
     # Set this to true if you want metrics to be calculated during validation. 
     # (Note that this doesn't do wandb automatically, you'll still need to uncomment this in the train file)
     logging_enabled: bool = True

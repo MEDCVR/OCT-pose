@@ -1,0 +1,67 @@
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_1\set10_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_1\set3_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_1\set6_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_2\set10_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_2\set3_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\bot_2\set6_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_1\set10_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_1\set1_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_1\set4_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_1\set8_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_2\set11_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_2\set2_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_2\set6_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\side_2\set9_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_1\set2_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_1\set6_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_1\set9_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_2\set2_3_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_2\set6_1_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\ISMR\top_2\set9_2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 11\mirror\18_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 11\mirror\8_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 11\out_of_view\18_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 11\out_of_view\8_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 17\occlusion\18_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 17\occlusion\27_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 17\occlusion\8_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 17\other_object\18_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 17\other_object\8_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\mirror+occlusion\2_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\mirror+ofv\9_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\other_object+mirror\12_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\other_object+mirror\9_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\other_object+mirror+ofv\6_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 2\other_object+ofv\3_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+occlusion+ofv\14_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+occlusion+ofv\4_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+ofv\14_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+ofv\23_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+ofv\32_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+ofv\41_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 25\mirror+ofv\50_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 3\other_object\2_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 3\other_object+mirror+ofv\5_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 30\other_object+mirror\10_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 30\other_object+mirror\1_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 30\other_object+mirror\29_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 30\other_object+mirror\38_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\mirror+ofv\1_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\other_object+mirror\1_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\other_object+mirror+occlusion\5_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\other_object+mirror+occlusion+ofv\9_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\other_object+mirror+ofv\8_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\July 5\other_object+ofv\6_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 12\other_objects\3_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 12\other_objects+mirror+out_of_view\6_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 18\other_object+mirror\4_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 18\other_objects\3_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 18\other_objects+mirror+occlusion+out_of_view\2_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 18\other_objects+occlusion\4_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 18\other_objects+occlusion+out_of_view\2_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 19\other_objects+mirror+occlusion+out_of_view\1_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\June 19\other_objects+occlusion+out_of_view\2_preview.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\May 22\occlusion\2_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\May 22\other_objects\12_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\May 22\other_objects\6_artprev.npy
+C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\ML Data for RaL paper\pose-estimation\data\May 22\out_of_view\7_preview.npy

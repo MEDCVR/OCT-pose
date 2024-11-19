@@ -98,7 +98,7 @@ class BaseConfig(LocalConfig):
     sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
 
     # Data Parameters
-    size_mm = np.array([17.43, 10.83, 26.14])
+    size_mm = np.array([17.42624, 10.8288, 26.136])
 
     save_checkpoint: bool = True
     checkpoint_dir: str = os.path.join(os.getcwd(), f'pointcloud/saved_models/') 

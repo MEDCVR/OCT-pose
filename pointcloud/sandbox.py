@@ -88,7 +88,7 @@ label_path = 'E:\\pose-estimation\\labels_all\\July 5\\mirror+ofv\\1.json'
 #'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
 
 
-
+'''
 volume = np.load(vol_path) / 255
 volume = volume.squeeze()
 volume = np.transpose(volume, (0, 2, 1))
@@ -143,7 +143,7 @@ print(loss(torch.zeros(shape), heatmaps[1]))
 print(loss(torch.ones(shape)*heatmaps[1].mean(), heatmaps[1]))
 print(loss(heatmaps[4], heatmaps[1]))
 kps = np.array([[5, 5, 5],
-				[6, 6, 6]])
+				[7, 7, 7]])
 hmaps = pc_util.generate_3d_heatmap(kps, shape, sigma=sigma)
 hmaps = torch.tensor(hmaps, dtype=torch.float32)
 print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
@@ -152,24 +152,30 @@ print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
 #hmap2 = torch.tensor(generate_3d_heatmap((56, 56, 56), (6, 6, 6), sigma=sigma), dtype=torch.float32)
 #print(loss(hmap1, hmap2))
 print(heatmaps[0].sum())
-
+'''
 
 
 
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
-model = MedNetMod.resnet10(sample_input_D=56, sample_input_H=56, sample_input_W=56, num_seg_classes=6).cuda()
+import new_models.MedicalNetReg as MedReg 
+
+model = MedReg.resnet101(num_classes=21).cuda()
+model.eval()
 
 tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
 #out_tensor = model(tensor)
 tick = time.time()
-for i in range(50):
-	out_tensor = model(tensor)
+#with torch.no_grad():
+#	for i in range(10):
+out_tensor = model(tensor)
 tock = time.time()
 
+print('Time', (tock-tick))
 print(out_tensor.shape)
-print('Time:', (tock - tick)/50)
+#print('Time:', (tock - tick)/10)
 
 input_names = ["Input Volume"]
-output_names = ["Output Heatmap"]
+output_names = ["Output"]
 
-torch.onnx.export(model, tensor, "D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\mednetmod.onnx", input_names=input_names, output_names=output_names)
+
+#torch.onnx.export(model, tensor, "D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\3MT.onnx", input_names=input_names, output_names=output_names)
