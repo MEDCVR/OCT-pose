@@ -3,6 +3,7 @@ import os
 import numpy as np
 from scipy.ndimage import zoom
 from scipy.ndimage import binary_erosion
+from config import empirical_noise  # Import the global variable
 
 from utils.util import flip_keypoints
 
@@ -284,11 +285,20 @@ def retain_surface(volume):
 
 def add_empirical_oct_noise(volume):
 
-    empirical_noise_path = os.path.join(os.path.dirname(__file__), 'empirical_noise.npy')
-    empirical_noise = np.load(empirical_noise_path)
-
+    #empirical_noise_path = os.path.join(os.path.dirname(__file__), 'empirical_noise.npy')
+    #empirical_noise = np.load(empirical_noise_path)
+    global empirical_noise
+    
+    # Check if volume needs transposing. For some reason it can be swapped but do not know why
+    if volume.shape != (28, 242, 144):
+        if volume.shape == (28, 144, 242):
+            volume = volume.transpose(0, 2, 1)
+        else:
+            print("Volume shape before:", volume.shape)
+            raise ValueError(f"Unexpected volume shape: {volume.shape}")
+        
     # Create an empty 3D array with shape (28, 1936, 1152)
-    noisy_volume = np.zeros((28, 1936, 1152))
+    noisy_volume = np.zeros((28, 242, 144))
 
     # Get the number of A-scans in empirical_noise
     num_a_scans = empirical_noise.shape[1]
@@ -304,11 +314,12 @@ def add_empirical_oct_noise(volume):
     # normalize new_oct_volume from 0 to 1
     noisy_volume = (noisy_volume - noisy_volume.min()) / (noisy_volume.max() - noisy_volume.min())
     noisy_volume = noisy_volume.astype(np.float32)
-
-    factors = [1, 1, 1]
-    factors[0] = noisy_volume.shape[0] // volume.shape[0]
-    factors[1] = noisy_volume.shape[1] // volume.shape[1]
-    factors[2] = noisy_volume.shape[2] // volume.shape[2]
+    #noisy_volume = noisy_volume[:, ::8, ::8]
+    
+    # factors = [1, 1, 1]
+    # factors[0] = noisy_volume.shape[0] // volume.shape[0]
+    # factors[1] = noisy_volume.shape[1] // volume.shape[1]
+    # factors[2] = noisy_volume.shape[2] // volume.shape[2]
 
     # print("volume ", volume.dtype)
     # print("volume ", volume.max())
@@ -319,7 +330,14 @@ def add_empirical_oct_noise(volume):
     # print("noisy_volume ", noisy_volume.min())
 
     # Compute the element-wise maximum
-    volume = (volume + noisy_volume[::factors[0], ::factors[1], ::factors[2]])/2
+    # volume = (volume + noisy_volume[::factors[0], ::factors[1], ::factors[2]])/2
+    # try and except the following but if it errors print the noisy_volume shape and volume shape
+    try:
+        volume = (volume + noisy_volume)/2
+    except:
+        print("noisy_volume shape: ", noisy_volume.shape)
+        print("volume shape: ", volume.shape)
+        raise ValueError("Shapes do not match")
 
     return volume
 

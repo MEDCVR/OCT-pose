@@ -13,8 +13,29 @@ from keypoints.keypoint_model import get_keypoints
 from utils.stl_to_oct import convert_stl_to_volume
 from utils.util import rotate_3d_points, rescale_keypoints, calc_volume_size
 from utils.vis_util import visualize_volume, visualize_stl
+from utils.napari_visualization_test import visualize_in_napari
 
+from utils.util import ensure_keypoints_within_OCT_vol
+from utils.preprocessing import synthetic_to_real
 
+global empirical_noise_path
+empirical_noise_path = os.path.join(os.path.dirname(__file__), 'empirical_noise.npy')
+
+# Ensure logs are JSON-serializable
+def make_json_serializable(obj):
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, (np.float32, np.float64)):
+        return float(obj)  # Convert NumPy float to Python float
+    elif isinstance(obj, (np.int32, np.int64)):
+        return int(obj)  # Convert NumPy int to Python int
+    elif isinstance(obj, dict):
+        return {k: make_json_serializable(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [make_json_serializable(x) for x in obj]
+    else:
+        return obj
+    
 def extract_angles(filepath: str):
     filepath = os.path.basename(filepath)
     theta1, theta2 = filepath.split("/")[-1].split(".")[0].split("_")
@@ -39,9 +60,7 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
             rx, ry, rz = 0, 0, 0
         else:
             x, y, z = np.random.uniform(min_allowed_coords, max_allowed_coords, size=3)
-            #rx, ry, rz = np.random.randint(0, 360, size=3)
             rx, ry, rz = np.random.randint(-90, 90, size=3)
-
 
             out_keypoints = keypoints.copy()
             out_keypoints = rotate_3d_points(out_keypoints, (rx, ry, rz), center=keypoint_origin)
@@ -51,7 +70,7 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
             # 30% of the time, randomly perturb the keypoints until at least one keypoint is outside
             if np.random.rand() < 0.3:
                 while np.all((out_keypoints >= min_allowed_coords) & (out_keypoints <= max_allowed_coords)):
-                    perturbation = np.random.uniform(-2.5, 2.5, size=3)
+                    perturbation = np.random.uniform(-1.5, 1.5, size=3)
                     perturbation[1] = 0 # Do not raise the gripper upwards
                     out_keypoints += perturbation
                     x += perturbation[0]
@@ -88,6 +107,16 @@ def trim_volume(volume, target_shape=(28, 1152, 1936)):
 
     # Trim the volume
     trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
+    
+    # Trim the volume
+    trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
+
+    # Raise exception if the trimmed volume does not match the target shape
+    if tuple(trimmed_volume.shape) != tuple(target_shape):
+        raise ValueError(
+            f"Volume shape after trimming {trimmed_volume.shape} does not match the target shape {target_shape}. "
+            f"Original volume shape was {volume.shape}."
+        )
 
     return trimmed_volume
 
@@ -166,6 +195,11 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     volume, keypoints, volume_size = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
     print(volume.shape)
     print(keypoints)
+    
+    # Standardize shape early because some STL files are loaded with different axis orientations
+    if volume.shape == (28, 144, 242):
+        volume = volume.transpose(0, 2, 1)
+        keypoints = keypoints[:, [0, 2, 1]]
 
     # Visualize voxel volume
     # volume_vis = volume.copy()
@@ -193,23 +227,71 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
             "commit_hash": commit_hash,
             "date_time": date_time,
         }, f)
+        
+    
+    surface_only: bool = True if np.random.rand() > 0.2 else False
+    remove_bright_voxels: bool = True if np.random.rand() > 0.2 else False
+    occlusion: bool = True if np.random.rand() > 0.5 else False
+    signal_loss_depthwise: bool = True if np.random.rand() > 0.1 else False
+    add_mirror_artifact: bool = True if np.random.rand() > 0.5 else False      
+    gaussian_noise: bool = True if np.random.rand() > 0.5 else False  
+    oct_noise: bool = True if np.random.rand() > 0.2 else False  
+    
+    volume = np.load(f"{os.path.join(output_dir, uid)}.npy")
+    print("Synthetic data loaded, shape:", volume.shape)
+    print("Max and min values:", volume.max(), volume.min())
+
+    with open(f"{os.path.join(output_dir, uid)}.json", "r") as f:
+        metadata = json.load(f)
+
+    keypoints = np.array(metadata["keypoints"])
+    volume_size = np.array(metadata["volume_size"])
+    
+    # Sometimes syn volume could be slightly higher in volume shape (i.e. (28,149,288) instead of (28,144,242))
+    # We trim the volume down to the target size, but the keypoints should not be scaled down.
+    # keypoints = (keypoints / volume_size) * np.array(volume.shape) 
+    
+    # If the data is synthetic, apply the following preprocessing to make it more realistic
+    volume, keypoints, logs = synthetic_to_real(
+        volume, keypoints, remove_bright_voxels,
+        signal_loss_depthwise, gaussian_noise, oct_noise, surface_only,
+        add_mirror_artifact, occlusion
+    )
+
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # Update metadata
+    metadata["keypoints"] = keypoints.tolist()
+    metadata["logs"] =  make_json_serializable(logs)
+    print("Updated metadata:", metadata)
+    # Save updated metadata
+    with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
+        json.dump(metadata, f, indent=4)
+        
+    # swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1152, 1936)
+    # swapped_keypoints = keypoints[:, [0, 2, 1]]
+    # visualize_in_napari(swapped_volume, keypoints=swapped_keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
+
 
 
 if __name__ == '__main__':
 
-    input_dir = "E:\\Github\\pose\\CAD\\STLs Raw\\"
-    output_dir = "E:\\Github\\pose\\CAD\\Unprocessed_Syn_Data\\"
+    #directory = "/home/medcvr/nirmal/STLs Raw/" #"E:\\Github\\pose\\CAD\\STLs Raw\\" #/home/medcvr/nirmal/STLs Raw/
+
+    input_dir = "/home/medcvr/nirmal/STLs Raw/" #/home/medcvr/nirmal/STLs Raw/
+    output_dir = "/home/medcvr/nirmal/synthetic_data/" #/home/medcvr/nirmal/STLs Raw/
     num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
-    target_size = calc_volume_size(242) # calc_volume_size(1936)  # generated volume size
-    # datetime and commit hash are written into metadata for data lineage/provenance.
+    target_size = calc_volume_size(242)  # generated volume size
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
     commit_hash: str = git.Repo(search_parent_directories=True).head.object.hexsha
 
+    empirical_noise = np.load(os.path.join(os.path.dirname(__file__), 'empirical_noise.npy'))
+    
     generate_sample_partial = partial(generate_sample, target_size=target_size, input_dir=input_dir,
-                                      output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
+                                        output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
-    # Generate one sample
     # generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
+
 
     # Generate samples for every file in the input directory
     # uid = 0
