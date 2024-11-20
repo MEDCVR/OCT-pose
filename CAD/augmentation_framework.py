@@ -79,6 +79,22 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
                     x += perturbation[0]
                     y += perturbation[1]
                     z += perturbation[2]
+
+                    # Check if two keypoints from same link are outside volume, if yes, undo last perturbation and return
+                    if (np.any((out_keypoints[0] > max_allowed_coords) & (out_keypoints[1] > max_allowed_coords)) |
+                        np.any((out_keypoints[2] > max_allowed_coords) & (out_keypoints[3] > max_allowed_coords)) |
+                        np.any((out_keypoints[4] > max_allowed_coords) & (out_keypoints[5] > max_allowed_coords)) |
+
+                        np.any((out_keypoints[0] < min_allowed_coords) & (out_keypoints[1] < min_allowed_coords)) |
+                        np.any((out_keypoints[2] < min_allowed_coords) & (out_keypoints[3] < min_allowed_coords)) |
+                        np.any((out_keypoints[4] < min_allowed_coords) & (out_keypoints[5] < min_allowed_coords))):
+                       
+                       out_of_view = "False"
+                       x -= perturbation[0]
+                       y -= perturbation[1]
+                       z -= perturbation[2]
+                       return out_keypoints, x, y, z, rx, ry, rz, out_of_view
+                    
                 out_of_view = "True"
             return out_keypoints, x, y, z, rx, ry, rz, out_of_view
     raise ValueError(f"Reached max iterations {max_iterations}")
