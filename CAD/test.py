@@ -58,7 +58,7 @@ directory = "/home/medcvr/nirmal/synthetic_data/" #"E:\\Github\\pose\\CAD\\STLs 
 
 
 ##### PREPROCESSING #####
-file_num = "5"
+file_num = "2"
 volume = np.load(directory+file_num+".npy")
 print("Synthetic data loaded, shape:", volume.shape)
 print("Max and min values:", volume.max(), volume.min())
@@ -70,7 +70,7 @@ with open(metadata_path, "r") as f:
 
 keypoints = np.array(metadata["keypoints"])
 volume_size = np.array(metadata["volume_size"])
-keypoints = keypoints / volume_size * np.array(volume.shape)
+#keypoints = keypoints / volume_size * np.array(volume.shape)
 
 # If the data is synthetic, apply the following preprocessing to make it more realistic
 # volume, keypoints, logs = synthetic_to_real(
@@ -96,4 +96,4 @@ print("Max and min values:", volume.max(), volume.min())
 
 swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1152, 1936)
 swapped_keypoints = keypoints[:, [0, 2, 1]]
-visualize_in_napari(swapped_volume, keypoints=swapped_keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
+visualize_in_napari(swapped_volume, keypoints=swapped_keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=255)

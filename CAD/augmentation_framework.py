@@ -286,15 +286,19 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
         json.dump(metadata, f, indent=4)
     
-    with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
-        np.save(f, volume.astype(np.uint8))
-    
-    print("volume shape after preprocessing:", volume.shape)
-    # if volume.shape == (28, 242, 144):
-    #     volume = volume.transpose(0, 2, 1)
-    #     keypoints = keypoints[:, [0, 2, 1]]
+    # Normalize to 0–255
+    normalized_volume = (volume - volume.min()) / (volume.max() - volume.min())
+    uint8_volume = (normalized_volume * 255).astype(np.uint8)
 
-    # visualize_in_napari(volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
+    with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
+        np.save(f, uint8_volume)
+    
+    print("volume shape after preprocessing:", uint8_volume.shape)
+    if uint8_volume.shape == (28, 242, 144):
+        uint8_volume = uint8_volume.transpose(0, 2, 1)
+        keypoints = keypoints[:, [0, 2, 1]]
+
+    visualize_in_napari(uint8_volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=255)
 
 
 if __name__ == '__main__':
