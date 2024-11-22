@@ -11,6 +11,32 @@ from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
 
 
+class STLKeypointsDatasetMinimal(Dataset):
+    def __init__(self, root_dir, transform=None):
+        self.root_dir = root_dir
+        self.transform = transform
+
+        self.data = []
+        self._load_data()
+
+    def __getitem__(self, idx):
+        volume_name = self.data[idx]
+        metadata_path = volume_name.replace(".npy", ".json")
+
+        volume = np.load(os.path.join(self.root_dir, volume_name))
+        with open(os.path.join(self.root_dir, metadata_path), "r") as f:
+            keypoints = np.array(json.load(f)["keypoints"])
+
+        if self.transform:
+            return self.transform(volume, keypoints, volume_name)
+        return volume, keypoints
+    
+    def __len__(self):
+        return len(self.data)
+    
+    def _load_data(self):
+        self.data = list(filter(lambda filename: filename.endswith(".npy"), os.listdir(self.root_dir)))
+
 class STLKeypointsDatasetV3(Dataset):
     def __init__(self, root_dir, transform=None):
         self.root_dir = root_dir

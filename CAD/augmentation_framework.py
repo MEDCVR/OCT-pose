@@ -268,7 +268,7 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # Sometimes syn volume could be slightly higher in volume shape (i.e. (28,149,288) instead of (28,144,242))
     # We trim the volume down to the target size, but the keypoints should not be scaled down.
     # keypoints = (keypoints / volume_size) * np.array(volume.shape) 
-    
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     # If the data is synthetic, apply the following preprocessing to make it more realistic
     volume, keypoints, logs = synthetic_to_real(
         volume, keypoints, remove_bright_voxels,
@@ -298,15 +298,15 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
         uint8_volume = uint8_volume.transpose(0, 2, 1)
         keypoints = keypoints[:, [0, 2, 1]]
 
-    visualize_in_napari(uint8_volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=255)
+    #visualize_in_napari(uint8_volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=255)
 
 
 if __name__ == '__main__':
 
     #directory = "/home/medcvr/nirmal/STLs Raw/" #"E:\\Github\\pose\\CAD\\STLs Raw\\" #/home/medcvr/nirmal/STLs Raw/
 
-    input_dir = "/home/medcvr/nirmal/STLs Raw/" #/home/medcvr/nirmal/STLs Raw/
-    output_dir = "/home/medcvr/nirmal/synthetic_data/" #/home/medcvr/nirmal/STLs Raw/
+    input_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD\\STLs Raw" #/home/medcvr/nirmal/STLs Raw/
+    output_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\Synthetic Data Nov24" #/home/medcvr/nirmal/STLs Raw/
     num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
     target_size = calc_volume_size(242)  # generated volume size
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
@@ -327,8 +327,10 @@ if __name__ == '__main__':
     #generate_sample_partial(random_filename, 0)
 
     # Generate samples for every file in the input directory
-    uid = 0
-    for filename in tqdm(os.listdir(input_dir)):
+    uid = 6538
+    file_list = os.listdir(input_dir)
+    file_list = file_list[uid:]
+    for filename in tqdm(file_list):
         for _ in range(num_generations_per_sample):
             target_size = calc_volume_size(242)  # generated volume size
             generate_sample_partial(filename, uid, target_size)
