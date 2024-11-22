@@ -90,6 +90,7 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
                         np.any((out_keypoints[4] < min_allowed_coords) & (out_keypoints[5] < min_allowed_coords))):
                        
                        out_of_view = "False"
+                       out_keypoints -= perturbation
                        x -= perturbation[0]
                        y -= perturbation[1]
                        z -= perturbation[2]

@@ -82,7 +82,7 @@ if __name__ == '__main__':
         model = UNet3D(in_channels=1, out_channels=6).to(config.device)
         savename = "AttentionUNet"
     elif config.train_model == ModelZoo.MedNeXt:
-        transform_func = trans.transform_MedNeXt_synthetic if config.synthetic else trans.transform_MedNeXt
+        transform_func = trans.transform_MedNeXt_big
         metrics_func = metrics.calc_error_from_heatmap
         model = create_mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').to(config.device)
         savename = "MedNeXt"
