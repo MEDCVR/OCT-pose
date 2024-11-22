@@ -157,22 +157,23 @@ print(heatmaps[0].sum())
 
 
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
-import new_models.MedicalNetReg as MedReg 
+import new_models.mednextv1.create_mednext_v1 as mednext
 
-model = MedReg.resnet101(num_classes=21).cuda()
+model = mednext.create_mednextv1_large(num_input_channels=1, num_classes=6).cuda()
 model.eval()
 
-tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
+tensor = torch.randn((1, 1, 32, 256, 160)).cuda()
 #out_tensor = model(tensor)
 tick = time.time()
-#with torch.no_grad():
-#	for i in range(10):
-out_tensor = model(tensor)
+iters = 50
+with torch.no_grad():
+	for i in range(50):
+		out_tensor = model(tensor)
 tock = time.time()
 
-print('Time', (tock-tick))
+#print('Time', (tock-tick))
 print(out_tensor.shape)
-#print('Time:', (tock - tick)/10)
+print('Time:', (tock - tick)/50)
 
 input_names = ["Input Volume"]
 output_names = ["Output"]
