@@ -157,12 +157,15 @@ print(heatmaps[0].sum())
 
 
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
-import new_models.MedicalNetReg as MedReg 
+from gessert.models.resnext import ResNeXt3D
+from gessert.config.resnext_config import ResNeXtConfig
 
-model = MedReg.resnet101(num_classes=21).cuda()
+
+
+model = ResNeXt3D(1, 15, ResNeXtConfig()).cuda()
 model.eval()
 
-tensor = torch.randn((1, 1, 64, 64, 64)).cuda()
+tensor = torch.randn((1, 1, 32, 104, 112)).cuda()
 #out_tensor = model(tensor)
 tick = time.time()
 #with torch.no_grad():

@@ -3,7 +3,7 @@ import os
 import numpy as np
 from scipy.ndimage import zoom
 from scipy.ndimage import binary_erosion
-from config import empirical_noise  # Import the global variable
+#from CAD.config import empirical_noise  # Import the global variable
 
 from utils.util import flip_keypoints
 

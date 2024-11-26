@@ -41,6 +41,8 @@ import pointcloud.new_models.mednextv1.create_mednext_v1 as create_mednext
 from pointcloud.new_models.pointnet2_sem_seg_msg import get_model as PointNet2Seg
 from pointcloud.new_models.pointnet2_cls_msg import get_model as PointNet2Class
 import pointcloud.new_models.MedicalNetReg as MedNetReg
+from gessert.models.resnext import ResNeXt3D
+from gessert.config.resnext_config import ResNeXtConfig
 
 
 ######################################################################################
@@ -118,6 +120,20 @@ if __name__ == '__main__':
         transform_func = trans.transform_MedNet_6Dangle_reg2
         metrics_func = metric_funcs.calc_error_from_regr_6D
         return_boxes = True
+    elif config.train_model == ModelZoo.ResNeXt3D:
+        if config.regress_output == RegressOutput.Keypoints:
+            num_classes = 3 * 6
+            savename = 'ResNext3D-KP'
+        elif config.regress_output == RegressOutput.PoseEuler:
+            num_classes = 8
+            savename = 'ResNext3D-Euler'
+        elif config.regress_output == RegressOutput.Pose6D:
+            num_classes = 15
+            savename = 'ResNext3D-6DRot'
+            transform_func = trans.transform_MedNet_6Dangle_reg2
+            metrics_func = metric_funcs.calc_error_from_regr_6D
+        model = ResNeXt3D(1, num_classes, ResNeXtConfig())
+        return_boxes = True
     else:
         model = None
         transform_func = None
@@ -168,7 +184,7 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[40]
+    sample = train_set[60]
     if config.vis_model:
         if config.train_model == ModelZoo.PointNetReg:
             vis.visualize_point_cloud_tensor(sample['input'], None)
@@ -177,7 +193,7 @@ if __name__ == '__main__':
         elif  config.train_model == ModelZoo.AttentionUNet or config.train_model == ModelZoo.MedNeXt:
             vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
             visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
-        elif config.train_model == ModelZoo.MedNetReg:
+        elif config.train_model == ModelZoo.MedNetReg or config.train_model == ModelZoo.ResNeXt3D:
             volume = sample['input'].detach().cpu().numpy().squeeze()
             scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), volume.shape))
             orien_kps = sample["metrics_dict"]["orientation_kps"]

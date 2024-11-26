@@ -1,0 +1,12 @@
+open3d
+mayavi
+napari
+stl
+matplotlib
+scipy
+numba
+dask
+zarr
+easydict
+numpy-stl
+stl-to-voxel

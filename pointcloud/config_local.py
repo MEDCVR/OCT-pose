@@ -14,6 +14,7 @@ class ModelZoo(Enum):
     PointNetReg = 2
     PointNetHeatmap = 3
     MedNetReg = 4
+    ResNeXt3D = 5
 
 class RegressOutput(Enum):
     Keypoints = 0
@@ -32,11 +33,11 @@ class LocalConfig:
     learning_rate: float = 1e-5
 
     # Select the model you'd like to train here. 
-    train_model = ModelZoo.MedNetReg
+    train_model = ModelZoo.ResNeXt3D
     # Set the following to true if you want the volume to be a cube
-    cube = True
+    cube = False
     # Select whether you'd like to visualize a sample before training (not supported for all models)
-    vis_model = False
+    vis_model = True
     # If you selected a regression based model, select the ouput to be regressed (if you're using heatmap, ignore)
     regress_output = RegressOutput.Pose6D
     # Set this to true if you want metrics to be calculated during validation. 

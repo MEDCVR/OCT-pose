@@ -127,9 +127,9 @@ class BaseConfig(LocalConfig):
     random_flip: bool = True
     random_shift: bool = False
     random_intensity: bool = False
-    random_contrast: bool = False
-    random_occlusion: bool = False
-    random_downsample_offset: bool = False
+    random_contrast: bool = True
+    random_occlusion: bool = True
+    random_downsample_offset: bool = True
     
     mixup: bool = False
     mixup_alpha: float = 0.2
