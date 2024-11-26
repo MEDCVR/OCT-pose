@@ -78,11 +78,12 @@ class Trainer():
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    #d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     distances += d_err
-                    rx += rx_err
-                    ry += ry_err
-                    rz += rz_err
+                    #rx += rx_err
+                    #ry += ry_err
+                    #rz += rz_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err
 
@@ -97,7 +98,7 @@ class Trainer():
                     f"val/theta2_avg_error": finger_angles/counter,
                 })
 
-            return valid_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss
 
@@ -107,9 +108,9 @@ class Trainer():
         if self.config.load_checkpoint is not None:
             checkpoint = torch.load(self.config.load_checkpoint )
             self.model.load_state_dict(checkpoint['model_state_dict'])
-            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = checkpoint['epoch']
-            self.criterion = checkpoint['loss']
+            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = 0 # checkpoint['epoch']
+            #self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
 
@@ -129,13 +130,14 @@ class Trainer():
         for epoch in range(epoch_start, self.config.epochs_num):
             print(f"Epoch {epoch+1} of {self.config.epochs_num}")
             
+            
             train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, rx_err, ry_err, rz_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
-                rx.append(rx_err)
-                ry.append(ry_err)
-                rz.append(rz_err)
+                #rx.append(rx_err)
+                #ry.append(ry_err)
+                #rz.append(rz_err)
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
             else:
@@ -147,9 +149,9 @@ class Trainer():
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
                 print('Keypoint Distance Error:', d_err, 'mm')
-                print('Rx Error:', rx_err, 'degrees')
-                print('Ry Error:', ry_err, 'degrees')
-                print('Rz Error:', rz_err, 'degrees')
+                #print('Rx Error:', rx_err, 'degrees')
+                #print('Ry Error:', ry_err, 'degrees')
+                #print('Rz Error:', rz_err, 'degrees')
                 print('Theta1 Error:', a1_err, 'degrees')
                 print('Theta2 Error:', a2_err, 'degrees')
 

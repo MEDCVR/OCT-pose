@@ -23,18 +23,21 @@ empirical_noise_path = os.path.join(os.path.dirname(__file__), 'empirical_noise.
 
 # Ensure logs are JSON-serializable
 def make_json_serializable(obj):
-    if isinstance(obj, np.ndarray):
-        return obj.tolist()
-    elif isinstance(obj, (np.float32, np.float64)):
-        return float(obj)  # Convert NumPy float to Python float
-    elif isinstance(obj, (np.int32, np.int64)):
-        return int(obj)  # Convert NumPy int to Python int
-    elif isinstance(obj, dict):
-        return {k: make_json_serializable(v) for k, v in obj.items()}
-    elif isinstance(obj, (list, tuple)):
-        return [make_json_serializable(x) for x in obj]
-    else:
+    """Convert a dictionary with numpy values to JSON serializable Python types."""
+    if isinstance(obj, dict):
+        return {key: make_json_serializable(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [make_json_serializable(item) for item in obj]
+    elif isinstance(obj, np.integer):  # Handle numpy integer types
+        return int(obj)
+    elif isinstance(obj, np.floating):  # Handle numpy float types
+        return float(obj)
+    elif isinstance(obj, np.ndarray):
+        return make_json_serializable(obj.tolist())
+    elif isinstance(obj, (bool, int, float, str)):
         return obj
+    else:
+        return str(obj)  # Convert any other types to string
     
 def extract_angles(filepath: str):
     filepath = os.path.basename(filepath)
@@ -76,6 +79,23 @@ def find_random_translation_and_rotation(keypoints, keypoint_origin, volume_size
                     x += perturbation[0]
                     y += perturbation[1]
                     z += perturbation[2]
+
+                    # Check if two keypoints from same link are outside volume, if yes, undo last perturbation and return
+                    if (np.any((out_keypoints[0] > max_allowed_coords) & (out_keypoints[1] > max_allowed_coords)) |
+                        np.any((out_keypoints[2] > max_allowed_coords) & (out_keypoints[3] > max_allowed_coords)) |
+                        np.any((out_keypoints[4] > max_allowed_coords) & (out_keypoints[5] > max_allowed_coords)) |
+
+                        np.any((out_keypoints[0] < min_allowed_coords) & (out_keypoints[1] < min_allowed_coords)) |
+                        np.any((out_keypoints[2] < min_allowed_coords) & (out_keypoints[3] < min_allowed_coords)) |
+                        np.any((out_keypoints[4] < min_allowed_coords) & (out_keypoints[5] < min_allowed_coords))):
+                       
+                       out_of_view = "False"
+                       out_keypoints -= perturbation
+                       x -= perturbation[0]
+                       y -= perturbation[1]
+                       z -= perturbation[2]
+                       return out_keypoints, x, y, z, rx, ry, rz, out_of_view
+                    
                 out_of_view = "True"
             return out_keypoints, x, y, z, rx, ry, rz, out_of_view
     raise ValueError(f"Reached max iterations {max_iterations}")
@@ -107,9 +127,6 @@ def trim_volume(volume, target_shape=(28, 1152, 1936)):
 
     # Trim the volume
     trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
-    
-    # Trim the volume
-    trimmed_volume = volume[:target_shape[0], :target_shape[1], :target_shape[2]]
 
     # Raise exception if the trimmed volume does not match the target shape
     if tuple(trimmed_volume.shape) != tuple(target_shape):
@@ -130,8 +147,10 @@ def generate_volume(mesh, keypoints, mesh_volume_size, target_size):
     print("Target Size, Volume Scale Factor, Product: ", target_size, volume_scale_factor,
           np.round(target_size * volume_scale_factor))
 
+    print("generating volume ")
     volume = convert_stl_to_volume(mesh, resolution=np.round(target_size * volume_scale_factor))
 
+    print("generating keypoints ")
     keypoints_28 = generate_keypoints(mesh, keypoints, volume.shape, volume, target_size)
 
     # Volume can be slightly higher sometimes depending on pose of gripper in volume, where part of it goes outside.
@@ -189,7 +208,7 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     mesh = o3d.geometry.TriangleMesh.compute_triangle_normals(mesh)
     o3d.io.write_triangle_mesh(f"{os.path.join(output_dir, uid)}.STL", mesh)
     mesh = stl_mesh.Mesh.from_file(f"{os.path.join(output_dir, uid)}.STL")
-    # visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
+    #visualize_stl(mesh, keypoints=np.concatenate([keypoints, [mesh_volume_size, [0, 0, 0]]]))
 
     # Convert to voxel volume
     volume, keypoints, volume_size = generate_volume(mesh, keypoints, mesh_volume_size, target_size)
@@ -250,7 +269,7 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # Sometimes syn volume could be slightly higher in volume shape (i.e. (28,149,288) instead of (28,144,242))
     # We trim the volume down to the target size, but the keypoints should not be scaled down.
     # keypoints = (keypoints / volume_size) * np.array(volume.shape) 
-    
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     # If the data is synthetic, apply the following preprocessing to make it more realistic
     volume, keypoints, logs = synthetic_to_real(
         volume, keypoints, remove_bright_voxels,
@@ -267,19 +286,28 @@ def generate_sample(filename, uid, target_size, input_dir, output_dir, date_time
     # Save updated metadata
     with open(f"{os.path.join(output_dir, uid)}.json", "w") as f:
         json.dump(metadata, f, indent=4)
-        
-    # swapped_volume = volume.transpose(0, 2, 1)  # Changes shape to (28, 1152, 1936)
-    # swapped_keypoints = keypoints[:, [0, 2, 1]]
-    # visualize_in_napari(swapped_volume, keypoints=swapped_keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=1)
+    
+    # Normalize to 0–255
+    normalized_volume = (volume - volume.min()) / (volume.max() - volume.min())
+    uint8_volume = (normalized_volume * 255).astype(np.uint8)
 
+    with open(f"{os.path.join(output_dir, uid)}.npy", "wb") as f:
+        np.save(f, uint8_volume)
+    
+    print("volume shape after preprocessing:", uint8_volume.shape)
+    if uint8_volume.shape == (28, 242, 144):
+        uint8_volume = uint8_volume.transpose(0, 2, 1)
+        keypoints = keypoints[:, [0, 2, 1]]
+
+    #visualize_in_napari(uint8_volume, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375*8, 13.481*8), sphere_radius=300, black_threshold=0, white_threshold=255)
 
 
 if __name__ == '__main__':
 
     #directory = "/home/medcvr/nirmal/STLs Raw/" #"E:\\Github\\pose\\CAD\\STLs Raw\\" #/home/medcvr/nirmal/STLs Raw/
 
-    input_dir = "/home/medcvr/nirmal/STLs Raw/" #/home/medcvr/nirmal/STLs Raw/
-    output_dir = "/home/medcvr/nirmal/synthetic_data/" #/home/medcvr/nirmal/STLs Raw/
+    input_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\CAD\\STLs Raw" #/home/medcvr/nirmal/STLs Raw/
+    output_dir = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\Synthetic Data Nov24" #/home/medcvr/nirmal/STLs Raw/
     num_generations_per_sample = 1  # how many random samples to generate per single STL mesh file.
     target_size = calc_volume_size(242)  # generated volume size
     date_time: str = datetime.now().strftime("%d-%m-%Y_%H:%M:%S")
@@ -287,18 +315,27 @@ if __name__ == '__main__':
 
     empirical_noise = np.load(os.path.join(os.path.dirname(__file__), 'empirical_noise.npy'))
     
-    generate_sample_partial = partial(generate_sample, target_size=target_size, input_dir=input_dir,
+    generate_sample_partial = partial(generate_sample, input_dir=input_dir,
                                         output_dir=output_dir, date_time=date_time, commit_hash=commit_hash)
 
     # generate_sample_partial(os.path.join(input_dir, "w30_f50.STL"), 0)
+    # generate_sample_partial(os.path.join(input_dir, "w50_f25.STL"), 0)
+    # generate_sample_partial(os.path.join(input_dir, "w50_f25.STL"), 0)
 
+    # # Pick a random file from the input directory
+    # random_filename = np.random.choice(os.listdir(input_dir))
+    #print(random_filename)
+    #generate_sample_partial(random_filename, 0)
 
     # Generate samples for every file in the input directory
-    # uid = 0
-    # for filename in tqdm(os.listdir(input_dir)):
-    #     for _ in range(num_generations_per_sample):
-    #         generate_sample_partial(filename, uid)
-    #         uid += 1
+    uid = 6538
+    file_list = os.listdir(input_dir)
+    file_list = file_list[uid:]
+    for filename in tqdm(file_list):
+        for _ in range(num_generations_per_sample):
+            target_size = calc_volume_size(242)  # generated volume size
+            generate_sample_partial(filename, uid, target_size)
+            uid += 1
 
     # Generate <N> samples for random files in the input directory
     # for uid in tqdm(range(1000)):
@@ -307,44 +344,44 @@ if __name__ == '__main__':
     #     uid += 1
 
     # Generate samples using multiprocessing
-    import multiprocessing
+    # import multiprocessing
 
-    num_cores = 8 # multiprocessing.cpu_count()
-    print(f"Using {num_cores} cores.")
+    # num_cores = 8 # multiprocessing.cpu_count()
+    # print(f"Using {num_cores} cores.")
 
-    start = 0 # 4756
-    files = os.listdir(input_dir)
-    uids = list(range(len(files)))
-    files, uids = files[start:], uids[start:]
-    with multiprocessing.Pool(num_cores) as pool:
-        pool.starmap(generate_sample_partial, zip(files, uids))
+    # start = 0 # 4756
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # files, uids = files[start:], uids[start:]
+    # with multiprocessing.Pool(num_cores) as pool:
+    #     pool.starmap(generate_sample_partial, zip(files, uids))
 
-    # Generate samples that are missing (e.g. in case of multithreading restarting)
-    files = os.listdir(input_dir)
-    uids = list(range(len(files)))
-    present_files = os.listdir(output_dir)
-    for i in range(len(files)):
-        if f"{uids[i]}.npy" not in present_files:
-            generate_sample_partial(files[i], uids[i])
-            print(f"Generated {uids[i]}")
+    # # Generate samples that are missing (e.g. in case of multithreading restarting)
+    # files = os.listdir(input_dir)
+    # uids = list(range(len(files)))
+    # present_files = os.listdir(output_dir)
+    # for i in range(len(files)):
+    #     if f"{uids[i]}.npy" not in present_files:
+    #         generate_sample_partial(files[i], uids[i])
+    #         print(f"Generated {uids[i]}")
 
-    # Check if all metadata files are valid, delete otherwise
-    print(len(os.listdir(input_dir)) * 3)
-    print(len(os.listdir(output_dir)))
-    for filename in tqdm(os.listdir(output_dir)):
-        if filename.endswith(".json"):
-            try:
-                _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
-                _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
-                with open(os.path.join(output_dir, filename)) as f:
-                    metadata = json.load(f)
-                    _ = np.array(metadata["keypoints"])
-                    _ = np.array(metadata["volume_size"])
-            except:
-                print(f"Deleting {filename}")
-                os.remove(os.path.join(output_dir, filename))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
-                os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
+    # # Check if all metadata files are valid, delete otherwise
+    # print(len(os.listdir(input_dir)) * 3)
+    # print(len(os.listdir(output_dir)))
+    # for filename in tqdm(os.listdir(output_dir)):
+    #     if filename.endswith(".json"):
+    #         try:
+    #             _ = np.load(os.path.join(output_dir, filename.replace(".json", ".npy")))
+    #             _ = o3d.io.read_triangle_mesh(os.path.join(output_dir, filename.replace(".json", ".STL")))
+    #             with open(os.path.join(output_dir, filename)) as f:
+    #                 metadata = json.load(f)
+    #                 _ = np.array(metadata["keypoints"])
+    #                 _ = np.array(metadata["volume_size"])
+    #         except:
+    #             print(f"Deleting {filename}")
+    #             os.remove(os.path.join(output_dir, filename))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".npy"))
+    #             os.remove(os.path.join(output_dir, filename.split(".")[0] + ".STL"))
 
     # out_files = os.listdir(output_dir)
     # for filename in os.listdir("C:/Data/OCT/STLs V3"):

@@ -116,9 +116,9 @@ class Config(BaseConfig):
 
 if __name__ == '__main__':
     config = Config()
-    vol_path = 'E:\\pose-estimation\\data\\July 5\\other_object+mirror+ofv\\11_preview.npy'
-    label_path = 'E:\\pose-estimation\\labels_all\\July 5\\other_object+mirror+ofv\\11.json'
-    model_path = 'D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\MedNeXt - 11Nov24_320.pth'
+    vol_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\May 22\\other_objects\\6_artprev.npy'
+    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\May 22\\other_objects\\6.json'
+    model_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\MedNeXt - 11Nov24_320.pth'
 
     torch.manual_seed(0)
     model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S')

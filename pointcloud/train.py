@@ -26,8 +26,8 @@ from utils.util import pad_volume_until_divisible_by, rescale_keypoints, flip_ke
 from mixup import Mixup
 #from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
-from datasets.real_dataset import PointCloudDataset, RealDataset
-from datasets.stl_keypoints_dataset_v2 import STLKeypointsDataset
+from datasets.real_dataset import RealDataset
+from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 from config import ModelZoo, RegressOutput
 import lib.metrics as metric_funcs
 import utils.vis_util as vis 
@@ -84,7 +84,7 @@ if __name__ == '__main__':
         model = UNet3D(in_channels=1, out_channels=6).to(config.device)
         savename = "AttentionUNet"
     elif config.train_model == ModelZoo.MedNeXt:
-        transform_func = trans.transform_MedNeXt
+        transform_func = trans.transform_MedNeXt_big
         metrics_func = metrics.calc_error_from_heatmap
         model = create_mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').to(config.device)
         savename = "MedNeXt"
@@ -143,11 +143,15 @@ if __name__ == '__main__':
         metrics_func = None
 
 
+
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
+    if config.synthetic:
+        dataset = STLKeypointsDatasetMinimal(config.data_root)
+    else:
+        dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -184,16 +188,19 @@ if __name__ == '__main__':
 
 
     # Visualize an example as sanity check
-    sample = train_set[60]
+    sample = train_set[2]
     if config.vis_model:
         if config.train_model == ModelZoo.PointNetReg:
             vis.visualize_point_cloud_tensor(sample['input'], None)
         elif config.train_model == ModelZoo.PointNetHeatmap:
             vis.visualize_pcheatmap_tensor(sample['input'], sample['target'], sample['keypoints'], keypoint_num=3)
         elif  config.train_model == ModelZoo.AttentionUNet or config.train_model == ModelZoo.MedNeXt:
-            vis.visualize_volume(sample['input'].detach().cpu().numpy().squeeze(), heatmaps=sample['target'].detach().cpu().numpy())
-            visualize_in_napari(volume_data=sample['input'].detach().cpu().numpy().squeeze()*255, keypoints=sample['keypoints'])
-        elif config.train_model == ModelZoo.MedNetReg or config.train_model == ModelZoo.ResNeXt3D:
+            volume = sample['input'].detach().cpu().numpy().squeeze()
+            scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), (28, 64, 64)))
+            vis.visualize_volume(volume, heatmaps=sample['target'].detach().cpu().numpy())
+            visualize_in_napari(volume_data=volume, keypoints=sample['metrics_dict']['keypoints'], 
+                                scale_factors=scale_factor) #, black_threshold=0, white_threshold=255)
+        elif config.train_model == ModelZoo.MedNetReg:
             volume = sample['input'].detach().cpu().numpy().squeeze()
             scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), volume.shape))
             orien_kps = sample["metrics_dict"]["orientation_kps"]
@@ -224,6 +231,7 @@ if __name__ == '__main__':
     model.train()
     model.to(config.device)
     
+    #Remove this later!!
 
     # Some prints
     print('Device:', config.device)

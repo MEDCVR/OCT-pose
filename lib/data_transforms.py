@@ -204,6 +204,58 @@ def transform_MedNet_modified(volume, keypoints, volume_path, config, augmentati
 
     }
 
+def transform_MedNeXt_big(volume, keypoints, volume_path, config, augmentations=None):
+    '''Transform function for higher-res MedNeXt models, to check whether this improves training. '''
+
+    old_vol_shape = volume.shape
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # No need to downsample the synthetic data, as it is already at the desired resolution
+    # Ouput shape should be (32, 256, 160)
+    if config.synthetic:
+        # Initial volume shape is (28, 242, 144)
+        x_pad = (2, 2)
+        y_pad = (7, 7)
+        z_pad = (8, 8)
+    else:
+        volume = volume[:, ::5, ::12] # Output is (28, 231, 162)    
+        volume = volume[:, :, :-2]
+        x_pad = (2, 2)
+        y_pad = (12, 13)
+        z_pad = (0, 0)
+    
+    sigma = 5
+    vol_shape_pre_pad = volume.shape
+    volume = np.pad(volume, pad_width=(x_pad, y_pad, z_pad))
+    final_vol_shape = volume.shape
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
+    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+    
+    # Generate the heatmap 
+    heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
+
+    return {
+        'input' : torch.tensor(volume.copy(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(heatmap, dtype=torch.float32).to(config.device),
+        'vol_path' : volume_path,
+        'metrics_dict' : {
+            'keypoints' : keypoints_out,
+            'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
+            'vol_path' : volume_path,
+            'trans_pad' : np.array([x_pad, y_pad, z_pad]),
+            "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
+            "sigma" : sigma
+            }
+    }
+
 def transform_MedNeXt(volume, keypoints, volume_path, config, augmentations=None):
     ''' Transforms real data for use for voxel-based models such as MedNet3D or even
         v2v pose net.
