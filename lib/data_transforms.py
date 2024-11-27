@@ -34,12 +34,10 @@ def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
     else:
         xo, yo, zo = 0, 0, 0
 
-    if config.slices28:
+    if config.slices28 and config.is_data_real:
         # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
         volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
         # volume = volume[:28, :, :]
-    else:
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
 
     keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
