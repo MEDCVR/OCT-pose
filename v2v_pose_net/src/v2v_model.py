@@ -196,4 +196,4 @@ if __name__ == '__main__':
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     model = V2VModel(1, 8, keypoints=True)
     model.to(device)
-    torchsummary.summary(model, (1, 32, 88, 144))
+    torchsummary.summary(model, (1, 32, 144, 248))

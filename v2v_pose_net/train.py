@@ -23,6 +23,7 @@ from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.loss import MixedLoss
 from v2v_pose_net.src.softargmax import SoftArgMaxHead
 from v2v_pose_net.src.v2v_model import V2VModel
+from v2v_pose_net.src.v2v_model_double import V2VModelDouble
 import pointcloud.new_models.MedicalNetModified as MedNetMod
 
 #######################################################################################
@@ -102,7 +103,8 @@ if __name__ == '__main__':
 
     coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
-    net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
+    #net = V2VModel(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
+    net = V2VModelDouble(input_channels=1, output_channels=config.output_channels, keypoints=config.keypoints)
     if config.load_checkpoint is not None:
         checkpoint = torch.load(config.load_checkpoint)
         net.load_state_dict(checkpoint['model_state_dict'])
