@@ -40,7 +40,7 @@ if __name__ == '__main__':
         project="pose",
         name=f"{'V2V' if config.keypoints else 'V2V Regression'} {config.date_time}",
         config=asdict(config),
-        tags=["V2V Pose Net", "pretrained" if config.is_model_pretrained else "not pretrained"],
+        tags=["V2V Pose Net", "Synthetic", "pretrained" if config.is_model_pretrained else "not pretrained"],
         mode="online" if config.logging_enabled else "disabled",
     )
 

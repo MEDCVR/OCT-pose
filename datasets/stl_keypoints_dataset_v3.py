@@ -53,8 +53,11 @@ class STLKeypointsDatasetV3(Dataset):
         with open(os.path.join(self.root_dir, metadata_path), "r") as f:
             keypoints = np.array(json.load(f)["keypoints"])
 
+        keypoints[:, [1, 2]] = keypoints[:, [2, 1]]
+        volume = np.transpose(volume, (0, 2, 1))
         if self.transform:
             return self.transform(volume, keypoints, volume_name)
+
         return volume, keypoints
 
     def get_stl_mesh(self, idx):

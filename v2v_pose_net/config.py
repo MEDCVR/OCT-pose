@@ -26,11 +26,11 @@ class BaseConfig(LocalConfig):
 
     loader_num_workers: int = 12 if platform.system() != 'Windows' else 0  # number of workers for the data loader
 
-    is_data_real: bool = True  # real or synthetic data?
+    is_data_real: bool = False  # real or synthetic data?
     keypoints: bool = True  # should V2V output keypoints and directly regress the target metrics (pos, ornt, angles)
 
     # "STLs for real data pretraining"
-    data_root: str = "E:\\pose-estimation\\data"
+    data_root: str = "E:\\pose-estimation\\synthetic_data"
 
     output_channels: int = 6 if keypoints else 8
 
@@ -73,19 +73,19 @@ class BaseConfig(LocalConfig):
     theta2_weight: float = 0.0
 
     # Preprocessing to make data more realistic. Disabled for real data.
-    remove_bright_voxels: bool = True and not is_data_real
-    signal_loss_depthwise: bool = True and not is_data_real
-    gaussian_noise: bool = True and not is_data_real
-    speckle_noise: bool = True and not is_data_real
-    rescale_to_oct: bool = True and not is_data_real
-    rescale_target_resolution: int = 277
+    # remove_bright_voxels: bool = True and not is_data_real
+    # signal_loss_depthwise: bool = True and not is_data_real
+    # gaussian_noise: bool = True and not is_data_real
+    # speckle_noise: bool = True and not is_data_real
+    # rescale_to_oct: bool = True and not is_data_real
+    # rescale_target_resolution: int = 277
 
     # Applying pre-processing to the data takes a significant amount of time, so the training becomes slow.
     # cache_dir can be used to store the pre-processed data, so that it doesn't have to be re-calculated every time.
     # Note that it effectively doubles the disk space required for the data.
-    cache_dir: str = os.path.join(data_root, 'cache',
-                                  f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
-        if not is_data_real and not LocalConfig.is_local_dev else None
+    # cache_dir: str = os.path.join(data_root, 'cache',
+    #                               f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
+    #     if not is_data_real and not LocalConfig.is_local_dev else None
 
     # Data Augmentation
     random_flip: bool = True
