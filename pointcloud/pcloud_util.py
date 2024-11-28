@@ -282,10 +282,9 @@ def transform_euler_angles(roll, pitch, yaw, scaling_factors):
 
 
 ############## Swin3D Model Related funcs ##########################
-def get_swin3d_input(volume):
+def voxel_to_minkowksi(volume):
     """Note: this only works on Linux, revisit later"""
     
-    volume = volume[:, ::4, ::6]
     volume -= torch.ones(volume.shape)*0.5
     volume = nn.ReLU()(volume)
     # Get the indices of occupied voxels (non-zero entries)

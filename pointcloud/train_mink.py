@@ -28,8 +28,9 @@ from mixup import Mixup
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
-from Swin3D.models import Swin3DUNet
-
+#from Swin3D.models import Swin3DUNet
+import pcloud_util as pc_util
+from pointcloud.new_models.minkowski import MinkowskiFCNN 
 
 ######################################################################################
 
@@ -44,6 +45,37 @@ def transform_Swin(volume, keypoints, volume_path, config, augmentations):
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
 
+def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
+    """Data transform for minkFCNN"""
+
+    old_vol_shape = volume.shape
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    # Downsample volume
+    volume = volume[:, ::4, ::6]
+    vol_shape_ds = volume.shape
+    keypoints *= np.divide(vol_shape_ds, old_vol_shape)[None, :]
+
+    sp, coords_sp = pc_util.voxel_to_minkowksi(volume)
+
+    vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
+    keypoints_mm = keypoints * vox2mm_ratio[None, :]
+
+
+    return {
+        "sp" : sp,
+        "coords_sp": coords_sp,
+        "target": torch.tensor(keypoints, dtype=torch.float32).cuda(),
+        "metrics_dict": {
+            "vox2mm_ratio": vox2mm_ratio,
+            "keypoints_mm": keypoints_mm
+        }
+    }
 
 # Configurations
 @dataclass(frozen=True)
@@ -80,10 +112,8 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    if config.synthetic:
-        dataset = STLKeypointsDatasetMinimal(config.data_root)
-    else:
-        dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
+
+    dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -104,11 +134,10 @@ if __name__ == '__main__':
     if config.random_occlusion:
         augmentations.append(RandomOcclusion())
     
-    assert(transform_func is not None, "No transform found, please adjust model choice!")
 
-    train_set.dataset.transform = partial(transform_func, config=config, 
+    train_set.dataset.transform = partial(transform_minkFCNN, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_func, config=config, 
+    val_set.dataset.transform = partial(transform_minkFCNN, config=config, 
                                           augmentations=None)
     
 
@@ -136,13 +165,14 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
 
     # Load the model
-    assert model is not None, "No Model Selected"
+    model = MinkowskiFCNN(in_channel=1, out_channel=6)
     model.train()
     model.to(config.device)
     
     #Remove this later!!
 
     # Some prints
+    sample = train_set[0]
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
