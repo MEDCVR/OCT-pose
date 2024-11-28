@@ -10,7 +10,7 @@ import numpy as np
 from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
 import torch.nn as nn
-
+import MinkowskiEngine as ME # Uncomment this if not in docker container for Minkowski Engine
 
 ############## Voxel functions (for e.g. MedNet) ######################
 def generate_3d_heatmap(keypoints, shape, sigma):
@@ -282,36 +282,36 @@ def transform_euler_angles(roll, pitch, yaw, scaling_factors):
 
 
 ############## Swin3D Model Related funcs ##########################
-def get_swin3d_input(volume):
+def voxel_to_minkowksi(volume):
     """Note: this only works on Linux, revisit later"""
     
-    import MinkowskiEngine as ME
-
-    # Assume voxel_volume is a torch tensor of shape (X, Y, Z)
-    voxel_volume = ...  # Your voxel volume tensor
-
+    volume -= torch.ones(volume.shape)*0.5
+    volume = nn.ReLU()(volume)
     # Get the indices of occupied voxels (non-zero entries)
-    occupied_indices = voxel_volume.nonzero()  # Shape: (N, 3), where N is the number of occupied voxels
+    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
     batch_size = 1
     batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32)  # Shape: (N, 1)
     # Concatenate batch indices and occupied voxel coordinates
-    coordinates = torch.cat([batch_indices, occupied_indices], dim=1)  # Shape: (N, 4)
+    coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
     # Create features tensor (e.g., ones)
     features = torch.ones((occupied_indices.size(0), 1), dtype=torch.float32)  # Shape: (N, 1)
 
     # Create the sp SparseTensor
-    sp = ME.SparseTensor(features=features, coordinates=coordinates)
+    sp = ME.SparseTensor(features=features.cuda(), coordinates=coordinates.cuda())
     # Normalize voxel coordinates
-    X_dim, Y_dim, Z_dim = voxel_volume.shape
+    X_dim, Y_dim, Z_dim = volume.shape
     normalized_coords = occupied_indices.float()
     normalized_coords[:, 0] /= X_dim
     normalized_coords[:, 1] /= Y_dim
     normalized_coords[:, 2] /= Z_dim
 
     # Concatenate batch indices with normalized coordinates
-    embeddings = torch.cat([batch_indices.float(), normalized_coords], dim=1)  # Shape: (N, 4)
+    embeddings = torch.cat([coordinates, features], dim=1)  # Shape: (N, 4)
     # Create the coords_sp SparseTensor
-    coords_sp = ME.SparseTensor(features=embeddings, coordinates=coordinates)
+    coords_sp = ME.SparseTensor(features=embeddings.cuda(), coordinate_map_key=sp.coordinate_map_key,
+                                coordinate_manager=sp.coordinate_manager)
+
+    return sp, coords_sp
 
 
 

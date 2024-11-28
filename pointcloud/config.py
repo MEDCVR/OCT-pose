@@ -102,7 +102,7 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_dir: str = os.path.join(os.getcwd(), f'pointcloud/saved_models/') 
-    load_checkpoint: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
+    load_checkpoint: str = None # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
     checkpoint_interval: int = 20
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth

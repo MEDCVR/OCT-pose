@@ -1,0 +1,4 @@
+Volumes I'm not sure about:
+- June 12/other_objects+mirror+out_of_view/4.npy
+- June 12/other_objects+mirror+out_of_view/5.npy
+- June 12/other_objects+mirror+out_of_view/6.npy

@@ -235,7 +235,7 @@ def transform_MedNeXt_big(volume, keypoints, volume_path, config, augmentations=
 
     # Transform keypoints to match the new volumes shape
     ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
-    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
+    keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad[0], y_pad[0], z_pad[0]])[None, :]
     
     # Generate the heatmap 
     heatmap = pc_util.generate_3d_heatmap(keypoints_out, final_vol_shape, sigma=sigma)
@@ -248,7 +248,7 @@ def transform_MedNeXt_big(volume, keypoints, volume_path, config, augmentations=
             'keypoints' : keypoints_out,
             'keypoints_mm' : keypoints * np.divide(config.size_mm, old_vol_shape)[None, :],
             'vol_path' : volume_path,
-            'trans_pad' : np.array([x_pad, y_pad, z_pad]),
+            'trans_pad' : np.array([x_pad[0], y_pad[0], z_pad[0]]),
             "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
             "sigma" : sigma
             }
@@ -600,18 +600,24 @@ def transform_MedNet_6Dangle_reg2(volume, boxes, volume_path, config, augmentati
     if config.cube:
         volume = volume[:, ::21, ::35] #output (28, 55, 56)
         vol_shape_pre_pad = volume.shape
-        x_pad = 14
-        y_pad = 1
-        z_pad = 0
-        volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
+        x_pad = (14, 14)
+        y_pad = (1, 0)
+        z_pad = (0, 0)
+    elif config.big:
+        volume = volume[:, ::5, ::12] # Output is (28, 231, 162)    
+        volume = volume[:, :, :-2]
+        vol_shape_pre_pad = volume.shape
+        x_pad = (2, 2)
+        y_pad = (12, 13)
+        z_pad = (0, 0)
     else:
         volume = volume[:, ::11, ::18] #output (28, 105, 106)
         volume = volume[:, :-1, :]
         vol_shape_pre_pad = volume.shape
-        x_pad = 2
-        y_pad = 0
-        z_pad = 2
-        volume = np.pad(volume, pad_width=((x_pad, x_pad), (0, 0), (z_pad, z_pad)))
+        x_pad = (2, 2)
+        y_pad = (0, 0)
+        z_pad = (2, 2)
+    volume = np.pad(volume, pad_width=(x_pad, y_pad, z_pad))
     final_vol_shape = np.array(volume.shape)
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
@@ -619,7 +625,7 @@ def transform_MedNet_6Dangle_reg2(volume, boxes, volume_path, config, augmentati
     scaling = np.divide(vol_shape_pre_pad, vol_shape_orig)
     num_boxes = len(ts)
     for i in range(num_boxes):
-        ts[i] = np.multiply(ts[i], scaling) + np.array([x_pad, y_pad, z_pad])
+        ts[i] = np.multiply(ts[i], scaling) + np.array([x_pad[0], y_pad[0], z_pad[0]])
         Rs[i] = pc_util.transform_rotation_matrix(Rs[i], scaling)
         #rx, ry, rz = pc_util.rotation_matrix_to_euler(Rs[i])
         #ex, ey, ez = gram_schmidt_process(Rs[i][:, 0], Rs[i][:, 1], Rs[i][:, 2])
@@ -641,7 +647,7 @@ def transform_MedNet_6Dangle_reg2(volume, boxes, volume_path, config, augmentati
     target[9:12] = (orien_kps[8, :] - orien_kps[6, :])/np.linalg.norm(orien_kps[8, :] - orien_kps[6, :])
 
     vox2mm = np.divide(config.size_mm, vol_shape_pre_pad)
-    trans_pad = np.array([x_pad, y_pad, z_pad])
+    trans_pad = np.array([x_pad[0], y_pad[0], z_pad[0]])
     pose_gt_mm2 = pose_from_6Dangle_reg2(target, vox2mm, trans_pad, final_vol_shape)    
 
     return {
