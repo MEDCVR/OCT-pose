@@ -1,7 +1,5 @@
 open3d
-mayavi
 napari
-stl
 matplotlib
 scipy
 numba
@@ -10,3 +8,4 @@ zarr
 easydict
 numpy-stl
 stl-to-voxel
+timm

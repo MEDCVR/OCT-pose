@@ -9,3 +9,11 @@ COPY requirements2.txt /home/code-libs/pose/
 
 # Install Python dependencies
 RUN pip install -r requirements2.txt
+
+# Install Swin3D
+RUN git clone https://github.com/microsoft/Swin3D.git
+RUN cd Swin3D; python setup.py install
+
+
+
+

@@ -11,7 +11,7 @@ import json
 import pointcloud.pcloud_util as pc_util
 from pointcloud.new_models.MedicalNetModified import resnet34
 from math import degrees
-from utils.vis_util import visualize_volume
+#from utils.vis_util import visualize_volume
 from utils.util import ensure_keypoints_within_OCT_vol
 from new_models.loss_funcs import FocalMSELoss, WeightedMSELoss
 import new_models.mednextv1.create_mednext_v1 as mednext
@@ -80,12 +80,62 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 		heatmaps[i, :] = generate_3d_heatmap(shape, keypoints[i, :], sigma=sigma)
 	return heatmaps
 
+from Swin3D.models import Swin3DUNet, Swin3DEncoder
+#model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
+import pcloud_util as pc_util
+from easydict import EasyDict
+from time import time
+
+vol_path = '/workspaces/pose/Data/pose-estimation/data/July 2/mirror/1_preview.npy'
+volume = np.load(vol_path) / 255
+volume = volume.squeeze()
+volume = np.transpose(volume, (0, 2, 1))
+volume = np.flip(volume, axis=1)
+volume = torch.tensor(volume.copy(), dtype=torch.float32)
+
+sp, coords_sp = pc_util.get_swin3d_input(volume)
+
+args = EasyDict({
+    'in_channels': 1,
+    'num_layers': 5,
+    'depths': [2, 4, 9, 4, 4],
+    'channels': [48, 96, 192, 384, 384] ,
+    'num_heads': [6, 6, 12, 24, 24],
+    'window_sizes': [5, 7, 7, 7, 7],
+    'quant_size': 4,
+    'down_stride': 3,
+    'knn_down': True,
+    'stem_transformer': True,
+    'upsample': 'linear_attn',
+    'up_k': 3,
+    'drop_path_rate': 0.3,
+    'num_classes': 6,
+    'ignore_label': -100,
+    'base_lr': 0.001,
+    'transformer_lr_scale': 0.1,
+    'weight_decay': 0.0001,
+})
+model = Swin3DUNet(args.depths, args.channels, args.num_heads, \
+        args.window_sizes, args.quant_size, up_k=args.up_k, drop_path_rate=args.drop_path_rate, num_classes=args.num_classes, \
+        num_layers=args.num_layers, stem_transformer=args.stem_transformer, upsample=args.upsample, first_down_stride=args.down_stride,
+        knn_down=args.knn_down, in_channels=args.in_channels, cRSE='XYZ_RGB_NORM', fp16_mode=2).cuda()
 
 
-vol_path = 'E:\\pose-estimation\\data\\July 5\\mirror+ofv\\1_preview.npy'
-#'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\data\\bot_1\\set1_1_artprev.npy'
-label_path = 'E:\\pose-estimation\\labels_all\\July 5\\mirror+ofv\\1.json'
-#'D:\\UofT\\code libs\\pose\\Data\\ISMR OCT Data - 28 Slices\\labels_all\\bot_1\\set1_1.json'
+
+model.eval()
+iters = 50
+#start = time()
+#with torch.no_grad():
+#	
+#	for i in range(iters):
+output = model(sp, coords_sp)
+#stop = time()
+
+#print('Time', (stop-start)/iters)
+print(output.shape)
+print(sp.F.shape[0])
+
+
 
 
 '''
@@ -156,27 +206,4 @@ print(heatmaps[0].sum())
 
 
 
-#model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
-import new_models.mednextv1.create_mednext_v1 as mednext
 
-model = mednext.create_mednextv1_large(num_input_channels=1, num_classes=6).cuda()
-model.eval()
-
-tensor = torch.randn((1, 1, 32, 256, 160)).cuda()
-#out_tensor = model(tensor)
-tick = time.time()
-iters = 50
-with torch.no_grad():
-	for i in range(50):
-		out_tensor = model(tensor)
-tock = time.time()
-
-#print('Time', (tock-tick))
-print(out_tensor.shape)
-print('Time:', (tock - tick)/50)
-
-input_names = ["Input Volume"]
-output_names = ["Output"]
-
-
-#torch.onnx.export(model, tensor, "D:\\UofT\\code libs\\pose\\pointcloud\\saved_models\\3MT.onnx", input_names=input_names, output_names=output_names)
