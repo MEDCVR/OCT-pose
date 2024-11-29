@@ -8,7 +8,7 @@ from v2v_pose_net.src.v2v_util import extract_coord_from_output
 from math import acos, degrees
 #from utils.labels_util import convert_box_params_to_mm
 import pointcloud.pcloud_util as pc_util
-from lib.data_transforms import pose_from_6Dangle_reg2
+#from lib.data_transforms import pose_from_6Dangle_reg2
 
 class MetricsCalcKeypoints:
     def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
@@ -362,8 +362,8 @@ def calc_errors_from_regr_kps(outputs, metrics_dict):
     theta2_err_total = 0
     for i in range(b):
         keypoints_est_vox = outputs[i].reshape((-1, 3))
-        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox[i, :], metrics_dict)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[i, :])
+        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[i, :, :])
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err

@@ -26,12 +26,12 @@ class RegressOutput(Enum):
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_root: str = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data"
+    data_root: str = "/workspaces/pose/Data/pose-estimation/data"
     synthetic = False # Set to true if using synthetic data generated using augmentation_framework.py
 
-    batch_size: int = 1
+    batch_size: int = 3
     epochs_num: int = 102
-    learning_rate: float = 1e-5
+    learning_rate: float = 1e-4
 
     # Select the model you'd like to train here. 
     train_model = ModelZoo.MedNeXt
@@ -40,7 +40,7 @@ class LocalConfig:
     # Select whether you'd like to visualize a sample before training (not supported for all models)
     vis_model = True
     # If you selected a regression based model, select the ouput to be regressed (if you're using heatmap, ignore)
-    regress_output = RegressOutput.Pose6D
+    regress_output = RegressOutput.Keypoints
     # Set this to true if you want metrics to be calculated during validation. 
     # (Note that this doesn't do wandb automatically, you'll still need to uncomment this in the train file)
     logging_enabled: bool = True

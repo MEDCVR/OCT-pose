@@ -3,7 +3,6 @@ import zarr
 import dask.array as da
 import numpy as np
 import json
-import lib.data_transforms as trans
 from pointcloud.config import BaseConfig
 from dataclasses import dataclass
 
@@ -103,6 +102,7 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
 class Config(BaseConfig):
     pass
 if __name__ == "__main__":
+    import lib.data_transforms as trans
     config = Config()
     data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\ISMR\\bot_1\\set4_2_artprev.npy'
     label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\ISMR\\bot_1\\set4_2.json'

@@ -85,16 +85,15 @@ from Swin3D.models import Swin3DUNet, Swin3DEncoder
 import pcloud_util as pc_util
 from easydict import EasyDict
 from time import time
+from new_models.minkowski import MinkowskiFCNN
 
 vol_path = '/workspaces/pose/Data/pose-estimation/data/July 2/mirror/1_preview.npy'
 volume = np.load(vol_path) / 255
 volume = volume.squeeze()
 volume = np.transpose(volume, (0, 2, 1))
 volume = np.flip(volume, axis=1)
-volume = torch.tensor(volume.copy(), dtype=torch.float32)
 
-sp, coords_sp = pc_util.get_swin3d_input(volume)
-
+'''
 args = EasyDict({
     'in_channels': 1,
     'num_layers': 5,
@@ -119,23 +118,28 @@ model = Swin3DUNet(args.depths, args.channels, args.num_heads, \
         args.window_sizes, args.quant_size, up_k=args.up_k, drop_path_rate=args.drop_path_rate, num_classes=args.num_classes, \
         num_layers=args.num_layers, stem_transformer=args.stem_transformer, upsample=args.upsample, first_down_stride=args.down_stride,
         knn_down=args.knn_down, in_channels=args.in_channels, cRSE='XYZ_RGB_NORM', fp16_mode=2).cuda()
+'''
+from copy import deepcopy
 
+volume = volume[:, ::4, ::6]
+print(volume.shape)
+volume = torch.tensor(volume.copy(), dtype=torch.float32).cuda()
 
+model = MinkowskiFCNN(in_channel=1, out_channel=18, channels=(32, 64, 128, 256, 512)).cuda()
 
 model.eval()
 iters = 50
-#start = time()
-#with torch.no_grad():
-#	
-#	for i in range(iters):
-output = model(sp, coords_sp)
-#stop = time()
+start = time()
+with torch.no_grad():
+    for i in range(iters):
+        inp = pc_util.voxel_to_METensorField(deepcopy(volume), torch.device('cuda'), add_batch_dim=True)
+        output = model(inp)
+stop = time()
 
-#print('Time', (stop-start)/iters)
+print('Time', (stop-start)/iters)
 print(output.shape)
-print(sp.F.shape[0])
 
-
+print(model)
 
 
 '''

@@ -37,7 +37,7 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target = data['input'].to(self.config.device, non_blocking=True), data['target'].to(self.config.device, non_blocking=True)
+                input, target = data['input'], data['target'].to(self.config.device, non_blocking=True)
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
@@ -70,7 +70,7 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                input, target, metrics_dict = data['input'].to(self.config.device), data['target'].to(self.config.device), \
+                input, target, metrics_dict = data['input'], data['target'].to(self.config.device), \
                                             data["metrics_dict"]
 
                 outputs = self.model(input)
@@ -78,12 +78,12 @@ class Trainer():
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     #d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     distances += d_err
-                    rx += rx_err
-                    ry += ry_err
-                    rz += rz_err
+                    #rx += rx_err
+                    #ry += ry_err
+                    #rz += rz_err
                     wrist_angles += theta1_err
                     finger_angles += theta2_err
 
@@ -98,7 +98,7 @@ class Trainer():
                     f"val/theta2_avg_error": finger_angles/counter,
                 })
 
-            return valid_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss
 
@@ -133,11 +133,11 @@ class Trainer():
             
             train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, rx_err, ry_err, rz_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
-                rx.append(rx_err)
-                ry.append(ry_err)
-                rz.append(rz_err)
+                #rx.append(rx_err)
+                #ry.append(ry_err)
+                #rz.append(rz_err)
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
             else:
@@ -149,9 +149,9 @@ class Trainer():
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
                 print('Keypoint Distance Error:', d_err, 'mm')
-                print('Rx Error:', rx_err, 'degrees')
-                print('Ry Error:', ry_err, 'degrees')
-                print('Rz Error:', rz_err, 'degrees')
+                #print('Rx Error:', rx_err, 'degrees')
+                #print('Ry Error:', ry_err, 'degrees')
+                #rint('Rz Error:', rz_err, 'degrees')
                 print('Theta1 Error:', a1_err, 'degrees')
                 print('Theta2 Error:', a2_err, 'degrees')
 

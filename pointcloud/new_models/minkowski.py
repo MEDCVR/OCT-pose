@@ -40,6 +40,7 @@ class MinkowskiFCNN(ME.MinkowskiNetwork):
             ),
             ME.MinkowskiBatchNorm(out_channel),
             ME.MinkowskiLeakyReLU(),
+            ME.MinkowskiDropout()
         )
 
     def network_initialization(

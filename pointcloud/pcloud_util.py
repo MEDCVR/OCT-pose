@@ -314,7 +314,27 @@ def voxel_to_minkowksi(volume):
     return sp, coords_sp
 
 
+def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
 
+    volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
+    volume = nn.ReLU().to(device)(volume)
+    # Get the indices of occupied voxels (non-zero entries)
+    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
+    batch_size = 1
+    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)
+    # Concatenate batch indices and occupied voxel coordinates
+    if add_batch_dim:
+        coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
+    else:
+        coordinates = occupied_indices.type(torch.int32)
+    # Create features tensor (e.g., ones)
+    occupied_indices = occupied_indices.long()
+    # Extract the voxel intensities using advanced indexing
+    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
+    # Add the voxel intensities back to get their original values, and expand dim 
+    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
+    
+    return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
 ############## PointCloud Heatmap functions ############################
 def knn_with_ball_query(points, x, k, radius):

@@ -31,6 +31,10 @@ from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 #from Swin3D.models import Swin3DUNet
 import pcloud_util as pc_util
 from pointcloud.new_models.minkowski import MinkowskiFCNN 
+import MinkowskiEngine as ME
+from lib.metrics import calc_errors_from_regr_kps
+from utils.napari_visualization_test import visualize_in_napari
+
 
 ######################################################################################
 
@@ -59,23 +63,66 @@ def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
     # Downsample volume
     volume = volume[:, ::4, ::6]
     vol_shape_ds = volume.shape
-    keypoints *= np.divide(vol_shape_ds, old_vol_shape)[None, :]
+    keypoints_norm = keypoints * np.divide(np.ones(3), old_vol_shape)[None, :]
+    keypoints_vol = keypoints * np.divide(vol_shape_ds, old_vol_shape)[None, :]
 
-    sp, coords_sp = pc_util.voxel_to_minkowksi(volume)
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
 
-    vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
-    keypoints_mm = keypoints * vox2mm_ratio[None, :]
+    vox2mm_ratio = config.size_mm
+    keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
 
 
     return {
-        "sp" : sp,
-        "coords_sp": coords_sp,
-        "target": torch.tensor(keypoints, dtype=torch.float32).cuda(),
+        "input": tensor_field,
+        "target": torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
         "metrics_dict": {
             "vox2mm_ratio": vox2mm_ratio,
-            "keypoints_mm": keypoints_mm
+            "keypoints_mm": keypoints_mm, 
+            "keypoints_vol": keypoints_vol, 
+            "trans_pad": np.array([0, 0, 0]),
+            "volume": volume
         }
     }
+
+def mink_collate_fn(batch):
+    """
+    Custom collate function for PyTorch DataLoader.
+
+    Args:
+        batch (list of dict): A batch of items where each item is a dictionary.
+
+    Returns:
+        dict: A batch dictionary where one key has custom collation, and others use default collation.
+    """
+    # Initialize the batch dictionary
+    batch_dict = {}
+
+    # Loop through all keys in the dictionary
+    for key in batch[0]:
+        if key == "input":
+            # Custom collation logic for 'custom_key'
+            # Example: If "custom_key" values are tensors, concatenate along the first dimension
+            cntr=0
+            for item in batch:
+                num_points = item[key].F.shape[0]
+                batch_idx = torch.ones((num_points, 1)).to(config.device) * int(cntr)
+                if cntr == 0:
+                    coords = torch.cat((batch_idx, item[key].C), dim=1).type(torch.int32)
+                    features = item[key].F
+                else:
+                    coords_i = torch.cat((batch_idx, item[key].C), dim=1).type(torch.int32)
+                    coords = torch.cat((coords, coords_i), dim=0)
+                    features = torch.cat((features, item[key].F), dim=0).type(torch.float32)
+
+                cntr += 1
+
+            batch_dict[key] = ME.TensorField(coordinates=coords, features=features)
+        else:
+            # Default collation for all other keys
+            batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
+
+    return batch_dict
 
 # Configurations
 @dataclass(frozen=True)
@@ -106,14 +153,12 @@ if __name__ == '__main__':
     #if not os.path.exists(config.checkpoint_dir):
     #    os.makedirs(config.checkpoint_dir)
 
-
-
     # Dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
 
-    dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
+    dataset = RealDataset(config.data_root, config.label_root, return_boxes=False)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
@@ -152,20 +197,20 @@ if __name__ == '__main__':
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers, 
-                              collate_fn=None) 
+                              collate_fn=mink_collate_fn) 
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
-                            collate_fn=None) 
+                            collate_fn=mink_collate_fn) 
 
     #######################################################################################
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-
+    metrics_func = calc_errors_from_regr_kps
     # Load the model
-    model = MinkowskiFCNN(in_channel=1, out_channel=6)
+    model = MinkowskiFCNN(in_channel=1, out_channel=6*3, channels=(32, 64, 128, 256, 512))
     model.train()
     model.to(config.device)
     
@@ -176,15 +221,17 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    print('Volume shape:', sample['input'].shape)
-    
+    print('Volume shape:', sample['input'].C.shape)
 
+    # Visualize
+    #visualize_in_napari(sample["metrics_dict"]["volume"].detach().cpu().numpy()*255, keypoints=sample["metrics_dict"]["keypoints_vol"])
+    
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.MSELoss()
     print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
-    scheduler = None #torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=None)
-    trainer.train(train_loader, train_set, val_loader, val_set, savename)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiFCNN')
     
