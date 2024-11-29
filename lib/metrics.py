@@ -429,7 +429,7 @@ def calc_error_from_regr_6D(output, metrics_dict):
     for b in range(batch_size):
         pose_est = output[b, :]
         pose_gt_mm = metrics_dict["pose_gt_mm"][b, :]
-        pose_est_mm = pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
+        pose_est_mm = pc_util.pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
                                              metrics_dict["trans_pad"][b], metrics_dict["final_vol_shape"][b])
         pos_err += np.linalg.norm(pose_gt_mm[:3] - pose_est_mm[:3])
         rx_err += abs(pose_gt_mm[3] - pose_est_mm[3])

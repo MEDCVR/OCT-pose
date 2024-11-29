@@ -32,7 +32,7 @@ from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 import pcloud_util as pc_util
 from pointcloud.new_models.minkowski import MinkowskiFCNN 
 import MinkowskiEngine as ME
-from lib.metrics import calc_errors_from_regr_kps
+from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D
 from utils.napari_visualization_test import visualize_in_napari
 
 
@@ -82,6 +82,71 @@ def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
             "keypoints_vol": keypoints_vol, 
             "trans_pad": np.array([0, 0, 0]),
             "volume": volume
+        }
+    }
+
+def transform_mink_6Dangle_reg(volume, boxes, volume_path, config, augmentations=None):
+    """Transforms links into angle representation from https://arxiv.org/pdf/1812.07035
+        When we downsample the volume, the non-uniform downsampling makes it so that 
+        the local coordinate axes of links will no longer be orthogonal to each other. 
+        In this transform, we simply accept this, and hope that any ML model will be able
+        to regress both axes anyway. If that regression is close enough, the axes should 
+        be othogonal again after scaling back to mm. 
+    """
+
+    vol_shape_orig = boxes["vol_shape_orig"]
+    pose_gt_mm = pc_util.get_pose_from_boxes(boxes, np.divide(config.size_mm, vol_shape_orig))
+
+    # Get rotation and translation
+    Rs, ts = pc_util.get_rot_and_trans(boxes)
+    
+    volume = volume[:, ::4, ::6]
+    final_vol_shape = np.array(volume.shape)
+    volume = np.expand_dims(volume, axis=0) # Add channel dim
+
+    # Adjust translation vectors and rotation matrices to new coordinate system
+    scaling = np.divide(final_vol_shape, vol_shape_orig)
+    num_boxes = len(ts)
+    for i in range(num_boxes):
+        ts[i] = np.multiply(ts[i], scaling) 
+        Rs[i] = pc_util.transform_rotation_matrix(Rs[i], scaling)
+        #rx, ry, rz = pc_util.rotation_matrix_to_euler(Rs[i])
+        #ex, ey, ez = gram_schmidt_process(Rs[i][:, 0], Rs[i][:, 1], Rs[i][:, 2])
+        #Rs[i] = np.concatenate((ex[:, None], ey[:, None], ez[:, None]), axis=1)
+
+    # Get orientation keypoints (we do this both for visualization purposes and to make use 
+    # of the augmentation functions that already exist)
+    orien_kps = pc_util.get_orien_kps(Rs, ts)
+    
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, orien_kps = augmentation(volume, orien_kps)
+
+    target = np.zeros(15)
+    target[-3:] = ts[1] / np.array(final_vol_shape) # Normalize the location of the gripper
+    target[:3] = (orien_kps[2, :] - orien_kps[0, :])/np.linalg.norm(orien_kps[2, :] - orien_kps[0, :])
+    target[3:6] = (orien_kps[4, :] - orien_kps[3, :])/np.linalg.norm(orien_kps[4, :] - orien_kps[3, :])
+    target[6:9] = (orien_kps[5, :] - orien_kps[3, :])/np.linalg.norm(orien_kps[5, :] - orien_kps[3, :])
+    target[9:12] = (orien_kps[8, :] - orien_kps[6, :])/np.linalg.norm(orien_kps[8, :] - orien_kps[6, :])
+
+    vox2mm = np.divide(config.size_mm, final_vol_shape)
+    trans_pad = np.array([0, 0, 0])
+    pose_gt_mm2 = pc_util.pose_from_6Dangle_reg2(target, vox2mm, trans_pad, final_vol_shape)    
+
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
+
+    return {
+        "input" : tensor_field,
+        "target" : torch.tensor(target, dtype=config.dtype).to(config.device),
+        "vol_path" : volume_path,
+        "metrics_dict" : {
+            "pose_gt_mm" : pose_gt_mm2,
+            "trans_pad" : trans_pad,
+            "vox2mm_ratio" : vox2mm,
+            "vol_shape_orig" : vol_shape_orig,
+            "final_vol_shape" : final_vol_shape,
+            "orientation_kps" : orien_kps
         }
     }
 
@@ -180,9 +245,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_minkFCNN, config=config, 
+    train_set.dataset.transform = partial(transform_mink_6Dangle_reg, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_minkFCNN, config=config, 
+    val_set.dataset.transform = partial(transform_mink_6Dangle_reg, config=config, 
                                           augmentations=None)
     
 
@@ -208,9 +273,9 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = calc_errors_from_regr_kps
+    metrics_func = calc_error_from_regr_6D
     # Load the model
-    model = MinkowskiFCNN(in_channel=1, out_channel=6*3, channels=(32, 64, 128, 256, 512))
+    model = MinkowskiFCNN(in_channel=1, out_channel=15, channels=(32, 64, 128, 256, 512))
     model.train()
     model.to(config.device)
     

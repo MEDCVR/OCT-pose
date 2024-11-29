@@ -11,6 +11,7 @@ from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
 import torch.nn as nn
 import MinkowskiEngine as ME # Uncomment this if not in docker container for Minkowski Engine
+from math import acos
 
 ############## Voxel functions (for e.g. MedNet) ######################
 def generate_3d_heatmap(keypoints, shape, sigma):
@@ -335,6 +336,138 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
     features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
     
     return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
+
+
+############# 6D Angle Reg Helper Functions ############################
+def get_rot_and_trans(boxes):
+
+    ts = []
+    Rs = []
+    for key in boxes:
+        if not key == 'vol_shape_orig':
+            item = boxes[key]
+            ts.append(np.array([item["x"], item["y"], item["z"]]))
+            Rs.append(euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"]))
+    return Rs, ts
+
+def get_orien_kps(Rs, ts):
+
+    orien_kps = np.zeros((len(Rs)*3, 3))
+    for i in range(len(Rs)):
+        R = Rs[i]
+        t = ts[i]
+        orien_kps[i*3, :] = t #R@np.array([0, 0, 0]) + t
+        orien_kps[i*3+1, :] = R[:, 1] + t #R@np.array([1, 0, 0]) + t
+        orien_kps[i*3+2, :] = R[:, 2] + t #R@np.array([0, 1, 0]) + t
+    return orien_kps
+
+def normalize(vector):
+    return vector / np.linalg.norm(vector)
+
+def gram_schmidt_process(e_x, e_y, e_z):
+    # Normalize e_z to ensure it's a unit vector
+    e_z = normalize(e_z)
+    
+    # Orthogonalize e_x with respect to e_z
+    e_x = e_x - np.dot(e_x, e_z) * e_z
+    e_x = normalize(e_x)
+    
+    # Orthogonalize e_y with respect to e_z and e_x
+    e_y = e_y - np.dot(e_y, e_z) * e_z - np.dot(e_y, e_x) * e_x
+    e_y = normalize(e_y)
+    
+    return e_x, e_y, e_z
+
+def gram_schmidt_process2(e_y, e_z):
+    # Normalize e_z to ensure it's a unit vector
+    e_z = normalize(e_z)
+    
+    # Orthogonalize e_x with respect to e_z
+    e_y = e_y - np.dot(e_y, e_z) * e_z
+    e_y = normalize(e_y)
+    
+    # Calculate e_x from cross product
+    e_x = np.cross(e_y, e_z)
+    
+    return e_x, e_y, e_z
+
+def pose_from_6Dangle_reg2(pose_ds, vox2mm, trans_pad, final_vol_shape):
+    """At the moment, we don't know which way theta1 is pointing. Fix this later."""
+    rz0, ry1, rz1, rz2, t = pose_ds[:3], pose_ds[3:6], pose_ds[6:9], pose_ds[9:12], pose_ds[12:15]
+    rz0 = np.multiply(rz0, vox2mm)
+    ry1 = np.multiply(ry1, vox2mm)
+    rz1 = np.multiply(rz1, vox2mm)
+    rz2 = np.multiply(rz2, vox2mm)
+    t = np.multiply(t, final_vol_shape)
+    t = np.multiply(t-trans_pad, vox2mm)
+
+    dotprod1 = np.dot(rz0, rz1)/(np.linalg.norm(rz0)*np.linalg.norm(rz1))
+    if dotprod1 > 1:
+        dotprod1 = 1
+    elif dotprod1 < -1:
+        dotprod1 = -1
+    theta1 = deg(acos(dotprod1))
+    if theta1 > 90:
+        theta1 = 180 - theta1
+    dotprod = np.dot(rz2, rz1)/(np.linalg.norm(rz2)*np.linalg.norm(rz1))
+    if dotprod > 1:
+        dotprod = 1
+    elif dotprod < -1:
+        dotprod = -1
+    
+    theta2 = deg(acos(dotprod))
+
+    e_x, e_y, e_z = gram_schmidt_process2(ry1, rz1)
+
+    R = np.concatenate((e_x[:, None], e_y[:, None], e_z[:, None]), axis=1)
+    rx, ry, rz = rotation_matrix_to_euler(R)
+
+    pose = np.zeros(8)
+    pose[:3] = t
+    pose[3:6] = np.array([deg(rx), deg(ry), deg(rz)])
+    pose[6] = theta1
+    pose[7] = theta2
+
+    return pose
+
+def rotation_angle_around_y(R0, R1):
+    # Compute the relative rotation matrix
+    R_rel = np.dot(np.linalg.inv(R0), R1)
+    
+    # Extract the angle of rotation around the y-axis from the relative rotation matrix
+    # Note: We use the (0, 0) and (2, 0) elements to extract the angle
+    angle_y = np.arctan2(R_rel[0, 2], R_rel[2, 2])
+    
+    # Convert the angle from radians to degrees if needed
+    angle_y_degrees = np.degrees(angle_y)
+    
+    return angle_y, angle_y_degrees
+
+from math import acos, degrees as deg, radians as rad
+def get_pose_from_boxes(boxes, scaling):
+
+    links = []
+    Rs = []
+    for key in boxes:
+        if not key == "vol_shape_orig":
+            item = boxes[key]
+            R = euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"])
+            Rs.append(R)
+            l = R[:, 2]
+            links.append(l)
+
+    _, theta1 = rotation_angle_around_y(Rs[0], Rs[1])
+    theta2 = deg(acos(np.dot(links[1], links[2])/(np.linalg.norm(links[1])*np.linalg.norm(links[2]))))
+
+    pose = np.zeros(8)
+    b1 = boxes["bbox1"]
+    pose[:3] = np.multiply(np.array([b1["x"], b1["y"], b1["z"]]), scaling)
+    pose[3:6] = np.array([b1["rx"], b1["ry"], b1["rz"]])
+    pose[6:] = theta1, theta2
+
+    return pose 
+
+
 
 ############## PointCloud Heatmap functions ############################
 def knn_with_ball_query(points, x, k, radius):
