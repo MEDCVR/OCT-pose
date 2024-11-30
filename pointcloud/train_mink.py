@@ -34,7 +34,7 @@ from pointcloud.new_models.minkowski import MinkowskiFCNN
 import MinkowskiEngine as ME
 from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D
 from utils.napari_visualization_test import visualize_in_napari
-
+from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
 
 ######################################################################################
 
@@ -150,6 +150,52 @@ def transform_mink_6Dangle_reg(volume, boxes, volume_path, config, augmentations
         }
     }
 
+def transform_link_orien_reg(volume, keypoints, volume_path, config, augmentations=None):
+    """Regress just link orientations"""
+    old_vol_shape = volume.shape
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
+    volume = volume[:, ::4, ::6]
+    final_vol_shape = volume.shape
+    keypoints_ds = keypoints * np.divide(final_vol_shape, old_vol_shape)[None, :]
+
+    # Create target 
+    target = np.zeros(9)
+    
+    l1 = keypoints_ds[1, :] - keypoints_ds[0, :]
+    target[:3] = l1/np.linalg.norm(l1)
+    l2 = keypoints_ds[3, :] - keypoints_ds[2, :]
+    target[3:6] = l2/np.linalg.norm(l2)
+    l3 = keypoints_ds[5, :] - keypoints_ds[4, :]
+    target[6:9] = l1/np.linalg.norm(l3)
+
+    # Calculate join angles (in mm space)
+    vox2mm = np.divide(config.size_mm, final_vol_shape)
+    l1_mm = np.multiply(l1, vox2mm)
+    l2_mm = np.multiply(l2, vox2mm)
+    l3_mm = np.multiply(l3, vox2mm)
+    theta1 = abs(angle_between_direction_vecs(l1_mm, l2_mm))
+    if theta1 > 180:
+        theta1 = 180 - theta1
+    theta2 = angle_between_direction_vecs(l2_mm, l3_mm)
+
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
+    return {
+        "input": tensor_field, 
+        "target": torch.tensor(target, dtype=torch.float32).to(config.device), 
+        "metrics_dict": {
+            "vox2mm_ratio": vox2mm,
+            "theta1": theta1,
+            "theta2": theta2
+        }
+    }
+
 def mink_collate_fn(batch):
     """
     Custom collate function for PyTorch DataLoader.
@@ -245,9 +291,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_mink_6Dangle_reg, config=config, 
+    train_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_mink_6Dangle_reg, config=config, 
+    val_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
                                           augmentations=None)
     
 
@@ -273,7 +319,7 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = calc_error_from_regr_6D
+    metrics_func = calc_errors_link_reg
     # Load the model
     model = MinkowskiFCNN(in_channel=1, out_channel=15, channels=(32, 64, 128, 256, 512))
     model.train()
@@ -294,7 +340,7 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = torch.nn.MSELoss()
+    criterion = torch.nn.SmoothL1Loss(beta=0.05)
     print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=None)

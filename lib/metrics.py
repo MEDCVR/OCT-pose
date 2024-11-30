@@ -350,6 +350,28 @@ def detach_dict_to_numpy(dict):
 
     return dict
 
+def calc_errors_link_reg(outputs, metrics_dict):
+    """Calculate errors for regressed link direction vectors"""
+    b = outputs.shape[0]
+    outputs = outputs.detach().cpu().numpy()
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    vox2mm = metrics_dict["vox2mm_ratio"][0]
+    theta1_err_total = 0
+    theta2_err_total = 0
+    for i in range(b):
+        links_est_vox = outputs[i].reshape((-1, 3))
+        l1_est_mm = np.multiply(links_est_vox[0, :], vox2mm)
+        l2_est_mm = np.multiply(links_est_vox[1, :], vox2mm)
+        l3_est_mm = np.multiply(links_est_vox[2, :], vox2mm)
+        theta1_est = abs(angle_between_direction_vecs(l1_est_mm, l2_est_mm))
+        if theta1_est > 180:
+            theta1_est = 180 - theta1_est
+        theta2_est = angle_between_direction_vecs(l2_est_mm, l3_est_mm)
+        theta1_err_total += abs(theta1_est - metrics_dict["theta1"][0])
+        theta2_err_total += abs(theta2_est - metrics_dict["theta2"][0])
+
+    return theta1_err_total/b, theta2_err_total/b
+
 def calc_errors_from_regr_kps(outputs, metrics_dict):
     '''Calculate errors using keypoints'''
     # Detach stuff to numpy

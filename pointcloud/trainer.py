@@ -78,9 +78,9 @@ class Trainer():
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     #d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
-                    distances += d_err
+                    #distances += d_err
                     #rx += rx_err
                     #ry += ry_err
                     #rz += rz_err
@@ -98,7 +98,7 @@ class Trainer():
                     f"val/theta2_avg_error": finger_angles/counter,
                 })
 
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
+            return valid_loss, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss
 
@@ -133,8 +133,8 @@ class Trainer():
             
             train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
-                distances.append(d_err)
+                val_epoch_loss, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                #distances.append(d_err)
                 #rx.append(rx_err)
                 #ry.append(ry_err)
                 #rz.append(rz_err)
@@ -148,7 +148,7 @@ class Trainer():
             print(f"Train Loss: {train_epoch_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
-                print('Keypoint Distance Error:', d_err, 'mm')
+                #print('Keypoint Distance Error:', d_err, 'mm')
                 #print('Rx Error:', rx_err, 'degrees')
                 #print('Ry Error:', ry_err, 'degrees')
                 #rint('Rz Error:', rz_err, 'degrees')
