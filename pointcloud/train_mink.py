@@ -30,7 +30,7 @@ from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 #from Swin3D.models import Swin3DUNet
 import pcloud_util as pc_util
-from pointcloud.new_models.minkowski import MinkowskiFCNN 
+from pointcloud.new_models.minkowski import MinkowskiFCNN, ResNet50 
 import MinkowskiEngine as ME
 from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D
 from utils.napari_visualization_test import visualize_in_napari
@@ -185,7 +185,7 @@ def transform_link_orien_reg(volume, keypoints, volume_path, config, augmentatio
     theta2 = angle_between_direction_vecs(l2_mm, l3_mm)
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
+    tensor_field = pc_util.voxel_to_METensorField(volume, config.device, sparseTensor=True)
     return {
         "input": tensor_field, 
         "target": torch.tensor(target, dtype=torch.float32).to(config.device), 
@@ -321,7 +321,7 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
     metrics_func = calc_errors_link_reg
     # Load the model
-    model = MinkowskiFCNN(in_channel=1, out_channel=15, channels=(32, 64, 128, 256, 512))
+    model = ResNet50(in_channels=1, out_channels=9)
     model.train()
     model.to(config.device)
     

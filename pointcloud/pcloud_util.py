@@ -315,7 +315,7 @@ def voxel_to_minkowksi(volume):
     return sp, coords_sp
 
 
-def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
+def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, sparseTensor=False):
 
     volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
     volume = nn.ReLU().to(device)(volume)
@@ -335,7 +335,10 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
     # Add the voxel intensities back to get their original values, and expand dim 
     features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
     
-    return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
+    if sparseTensor:
+        return ME.SparseTensor(features, coordinates, device=device)
+    else:
+        return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
 
 ############# 6D Angle Reg Helper Functions ############################
