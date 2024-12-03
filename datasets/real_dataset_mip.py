@@ -10,10 +10,12 @@ from utils.preprocessing import adjust_black_white_levels
 
 
 class RealDatasetMIP(Dataset):
-    def __init__(self, data_root, transform=None):
+    def __init__(self, data_root, black_threshold = 130/255, white_threshold = 180/255, transform=None):
         self.data_root = data_root
         self.transform = transform
-
+        self.black_threshold = black_threshold if black_threshold else 130/255
+        self.white_threshold = white_threshold
+        
         self.data = []
         self._load_data()
 
@@ -30,21 +32,24 @@ class RealDatasetMIP(Dataset):
             volume = volume.squeeze()
 
         # print(volume.shape) # (28, 1936, 1152)
+        
         volume = np.transpose(volume, (0, 2, 1))
         volume = np.flip(volume, axis=1) # Flip along the height axis so gripper turns upside down
         # print(volume.shape) # (28, 1152, 1936)
-
+        volume[:, -10:, :] = 0  # Remove the noise at the top of volume
+        #volume[:, 580:680, :] = 0 # Remove the nyquist noise
+        
         volume = self.generate_standard_mip(volume)
-        #volume = adjust_black_white_levels(volume, 110, 180)
+        volume = adjust_black_white_levels(volume, self.black_threshold, self.white_threshold)
 
         with open(metadata_path, "r") as f:
             data_json = json.load(f)
             keypoints = np.array(data_json["keypoints"])
-            keypoints = keypoints / data_json["volume_size"] * volume.shape
+            labels = keypoints / data_json["volume_size"] * volume.shape
 
         if self.transform:
-            return self.transform(volume, keypoints, volume_path)
-        return volume, keypoints
+            return self.transform(volume, labels, volume_path)
+        return volume, labels
 
     def generate_standard_mip(self, volume):
         # Generate MIP images from different views
@@ -126,8 +131,8 @@ class RealDatasetMIP(Dataset):
 if __name__ == '__main__':
     from utils.preprocessing import adjust_black_white_levels
 
-    dataset = RealDatasetMIP(data_root="/Volumes/Crucial X9/pose-estimation/data")
-
+    dataset = RealDatasetMIP(data_root="/home/medcvr/nirmal/data")
+    print(len(dataset)) # 16    
     volume, keypoints = dataset[15]
     print(volume.shape) # (224, 224, 3)
     RealDatasetMIP.visualize_mip_views(mip_stack=volume, save_path='mip_combined_resized.png')
