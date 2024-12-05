@@ -27,6 +27,7 @@ class BaseConfig(LocalConfig):
     loader_num_workers: int = 12 if platform.system() != 'Windows' else 0  # number of workers for the data loader
 
     is_data_real: bool = True  # real or synthetic data?
+    downsample_factor: int = 8 if is_data_real else 2
 
     # "STLs for real data pretraining"
     data_root: str = "/home/medcvr/nirmal/data"
@@ -38,12 +39,12 @@ class BaseConfig(LocalConfig):
     checkpoint_dir: str = f'./checkpoints/{date_time}'
 
     is_model_pretrained: bool = False
-    logging_enabled: bool = False
+    logging_enabled: bool = True
 
     load_checkpoint: str = None  # "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
 
     epochs_num: int = 500
-    batch_size: int = 1
+    batch_size: int = 8
     lr: float = 1e-5
     val_split: float = 0.2
     weight_decay: float = 0  # 1e-3
@@ -57,6 +58,17 @@ class BaseConfig(LocalConfig):
                                   f"{os.path.basename(data_root)}-{rescale_target_resolution}") \
         if not is_data_real and not LocalConfig.is_local_dev else None
 
+    # Data Augmentation
+    random_flip: bool = True
+    random_shift: bool = False
+    random_intensity: bool = False
+    random_contrast: bool = False
+    random_occlusion: bool = False
+    random_downsample_offset: bool = False
+
+    mixup: bool = False
+    mixup_alpha: float = 0.2
+    
     def __post_init__(self):
         if self.device == torch.device('cuda'):
             torch.backends.cudnn.enabled = True

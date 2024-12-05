@@ -171,7 +171,54 @@ class MetricsCalcRegression:
 
         return loss
 
+class MetricsCalcRegressionMIP:
+    def __init__(self, wandb_run, subset):
+        self.wandb_run = wandb_run
+        self.subset = subset
 
+        self.losses = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+    def __call__(self, outputs, targets, extras, loss):
+        target_theta1 = extras["theta1"].detach().cpu().numpy()
+        target_theta2 = extras["theta2"].detach().cpu().numpy()
+
+        outputs = outputs.detach().cpu().numpy()
+        theta1 = outputs[:, 0] * 90.0
+        theta2 = outputs[:, 1] * 90.0
+
+        theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
+        theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
+
+        self.losses.append(loss)
+        self.theta1_errors.append(theta1_avg_error)
+        self.theta2_errors.append(theta2_avg_error)
+
+        self.wandb_run.log({
+            f"{self.subset}/loss": np.mean(self.losses),
+            f"{self.subset}/theta1_avg_error": theta1_avg_error,
+            f"{self.subset}/theta2_avg_error": theta2_avg_error,
+        })
+
+    def log_epoch(self):
+        if not self.losses:
+            return 0
+
+        loss = np.mean(self.losses)
+
+        self.wandb_run.log({
+            f"{self.subset}/loss_epoch": loss,
+            f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
+            f"{self.subset}/theta2_avg_error_epoch": np.mean(self.theta2_errors),
+        })
+
+        self.losses = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+        return loss
+    
 def compute_dist_acc(pred, gt, dist):
     """
     Computes Percentage of Correct Keypoints within a Tolerance (PCK) metric
