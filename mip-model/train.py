@@ -72,9 +72,9 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="pose",
-        name="EffNet-MIP",
+        name="EffNet-MultiMIP",
         config=asdict(config),
-        tags=["EfficientNet", "Real", "pretrained" if config.is_model_pretrained else "not pretrained"],
+        tags=["EfficientNet", "Real", "16C", "pretrained" if config.is_model_pretrained else "not pretrained"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -92,11 +92,11 @@ if __name__ == '__main__':
 
     if config.is_data_real:
         print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root, config.black_threshold, config.white_threshold)
+        dataset = RealDataset(config.data_root)
         print("Dataset", len(dataset))
     else:
         print(f"==> Creating Synthetic Dataset STLs V3. Data Root: {config.data_root}")
-        dataset = RealDataset(config.data_root)
+        dataset = STLKeypointsDatasetV3(config.data_root)
 
     train_set, val_set = uniform_split(dataset, config.val_split, {})
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
@@ -118,44 +118,97 @@ if __name__ == '__main__':
     #visualize_input(train_loader)
     
     #######################################################################################
-    # Initialize the model
-    net = EfficientNetB7Regression()
-    net = net.to(config.device)  # Move model to CUDA if available
-    # print(net)
-    criterion = nn.MSELoss()
-    optimizer = torch.optim.Adam(net.parameters(), lr=config.lr)
-    
-    # Freeze base layers initially
-    for param in net.base.features.parameters():
-        param.requires_grad = False
-    
     metrics_calc_train = MetricsCalcRegressionMIP(run, "train")
     metrics_calc_val = MetricsCalcRegressionMIP(run, "val")
     
-    start_epoch = config.start_epoch
+    # Initialize the model
+    net = EfficientNetB7Regression(in_channels=16, dropout_rate=config.dropout_rate)
+    net = net.to(config.device)
     
-    for epoch in tqdm(range(start_epoch, config.start_epoch + config.epochs_num), desc="Epochs"):
-        train_epoch(net, criterion, optimizer, train_loader, device=config.device, dtype=config.dtype,
-                    logger=metrics_calc_train if not config.mixup else None)
+    criterion = nn.MSELoss()
+    optimizer = torch.optim.Adam(net.parameters(), lr=config.lr)
+    
+    # Training stages
+    training_stages = [
+    {
+        'epochs': 50,  # Initial frozen training
+        'lr': config.lr_initial,
+        'unfreeze_stages': 0,
+        'description': 'Initial training (frozen backbone)'
+    },
+    {
+        'epochs': 150,  # Stage 1: Unfreeze last few layers
+        'lr': config.lr_finetune,
+        'unfreeze_stages': 3,
+        'description': 'Fine-tuning (last 3 stages)'
+    },
+    {
+        'epochs': 300,  # Stage 2: Unfreeze more layers
+        'lr': config.lr_finetune * 0.5,
+        'unfreeze_stages': 6,
+        'description': 'Fine-tuning (last 6 stages)'
+    },
+    {
+        'epochs': 500,  # Stage 3: Full fine-tuning
+        'lr': config.lr_finetune * 0.1,
+        'unfreeze_stages': -1,  # All layers
+        'description': 'Full fine-tuning'
+    }
+]
 
+total_epochs = sum(stage['epochs'] for stage in training_stages)
+current_epoch = 0
+
+for stage in training_stages:
+    print(f"\nStarting {stage['description']}")
+    
+    # Update model unfreezing
+    net.unfreeze_stages(stage['unfreeze_stages'])
+    
+    # Optimizer with different learning rates
+    param_groups = [
+        {'params': net.input_layer.parameters(), 'lr': stage['lr'] * 10},
+        {'params': net.base.classifier.parameters(), 'lr': stage['lr'] * 5},
+        {'params': net.base.features[1:].parameters(), 'lr': stage['lr']}
+    ]
+    
+    optimizer = torch.optim.AdamW(param_groups, weight_decay=config.weight_decay)
+    
+    # Train for this stage's epochs
+    for epoch in tqdm(range(stage['epochs'])):
+        train_epoch(net, criterion, optimizer, train_loader,
+                   device=config.device, dtype=config.dtype,
+                   logger=metrics_calc_train)
+        
         metrics_calc_train.log_epoch()
-
-        val_epoch(net, criterion, val_loader, device=config.device, dtype=config.dtype, logger=metrics_calc_val)
-        val_epoch_loss = metrics_calc_val.log_epoch()
-
-
-        # scheduler.step(val_epoch_loss)
-        # scheduler.step()
-        # run.log({"lr": scheduler.get_last_lr()[-1]})
-
-        if config.save_checkpoint and epoch % config.checkpoint_per_epochs == 0:
-            checkpoint_file = os.path.join(config.checkpoint_dir, f'epoch{epoch}.pth')
-            checkpoint = {
+        
+        val_epoch(net, criterion, val_loader,
+                 device=config.device, dtype=config.dtype,
+                 logger=metrics_calc_val)
+        val_loss = metrics_calc_val.log_epoch()
+        
+        # Save checkpoints
+        if config.save_checkpoint and (epoch + current_epoch) % config.checkpoint_per_epochs == 0:
+            checkpoint_file = os.path.join(config.checkpoint_dir, 
+                                        f'stage{len(training_stages)}_epoch{epoch+current_epoch}.pth')
+            
+            # Create checkpoint dict with safe loss access
+            checkpoint_dict = {
+                'epoch': current_epoch + epoch,
                 'model_state_dict': net.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
-                'epoch': epoch
             }
-            torch.save(checkpoint, checkpoint_file)
+            
+            # Add losses if available
+            if hasattr(metrics_calc_train, 'losses') and len(metrics_calc_train.losses) > 0:
+                checkpoint_dict['train_loss'] = metrics_calc_train.losses[-1]
+            if val_loss is not None:
+                checkpoint_dict['val_loss'] = val_loss
+                
+            torch.save(checkpoint_dict, checkpoint_file)
+            print(f"Saved checkpoint: {checkpoint_file}")
+        
+    current_epoch += stage['epochs']
             
     # # Training loop
     # def train_model(model, dataloader, optimizer, criterion, num_epochs=10, device='cuda'):

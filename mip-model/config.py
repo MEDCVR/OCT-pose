@@ -30,9 +30,10 @@ class BaseConfig(LocalConfig):
     downsample_factor: int = 8 if is_data_real else 2
 
     # "STLs for real data pretraining"
-    data_root: str = "/home/medcvr/nirmal/data"
+    data_root: str = "/home/medcvr/nirmal/data-mip"
     black_threshold = 130/255
     white_threshold = 180/255
+    multiview = True
 
     save_checkpoint: bool = True
     checkpoint_per_epochs: int = 20
@@ -43,11 +44,24 @@ class BaseConfig(LocalConfig):
 
     load_checkpoint: str = None  # "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
 
-    epochs_num: int = 500
-    batch_size: int = 8
-    lr: float = 1e-5
+    epochs_num: int = 1000
+    batch_size: int = 16
+    lr: float = 1e-4
     val_split: float = 0.2
-    weight_decay: float = 0  # 1e-3
+    
+    # Training params
+    initial_freeze_epochs: int = 5
+    weight_decay: float = 0.01
+    warmup_epochs: int = 3
+    
+    # Architecture params
+    initial_freeze_epochs: int = 5
+    gradual_unfreeze_epochs: int = 3
+    stages_to_unfreeze: int = 3
+    dropout_rate: float = 0.5
+    weight_decay: float = 0.01
+    lr_initial: float = 1e-4
+    lr_finetune: float = 1e-5
 
     coordinate_adjuster_scale_factor: float = 1.2
 

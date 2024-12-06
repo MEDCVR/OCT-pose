@@ -22,7 +22,7 @@ class RealDataset(Dataset):
 
     def get_item(self, volume_path):
 
-        metadata_path = volume_path.replace("data", "labels_all").replace("_artprev", "").replace("_preview", "")
+        metadata_path = volume_path.replace("data-mip", "labels_all").replace("data", "labels_all").replace("_artprev", "").replace("_preview", "")
         metadata_path = metadata_path.replace(".npy", ".json")
 
         volume = np.load(volume_path, allow_pickle=True) / 255.0

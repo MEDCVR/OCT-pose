@@ -706,31 +706,36 @@ def transform_StandardMIP(volume, keypoints, volume_path, config, augmentations=
     #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
     #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
     # )
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
-    xo, yo, zo = 0, 0, 0
-
-    #print(volume.shape)
-    if config.is_data_real:
-        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:, ::config.downsample_factor, ::config.downsample_factor]
-        #print(volume.shape)
-    else:
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
-
-
-    #volume[:, -10:, :] = 0  # Remove the noise at the top of volume
-    #volume[:, 580:680, :] = 0 # Remove the nyquist noise
     
-    volume = generate_standard_mip(volume)
-    volume = adjust_black_white_levels(volume, config.black_threshold, config.white_threshold)
+    if not config.multiview:
+        assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
+        xo, yo, zo = 0, 0, 0
 
+        #print(volume.shape)
+        if config.is_data_real:
+            # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+            volume = volume[:, ::config.downsample_factor, ::config.downsample_factor]
+            #print(volume.shape)
+        else:
+            volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
+
+
+        #volume[:, -10:, :] = 0  # Remove the noise at the top of volume
+        #volume[:, 580:680, :] = 0 # Remove the nyquist noise
+        
+        volume = generate_standard_mip(volume)
+        volume = adjust_black_white_levels(volume, config.black_threshold, config.white_threshold)
+    else:
+        # Make a contiguous copy to avoid negative stride issues
+        volume = np.ascontiguousarray(volume)
+        volume = np.transpose(volume, (2, 0, 1))
     # This is direct regression with no heatmap, the keypoints do not need to be scaled to volume
     # keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
 
 
     # Apply augmentations
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
+    # for augmentation in augmentations:
+    #     volume, keypoints = augmentation(volume, keypoints)
 
     position, orientation, theta1, theta2 = calc_targets_np(keypoints)
 
@@ -738,9 +743,10 @@ def transform_StandardMIP(volume, keypoints, volume_path, config, augmentations=
     target[0] = theta1 / 90.0  # normalized [-1.0, 1.0]
     target[1] = theta2 / 90.0  # normalized [0.0, 1.0]
     
+    #print("Before permutation: ", volume.shape) 
     # Convert to torch tensor and permute dimensions from BHWC to BCHW format
     volume = torch.from_numpy(volume).permute(2, 0, 1)  # Change from (H,W,C) to (C,H,W)
-
+    #print(volume.shape)
     return volume, target, {
         "keypoints": keypoints,
         "position": position,
