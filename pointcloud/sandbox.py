@@ -80,67 +80,45 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 		heatmaps[i, :] = generate_3d_heatmap(shape, keypoints[i, :], sigma=sigma)
 	return heatmaps
 
-from Swin3D.models import Swin3DUNet, Swin3DEncoder
+from pointcloud.new_models.minkowski import MinkUNetReg, MinkUNet50
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
 import pcloud_util as pc_util
 from easydict import EasyDict
 from time import time
 from new_models.minkowski import ResNet50
 
-vol_path = '/workspaces/pose/Data/pose-estimation/1_preview.npy'
+vol_path = '/workspaces/pose/Data/pose-estimation/data/July 2/mirror/1_preview.npy'
 volume = np.load(vol_path) / 255
 volume = volume.squeeze()
 volume = np.transpose(volume, (0, 2, 1))
 volume = np.flip(volume, axis=1)
 
-'''
-args = EasyDict({
-    'in_channels': 1,
-    'num_layers': 5,
-    'depths': [2, 4, 9, 4, 4],
-    'channels': [48, 96, 192, 384, 384] ,
-    'num_heads': [6, 6, 12, 24, 24],
-    'window_sizes': [5, 7, 7, 7, 7],
-    'quant_size': 4,
-    'down_stride': 3,
-    'knn_down': True,
-    'stem_transformer': True,
-    'upsample': 'linear_attn',
-    'up_k': 3,
-    'drop_path_rate': 0.3,
-    'num_classes': 6,
-    'ignore_label': -100,
-    'base_lr': 0.001,
-    'transformer_lr_scale': 0.1,
-    'weight_decay': 0.0001,
-})
-model = Swin3DUNet(args.depths, args.channels, args.num_heads, \
-        args.window_sizes, args.quant_size, up_k=args.up_k, drop_path_rate=args.drop_path_rate, num_classes=args.num_classes, \
-        num_layers=args.num_layers, stem_transformer=args.stem_transformer, upsample=args.upsample, first_down_stride=args.down_stride,
-        knn_down=args.knn_down, in_channels=args.in_channels, cRSE='XYZ_RGB_NORM', fp16_mode=2).cuda()
-'''
+
+
 from copy import deepcopy
 
 
 print(volume.shape)
 volume = torch.tensor(volume.copy(), dtype=torch.float32).cuda()
+#vol = volume[:, ::4, ::6]
+#model = ResNet50(in_channels=1, out_channels=9).cuda()
 
-model = ResNet50(in_channels=1, out_channels=9).cuda()
-
+backbone = MinkUNet50(in_channels=1, out_channels=6).cuda()
+model = MinkUNetReg(backbone)
 model.eval()
 iters = 50
 start = time()
-with torch.no_grad():
-    for i in range(iters):
-        vol = volume[:, ::4, ::6]
-        inp = pc_util.voxel_to_METensorField(deepcopy(vol), torch.device('cuda'), add_batch_dim=True, sparseTensor=True)
-        output = model(inp)
+#with torch.no_grad():
+#    for i in range(iters):
+vol = volume[:, ::4, ::6]
+inp, _ = pc_util.voxel_to_METensorField(deepcopy(vol), torch.device('cuda'), threshold=0.55, add_batch_dim=True, sparseTensor=True)
+output = model(inp)
 stop = time()
 
-print('Time', (stop-start)/iters)
-print(output.shape)
+#print('Time', (stop-start)/iters)
+print(output)
 
-print(model)
+#print(model)
 
 
 '''

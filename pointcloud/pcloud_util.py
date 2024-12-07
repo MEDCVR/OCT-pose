@@ -283,36 +283,34 @@ def transform_euler_angles(roll, pitch, yaw, scaling_factors):
 
 
 ############## Swin3D Model Related funcs ##########################
-def voxel_to_minkowksi(volume):
+def voxel_to_minkowksi(volume, device, threshold=0.5, add_batch_dim=False):
     """Note: this only works on Linux, revisit later"""
     
-    volume -= torch.ones(volume.shape)*0.5
-    volume = nn.ReLU()(volume)
+    volume -= torch.ones(volume.shape).to(device)*threshold
+    volume = nn.ReLU().to(device)(volume)
     # Get the indices of occupied voxels (non-zero entries)
     occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-    batch_size = 1
-    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32)  # Shape: (N, 1)
-    # Concatenate batch indices and occupied voxel coordinates
-    coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
-    # Create features tensor (e.g., ones)
-    features = torch.ones((occupied_indices.size(0), 1), dtype=torch.float32)  # Shape: (N, 1)
+    if add_batch_dim:
+        batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
+        coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
+    else:
+        coordinates = occupied_indices.type(torch.int32)
+    # Extract the voxel intensities using advanced indexing
+    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
+    # Add the voxel intensities back to get their original values, and expand dim 
+    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
+    features = torch.cat([features, features, features], dim = 1)
 
     # Create the sp SparseTensor
-    sp = ME.SparseTensor(features=features.cuda(), coordinates=coordinates.cuda())
-    # Normalize voxel coordinates
-    X_dim, Y_dim, Z_dim = volume.shape
-    normalized_coords = occupied_indices.float()
-    normalized_coords[:, 0] /= X_dim
-    normalized_coords[:, 1] /= Y_dim
-    normalized_coords[:, 2] /= Z_dim
+    sp = ME.SparseTensor(features=features.contiguous(), coordinates=coordinates.contiguous(), device=device)
 
     # Concatenate batch indices with normalized coordinates
     embeddings = torch.cat([coordinates, features], dim=1)  # Shape: (N, 4)
     # Create the coords_sp SparseTensor
-    coords_sp = ME.SparseTensor(features=embeddings.cuda(), coordinate_map_key=sp.coordinate_map_key,
-                                coordinate_manager=sp.coordinate_manager)
+    coords_sp = ME.SparseTensor(features=embeddings, coordinate_map_key=sp.coordinate_map_key,
+                                coordinate_manager=sp.coordinate_manager, device=device)
 
-    return sp, coords_sp
+    return sp, coords_sp, coordinates.detach().cpu().numpy()
 
 
 def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, sparseTensor=False):
@@ -321,10 +319,9 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     volume = nn.ReLU().to(device)(volume)
     # Get the indices of occupied voxels (non-zero entries)
     occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-    batch_size = 1
-    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)
     # Concatenate batch indices and occupied voxel coordinates
     if add_batch_dim:
+        batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
         coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
     else:
         coordinates = occupied_indices.type(torch.int32)
@@ -336,7 +333,7 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
     
     if sparseTensor:
-        return ME.SparseTensor(features, coordinates, device=device)
+        return ME.SparseTensor(features.contiguous(), coordinates.contiguous(), device=device), occupied_indices
     else:
         return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
@@ -571,21 +568,7 @@ def get_keypoints_from_pcheatmap(points, heatmap, num_keypoints, M, r):
 
     return keypoints
 
-def pcheatmap_loss(output, target):
 
-    batch_size, _, hmap_size = target.shape
-    num_keypoints = int(hmap_size/4)
-    loss = 0
-    for b in range(batch_size):
-        for j in range(num_keypoints):
-            Hj_hat = output[:, j]
-            Hj = target[:, j]
-            Uj_hat = output[:, num_keypoints+3*j:num_keypoints+3*j+3]
-            Uj = target[:, num_keypoints+3*j:num_keypoints+3*j+3]
-
-            loss += torch.sum(torch.square(Hj_hat - Hj)) + torch.sum(torch.square(torch.norm(Uj_hat - Uj, dim=2)))
-
-    return loss/batch_size 
 
 ############## Voxel volume to point cloud conversion #######################
 # Some of these functions are redundant, consider deleting later

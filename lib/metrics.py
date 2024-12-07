@@ -367,8 +367,12 @@ def calc_errors_link_reg(outputs, metrics_dict):
         if theta1_est > 180:
             theta1_est = 180 - theta1_est
         theta2_est = angle_between_direction_vecs(l2_est_mm, l3_est_mm)
-        theta1_err_total += abs(theta1_est - metrics_dict["theta1"][0])
-        theta2_err_total += abs(theta2_est - metrics_dict["theta2"][0])
+        if isinstance(metrics_dict["theta1"], np.ndarray):
+            theta1_err_total += abs(theta1_est - metrics_dict["theta1"][i])
+            theta2_err_total += abs(theta2_est - metrics_dict["theta2"][i])
+        else:
+            theta1_err_total += abs(theta1_est - metrics_dict["theta1"])
+            theta2_err_total += abs(theta2_est - metrics_dict["theta2"])
 
     return theta1_err_total/b, theta2_err_total/b
 
@@ -416,18 +420,27 @@ def calc_error_from_heatmap(output, metrics_dict):
     return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
 
 
-def calc_error_from_pcheatmap_kps(points, outputs, keypoints, size_mm):
+def calc_error_from_pcheatmap_kps(outputs, coordinates, metrics_dict):
     ''' Calculates errors of target values (joint angles, position) from estimated heatmap'''
-    batch_size = outputs.shape[0]
+
     outputs = outputs.detach().cpu().numpy()
-    points = points.detach().cpu().numpy()
-    keypoints = keypoints.detach().cpu().numpy()
+    coordinates = coordinates.detach().cpu().numpy()
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    if isinstance(metrics_dict["num_points"], np.ndarray):
+        batch_size = len(metrics_dict["num_points"])
+    else:
+        batch_size = 1
+    
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
     for b in range(batch_size):
-        keypoints_est = pc_util.get_keypoints_from_pcheatmap(points[b, :, :].T, outputs[b, :, :], num_keypoints=6, M=25, r=1/4)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est, keypoints[b, :, :], size_mm)
+        cur_coordinates = coordinates[coordinates[:, 0] == b][:, 1:]
+        cur_output = outputs[coordinates[:, 0] == b]
+        keypoints_est = pc_util.get_keypoints_from_pcheatmap(cur_coordinates, cur_output, num_keypoints=6, M=50, r=50)
+        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est, metrics_dict)
+        keypoints_gt_mm = metrics_dict["keypoints"][b]
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm)
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err

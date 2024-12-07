@@ -10,7 +10,7 @@ from functools import partial
 import numpy as np
 import torch
 import torch.optim as optim
-#import wandb
+import wandb
 from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
 
@@ -28,28 +28,20 @@ from mixup import Mixup
 #from utils.vis_util import visualize_tensor_volume_with_bounding_boxes
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
-#from Swin3D.models import Swin3DUNet
 import pcloud_util as pc_util
-from pointcloud.new_models.minkowski import MinkowskiFCNN, ResNet50 
+from pointcloud.new_models.minkowski import MinkowskiFCNN, ResNet50, MinkUNet50, MinkUNetReg 
 import MinkowskiEngine as ME
-from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D
+from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D, calc_error_from_pcheatmap_kps
 from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
+from pointcloud.new_models.loss_funcs import PointNetHeatmapLoss, LinkOrienLoss
+#from utils.vis_util import visualize_pcheatmap_tensor
+from easydict import EasyDict
+
 
 ######################################################################################
 
-def transform_Swin(volume, keypoints, volume_path, config, augmentations):
-    """Data Transform for Swin3DUNet"""
-
-    old_vol_shape = volume.shape
-    # If some keypoints are outside of FoV of OCT vol, translate them into vol
-    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
-
-    if augmentations is not None:
-        for augmentation in augmentations:
-            volume, keypoints = augmentation(volume, keypoints)
-
-def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
+def transform_mink_keypoints(volume, keypoints, volume_path, config, augmentations):
     """Data transform for minkFCNN"""
 
     old_vol_shape = volume.shape
@@ -67,7 +59,7 @@ def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
     keypoints_vol = keypoints * np.divide(vol_shape_ds, old_vol_shape)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
+    tensor_field,_ = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.55, sparseTensor=True)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
@@ -196,6 +188,45 @@ def transform_link_orien_reg(volume, keypoints, volume_path, config, augmentatio
         }
     }
 
+def transform_mink_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
+    
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+    
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # Convert volume shape 
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::4, ::6]
+    vol_shape_ds = np.array(volume.shape)
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    sp, coordinates = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.5, sparseTensor=True)
+    
+    #normalize keypoints
+    keypoints = keypoints.reshape((-1, 3))
+    keypoints = keypoints * np.divide(vol_shape_ds, vol_shape_orig)
+
+    # Generate Heatmap
+    coordinates = coordinates.detach().cpu().numpy()    
+    heatmap = pc_util.calc_pcheatmaps(coordinates, keypoints, k=500, r=100)
+
+    #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
+    vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
+    return {'input': sp,
+            'target' : torch.tensor(heatmap, dtype=config.dtype).to(config.device),
+            'coordinates' : torch.tensor(coordinates, dtype=torch.float32).to(config.device),
+            'metrics_dict': {
+                'num_points': coordinates.shape[0],
+                'keypoints' : keypoints,
+                'keypoints_mm' : keypoints * vox2mm_ratio[None, :],
+                'vol_path' : volume_path,
+                "trans_pad" : np.array([0, 0, 0]),
+                "vox2mm_ratio" : vox2mm_ratio,
+            }
+        }
+
 def mink_collate_fn(batch):
     """
     Custom collate function for PyTorch DataLoader.
@@ -227,8 +258,70 @@ def mink_collate_fn(batch):
                     features = torch.cat((features, item[key].F), dim=0).type(torch.float32)
 
                 cntr += 1
+            batch_dict[key] = ME.SparseTensor(coordinates=coords, features=features, device=config.device)
+        else:
+            # Default collation for all other keys
+            batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
 
-            batch_dict[key] = ME.TensorField(coordinates=coords, features=features)
+    return batch_dict
+
+def mink_unet_collate_fn(batch):
+    """
+    Custom collate function for PyTorch DataLoader.
+
+    Args:
+        batch (list of dict): A batch of items where each item is a dictionary.
+
+    Returns:
+        dict: A batch dictionary where one key has custom collation, and others use default collation.
+    """
+    # Initialize the batch dictionary
+    batch_dict = {}
+
+    # Loop through all keys in the dictionary
+    for key in batch[0]:
+        if key == "input":
+            # Custom collation logic for 'custom_key'
+            # Example: If "custom_key" values are tensors, concatenate along the first dimension
+            cntr=0
+            for item in batch:
+                num_points = item[key].F.shape[0]
+                batch_idx = torch.ones((num_points, 1)).to(config.device) * int(cntr)
+                if cntr == 0:
+                    coords = torch.cat((batch_idx, item[key].C), dim=1).type(torch.int32)
+                    features = item[key].F
+                else:
+                    coords_i = torch.cat((batch_idx, item[key].C), dim=1).type(torch.int32)
+                    coords = torch.cat((coords, coords_i), dim=0)
+                    features = torch.cat((features, item[key].F), dim=0).type(torch.float32)
+
+                cntr += 1
+            batch_dict[key] = ME.SparseTensor(coordinates=coords, features=features, device=config.device)
+
+        elif key == "target":
+            cntr = 0
+            for item in batch:
+                if cntr == 0:
+                    new_target = item[key]
+                else:
+                    new_target = torch.cat((new_target, item[key]), dim=0)
+                cntr += 1
+            batch_dict[key] = new_target
+                
+        elif key == "coordinates":
+            cntr = 0
+            for item in batch:
+                num_points = item[key].shape[0]
+                batch_idx = torch.ones((num_points, 1)).to(config.device) * int(cntr)
+                if cntr == 0:
+                    coords = torch.cat((batch_idx, item[key]), dim=1).type(torch.int32)
+                else:
+                    coords_i = torch.cat((batch_idx, item[key]), dim=1).type(torch.int32)
+                    coords = torch.cat((coords, coords_i), dim=0)
+                cntr += 1
+            batch_dict[key] = coords
+        
+
         else:
             # Default collation for all other keys
             batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
@@ -245,16 +338,17 @@ if __name__ == '__main__':
     print(asdict(config))
 
     # Uncomment below if you would like to use wandb (I don't know how to set this up)
-    '''
-    run = wandb.init(
-        project="Pose Estimation using OCT ICRA 2025",
-        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
-        config=asdict(config),
-        tags=["synthetic-dataset", "V2V Pose Net"],
-        mode="online" if config.logging_enabled else "disabled",
-    )
-    '''
 
+    '''    run = wandb.init(
+        project="Pose Estimation using OCT ICRA 2025",
+        name=f"{'MinkowskiUNet50-PointVoting'} {config.date_time}",
+        config=asdict(config),
+        tags=["Real-Dataset", "MinkowskiUNet-50", "PointVoting", "L1Loss"],
+        mode="online" if config.logging_enabled else "disabled",
+    )'''
+
+    
+    run = None
     #######################################################################################
     # Data, transform, dataset and loader
 
@@ -291,9 +385,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
+    train_set.dataset.transform = partial(transform_mink_keypoints, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
+    val_set.dataset.transform = partial(transform_mink_keypoints, config=config, 
                                           augmentations=None)
     
 
@@ -319,9 +413,9 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = calc_errors_link_reg
+    metrics_func = calc_errors_from_regr_kps
     # Load the model
-    model = ResNet50(in_channels=1, out_channels=9)
+    model = MinkUNetReg(in_channels=1, num_keypoints=6)
     model.train()
     model.to(config.device)
     
@@ -332,17 +426,20 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    print('Volume shape:', sample['input'].C.shape)
+    #print('Volume shape:', sample['input'].C.shape)
 
     # Visualize
     #visualize_in_napari(sample["metrics_dict"]["volume"].detach().cpu().numpy()*255, keypoints=sample["metrics_dict"]["keypoints_vol"])
+    #visualize_pcheatmap_tensor(sample["metrics_dict"]["coordinates"], sample["target"], keypoints = sample["metrics_dict"]["keypoints"])
     
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.SmoothL1Loss(beta=0.05)
-    print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=None)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiFCNN')
+    #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [100], gamma=0.2)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkUNet50')
+
+    
     

@@ -71,16 +71,17 @@ class Trainer():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
                 input, target, metrics_dict = data['input'], data['target'].to(self.config.device), \
-                                            data["metrics_dict"]
+                                             data["metrics_dict"]
 
                 outputs = self.model(input)
+                #outputs = outputs.F
                 loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
-                    theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
-                    #d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
-                    #distances += d_err
+                    #theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
+                    distances += d_err
                     #rx += rx_err
                     #ry += ry_err
                     #rz += rz_err
@@ -89,16 +90,7 @@ class Trainer():
 
         valid_loss = valid_running_loss/counter
         if self.check_outputs:
-
-            if self.wandb_run is not None:
-                self.wandb_run.log({
-                    f"val/loss": valid_loss,
-                    f"val/position_avg_dist_error": distances/counter,
-                    f"val/theta1_avg_error": wrist_angles/counter,
-                    f"val/theta2_avg_error": finger_angles/counter,
-                })
-
-            return valid_loss, wrist_angles/counter, finger_angles/counter
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
         else:
             return valid_loss
 
@@ -133,8 +125,8 @@ class Trainer():
             
             train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, a1_err, a2_err = self.__validate(valid_loader, valid_data)
-                #distances.append(d_err)
+                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                distances.append(d_err)
                 #rx.append(rx_err)
                 #ry.append(ry_err)
                 #rz.append(rz_err)
@@ -148,7 +140,15 @@ class Trainer():
             print(f"Train Loss: {train_epoch_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
-                #print('Keypoint Distance Error:', d_err, 'mm')
+                if self.wandb_run is not None:
+                    self.wandb_run.log({
+                        f"train/loss": train_epoch_loss,
+                        f"val/loss": val_epoch_loss,
+                        f"val/position_avg_dist_error": d_err,
+                        f"val/theta1_avg_error": a1_err,
+                        f"val/theta2_avg_error": a2_err,
+                    })
+                print('Keypoint Distance Error:', d_err, 'mm')
                 #print('Rx Error:', rx_err, 'degrees')
                 #print('Ry Error:', ry_err, 'degrees')
                 #rint('Rz Error:', rz_err, 'degrees')
