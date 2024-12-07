@@ -74,30 +74,95 @@ class WeightedMSELoss(nn.Module):
         else:  # 'none'
             return loss
 
-
-class LinkAngleLoss(nn.Module):
-    def __init__(self, num_links):
+class LinkOrienLoss(nn.Module):
+    def __init__(self, num_links, eps=1e-6):
         super().__init__()
         self.num_links = num_links
+        self.eps = eps
+
+    def forward(self, outputs, targets):
+        batch_size = outputs.shape[0]
+        loss = 0
+        for b in range(batch_size):
+            output = outputs[b]
+            target = targets[b]
+            curr_loss = 0
+            for i in range(self.num_links):
+                l_out = output[i*3:i*3+3]
+                l_tar = target[i*3:i*3+3]
+                norm_out = torch.norm(l_out) + self.eps
+                norm_tar = torch.norm(l_tar) + self.eps
+                cosine_sim = torch.dot(l_out, l_tar)/(norm_out * norm_tar)
+                x_clamped = torch.clamp(cosine_sim, -1+self.eps, 1-self.eps)
+                curr_loss += torch.acos(cosine_sim)
+            loss += curr_loss/self.num_links
+        
+        return loss/batch_size
+
+def pcheatmap_loss(outputs, targets):
+
+    _, hmap_size = targets.shape
+    num_keypoints = int(hmap_size/4)
+    loss = 0
+    batch_size = len(torch.unique())
+    for b in range(batch_size):
+        output = outputs[b]
+        target = targets[b]
+        item_loss = 0
+        for j in range(num_keypoints):
+            Hj_hat = output[:, j]
+            Hj = target[:, j]
+            Uj_hat = output[:, num_keypoints+3*j:num_keypoints+3*j+3]
+            Uj = target[:, num_keypoints+3*j:num_keypoints+3*j+3]
+
+            item_loss += torch.sum(torch.square(Hj_hat - Hj)) + torch.sum(torch.square(torch.norm(Uj_hat - Uj, dim=1)))
+        loss += item_loss/num_keypoints
+
+    return loss/batch_size 
+
+
+class PointNetHeatmapLoss(nn.Module):
+    def __init__(self, num_keypoints=4):
+        """
+        Initializes the loss function for the two-stacked hierarchical PointNet.
+        
+        Args:
+            num_modules: Number of stacked network modules (T in the equation, default T=2).
+            num_keypoints: Number of keypoints (J in the equation).
+        """
+        super(PointNetHeatmapLoss, self).__init__()
+        self.num_keypoints = num_keypoints
 
     def forward(self, output, target):
-        
-        if len(output.shape) > 1:
-            batch_size = output.shape[0]
-            num_samples = self.num_links * batch_size
-            loss = 0
-            for b in range(batch_size):
-                curr_out = output[b]
-                curr_tar = target[b]
-                for i in range(self.num_links):
-                    l_out = curr_out[i*3:i*3+3]
-                    l_tar = curr_tar[i*3:i*3+3]
-                    loss += torch.acos(torch.dot(l_out, l_tar)/(torch.norm(l_out)*torch.norm(l_tar)))
-        else:
-            num_samples = self.num_links
-            for i in range(self.num_links):
-                    l_out = curr_out[i*3:i*3+3]
-                    l_tar = curr_tar[i*3:i*3+3]
-                    loss += torch.acos(torch.dot(l_out, l_tar)/(torch.norm(l_out)*torch.norm(l_tar)))
+        """
+        Computes the loss for the given output and target.
 
-        return loss / num_samples
+        Args:
+            output: A list of size T, where each element is a [N x 4J] tensor containing
+                    the predicted H and U for all keypoints in the current module.
+            target: A list of size T, where each element is a [N x 4J] tensor containing
+                    the ground truth H and U for all keypoints.
+
+        Returns:
+            loss: The computed loss value.
+        """
+        
+        # Extract H (heatmap values) and U (vector fields) for all keypoints
+        pred_H = output[:, :self.num_keypoints]  # Shape: [N, J]
+        pred_U = output[:, self.num_keypoints:].view(-1, self.num_keypoints, 3)  # Shape: [N, J, 3]
+        
+        gt_H = target[:, :self.num_keypoints]  # Shape: [N, J]
+        gt_U = target[:, self.num_keypoints:].view(-1, self.num_keypoints, 3)  # Shape: [N, J, 3]
+
+        # Compute the squared difference for H (heatmap values)
+        H_loss = (pred_H - gt_H).pow(2).mean()
+
+        # Compute the squared difference for U (vector field values)
+        U_loss = (pred_U - gt_U).pow(2).mean()
+
+        # Add the intermediate loss
+        loss = H_loss + U_loss
+
+        return loss
+
+

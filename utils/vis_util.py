@@ -317,7 +317,8 @@ def visualize_vector_field_with_point_cloud(points, vectors, keypoints=None):
 def visualize_pcheatmap_tensor(points : torch.tensor, heatmap : torch.tensor, keypoints : np.ndarray=None, keypoint_num : int = 3):
     '''Visualizes a heatmap for point clouds'''
     heatmap = heatmap.detach().cpu().numpy()
-    points = points.detach().cpu().numpy()
+    if isinstance(points, torch.tensor):
+        points = points.detach().cpu().numpy()
     num_keypoints = int(heatmap.shape[1]/4)
     visualize_point_cloud(points, keypoint_coordinates=keypoints, intensities=heatmap[:, keypoint_num])
     visualize_vector_field_with_point_cloud(points, heatmap[:, num_keypoints+keypoint_num*3:num_keypoints+keypoint_num*3+3], keypoints)

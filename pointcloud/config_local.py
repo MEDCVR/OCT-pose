@@ -29,8 +29,8 @@ class LocalConfig:
     data_root: str = "/workspaces/pose/Data/pose-estimation/data"
     synthetic = False # Set to true if using synthetic data generated using augmentation_framework.py
 
-    batch_size: int = 3
-    epochs_num: int = 302
+    batch_size: int = 1
+    epochs_num: int = 312
     learning_rate: float = 5e-5
 
     # Select the model you'd like to train here. 

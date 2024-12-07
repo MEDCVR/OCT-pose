@@ -71,10 +71,10 @@ class Trainer():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
                 input, target, metrics_dict = data['input'], data['target'].to(self.config.device), \
-                                            data["metrics_dict"]
+                                             data["metrics_dict"]
 
                 outputs = self.model(input)
-                outputs = outputs.F
+                #outputs = outputs.F
                 loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
@@ -144,11 +144,11 @@ class Trainer():
                     self.wandb_run.log({
                         f"train/loss": train_epoch_loss,
                         f"val/loss": val_epoch_loss,
-                        f"val/position_avg_dist_error": distances,
+                        f"val/position_avg_dist_error": d_err,
                         f"val/theta1_avg_error": a1_err,
                         f"val/theta2_avg_error": a2_err,
                     })
-                #print('Keypoint Distance Error:', d_err, 'mm')
+                print('Keypoint Distance Error:', d_err, 'mm')
                 #print('Rx Error:', rx_err, 'degrees')
                 #print('Ry Error:', ry_err, 'degrees')
                 #rint('Rz Error:', rz_err, 'degrees')

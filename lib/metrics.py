@@ -171,7 +171,54 @@ class MetricsCalcRegression:
 
         return loss
 
+class MetricsCalcRegressionMIP:
+    def __init__(self, wandb_run, subset):
+        self.wandb_run = wandb_run
+        self.subset = subset
 
+        self.losses = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+    def __call__(self, outputs, targets, extras, loss):
+        target_theta1 = extras["theta1"].detach().cpu().numpy()
+        target_theta2 = extras["theta2"].detach().cpu().numpy()
+
+        outputs = outputs.detach().cpu().numpy()
+        theta1 = outputs[:, 0] * 90.0
+        theta2 = outputs[:, 1] * 90.0
+
+        theta1_avg_error = np.mean(np.abs(theta1 - target_theta1))
+        theta2_avg_error = np.mean(np.abs(theta2 - target_theta2))
+
+        self.losses.append(loss)
+        self.theta1_errors.append(theta1_avg_error)
+        self.theta2_errors.append(theta2_avg_error)
+
+        self.wandb_run.log({
+            f"{self.subset}/loss": np.mean(self.losses),
+            f"{self.subset}/theta1_avg_error": theta1_avg_error,
+            f"{self.subset}/theta2_avg_error": theta2_avg_error,
+        })
+
+    def log_epoch(self):
+        if not self.losses:
+            return 0
+
+        loss = np.mean(self.losses)
+
+        self.wandb_run.log({
+            f"{self.subset}/loss_epoch": loss,
+            f"{self.subset}/theta1_avg_error_epoch": np.mean(self.theta1_errors),
+            f"{self.subset}/theta2_avg_error_epoch": np.mean(self.theta2_errors),
+        })
+
+        self.losses = []
+        self.theta1_errors = []
+        self.theta2_errors = []
+
+        return loss
+    
 def compute_dist_acc(pred, gt, dist):
     """
     Computes Percentage of Correct Keypoints within a Tolerance (PCK) metric
@@ -420,18 +467,27 @@ def calc_error_from_heatmap(output, metrics_dict):
     return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
 
 
-def calc_error_from_pcheatmap_kps(points, outputs, keypoints, size_mm):
+def calc_error_from_pcheatmap_kps(outputs, coordinates, metrics_dict):
     ''' Calculates errors of target values (joint angles, position) from estimated heatmap'''
-    batch_size = outputs.shape[0]
+
     outputs = outputs.detach().cpu().numpy()
-    points = points.detach().cpu().numpy()
-    keypoints = keypoints.detach().cpu().numpy()
+    coordinates = coordinates.detach().cpu().numpy()
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    if isinstance(metrics_dict["num_points"], np.ndarray):
+        batch_size = len(metrics_dict["num_points"])
+    else:
+        batch_size = 1
+    
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
     for b in range(batch_size):
-        keypoints_est = pc_util.get_keypoints_from_pcheatmap(points[b, :, :].T, outputs[b, :, :], num_keypoints=6, M=25, r=1/4)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est, keypoints[b, :, :], size_mm)
+        cur_coordinates = coordinates[coordinates[:, 0] == b][:, 1:]
+        cur_output = outputs[coordinates[:, 0] == b]
+        keypoints_est = pc_util.get_keypoints_from_pcheatmap(cur_coordinates, cur_output, num_keypoints=6, M=50, r=50)
+        keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est, metrics_dict)
+        keypoints_gt_mm = metrics_dict["keypoints"][b]
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm)
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
