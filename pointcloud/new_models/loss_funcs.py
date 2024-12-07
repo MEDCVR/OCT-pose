@@ -74,3 +74,30 @@ class WeightedMSELoss(nn.Module):
         else:  # 'none'
             return loss
 
+
+class LinkAngleLoss(nn.Module):
+    def __init__(self, num_links):
+        super().__init__()
+        self.num_links = num_links
+
+    def forward(self, output, target):
+        
+        if len(output.shape) > 1:
+            batch_size = output.shape[0]
+            num_samples = self.num_links * batch_size
+            loss = 0
+            for b in range(batch_size):
+                curr_out = output[b]
+                curr_tar = target[b]
+                for i in range(self.num_links):
+                    l_out = curr_out[i*3:i*3+3]
+                    l_tar = curr_tar[i*3:i*3+3]
+                    loss += torch.acos(torch.dot(l_out, l_tar)/(torch.norm(l_out)*torch.norm(l_tar)))
+        else:
+            num_samples = self.num_links
+            for i in range(self.num_links):
+                    l_out = curr_out[i*3:i*3+3]
+                    l_tar = curr_tar[i*3:i*3+3]
+                    loss += torch.acos(torch.dot(l_out, l_tar)/(torch.norm(l_out)*torch.norm(l_tar)))
+
+        return loss / num_samples

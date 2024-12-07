@@ -336,7 +336,7 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
     
     if sparseTensor:
-        return ME.SparseTensor(features, coordinates, device=device)
+        return ME.SparseTensor(features.contiguous(), coordinates.contiguous(), device=device)
     else:
         return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
@@ -572,7 +572,7 @@ def get_keypoints_from_pcheatmap(points, heatmap, num_keypoints, M, r):
     return keypoints
 
 def pcheatmap_loss(output, target):
-
+    # Error detected!!! This doesn't seem to take the batch size into account.
     batch_size, _, hmap_size = target.shape
     num_keypoints = int(hmap_size/4)
     loss = 0

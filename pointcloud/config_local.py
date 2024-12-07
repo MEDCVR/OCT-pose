@@ -30,8 +30,8 @@ class LocalConfig:
     synthetic = False # Set to true if using synthetic data generated using augmentation_framework.py
 
     batch_size: int = 3
-    epochs_num: int = 102
-    learning_rate: float = 1e-4
+    epochs_num: int = 302
+    learning_rate: float = 5e-5
 
     # Select the model you'd like to train here. 
     train_model = ModelZoo.MedNeXt

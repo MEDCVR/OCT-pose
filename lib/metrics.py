@@ -367,8 +367,12 @@ def calc_errors_link_reg(outputs, metrics_dict):
         if theta1_est > 180:
             theta1_est = 180 - theta1_est
         theta2_est = angle_between_direction_vecs(l2_est_mm, l3_est_mm)
-        theta1_err_total += abs(theta1_est - metrics_dict["theta1"][0])
-        theta2_err_total += abs(theta2_est - metrics_dict["theta2"][0])
+        if isinstance(metrics_dict["theta1"], np.ndarray):
+            theta1_err_total += abs(theta1_est - metrics_dict["theta1"][i])
+            theta2_err_total += abs(theta2_est - metrics_dict["theta2"][i])
+        else:
+            theta1_err_total += abs(theta1_est - metrics_dict["theta1"])
+            theta2_err_total += abs(theta2_est - metrics_dict["theta2"])
 
     return theta1_err_total/b, theta2_err_total/b
 

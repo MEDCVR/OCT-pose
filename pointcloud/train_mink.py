@@ -10,7 +10,7 @@ from functools import partial
 import numpy as np
 import torch
 import torch.optim as optim
-#import wandb
+import wandb
 from torch.utils.data import DataLoader
 from torch.utils.data import default_collate
 
@@ -35,6 +35,8 @@ import MinkowskiEngine as ME
 from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D
 from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
+from pointcloud.new_models.loss_funcs import LinkAngleLoss
+
 
 ######################################################################################
 
@@ -49,7 +51,7 @@ def transform_Swin(volume, keypoints, volume_path, config, augmentations):
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
 
-def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
+def transform_mink_keypoints(volume, keypoints, volume_path, config, augmentations):
     """Data transform for minkFCNN"""
 
     old_vol_shape = volume.shape
@@ -67,7 +69,7 @@ def transform_minkFCNN(volume, keypoints, volume_path, config, augmentations):
     keypoints_vol = keypoints * np.divide(vol_shape_ds, old_vol_shape)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field = pc_util.voxel_to_METensorField(volume, config.device)
+    tensor_field = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.55, sparseTensor=True)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
@@ -228,7 +230,7 @@ def mink_collate_fn(batch):
 
                 cntr += 1
 
-            batch_dict[key] = ME.TensorField(coordinates=coords, features=features)
+            batch_dict[key] = ME.SparseTensor(coordinates=coords, features=features, device=config.device)
         else:
             # Default collation for all other keys
             batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
@@ -245,15 +247,16 @@ if __name__ == '__main__':
     print(asdict(config))
 
     # Uncomment below if you would like to use wandb (I don't know how to set this up)
-    '''
+    
+    
     run = wandb.init(
         project="Pose Estimation using OCT ICRA 2025",
-        name=f"{'Keypoints Synthetic' if config.keypoints else 'Regression Synthetic'} {config.date_time}",
+        name=f"{'MinkowskiResNet50 - KP Reg.'} {config.date_time}",
         config=asdict(config),
-        tags=["synthetic-dataset", "V2V Pose Net"],
+        tags=["Real Data", "KP Reg", "SmoothL1Loss(beta=0.05)"],
         mode="online" if config.logging_enabled else "disabled",
     )
-    '''
+    
 
     #######################################################################################
     # Data, transform, dataset and loader
@@ -291,9 +294,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
+    train_set.dataset.transform = partial(transform_mink_keypoints, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_link_orien_reg, config=config, 
+    val_set.dataset.transform = partial(transform_mink_keypoints, config=config, 
                                           augmentations=None)
     
 
@@ -319,9 +322,9 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = calc_errors_link_reg
+    metrics_func = calc_errors_from_regr_kps
     # Load the model
-    model = ResNet50(in_channels=1, out_channels=9)
+    model = ResNet50(in_channels=1, out_channels=18)
     model.train()
     model.to(config.device)
     
@@ -336,13 +339,13 @@ if __name__ == '__main__':
 
     # Visualize
     #visualize_in_napari(sample["metrics_dict"]["volume"].detach().cpu().numpy()*255, keypoints=sample["metrics_dict"]["keypoints_vol"])
-    
+
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
     criterion = torch.nn.SmoothL1Loss(beta=0.05)
-    print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
-    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [30, 70], gamma=0.3)
-    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=None)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiFCNN')
+    #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [80], gamma=0.2)
+    trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
+    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiResNet50')
     

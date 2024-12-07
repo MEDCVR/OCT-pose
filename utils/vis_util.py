@@ -8,7 +8,7 @@ from math import radians as rad
 from annotation.util import load_npy
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
-import pointcloud.pcloud_util as pc_util
+#import pointcloud.pcloud_util as pc_util
 from datasets.util import farthest_point_sample, pc_normalize
 
 
@@ -261,22 +261,22 @@ def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray =
     
     if keypoint_coordinates is not None:
         x_key, y_key, z_key = keypoint_coordinates.T
-        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=0.05, mode='sphere')
+        mlab.points3d(x_key, y_key, z_key, color=(0, 1, 0), scale_factor=5, mode='sphere')
     mlab.show()
 
 def visualize_point_cloud_tensor(points: torch.tensor, keypoint_coordinates: torch.tensor = None, scale=None):
     points = points.detach().cpu().numpy()
     
-    if keypoint_coordinates is not None:
-        keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
-        keypoint_coordinates = np.reshape(keypoint_coordinates, (-1, 3))
+    #if keypoint_coordinates is not None:
+    #    keypoint_coordinates = keypoint_coordinates.detach().cpu().numpy()
+    #    keypoint_coordinates = np.reshape(keypoint_coordinates, (-1, 3))
     
     if scale is not None:
         points = points * scale
         if keypoint_coordinates is not None:
             keypoint_coordinates = keypoint_coordinates * scale
 
-    visualize_point_cloud(points, keypoint_coordinates)
+    visualize_point_cloud(points.T, keypoint_coordinates)
 
 def visualize_vector_field_with_point_cloud(points, vectors, keypoints=None):
     """

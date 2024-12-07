@@ -9,3 +9,4 @@ easydict
 numpy-stl
 stl-to-voxel
 timm
+PyQt5

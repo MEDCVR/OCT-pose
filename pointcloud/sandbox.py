@@ -8,7 +8,7 @@ import numpy as np
 import time
 import torch.nn as nn
 import json
-import pointcloud.pcloud_util as pc_util
+#import pointcloud.pcloud_util as pc_util
 from pointcloud.new_models.MedicalNetModified import resnet34
 from math import degrees
 #from utils.vis_util import visualize_volume
@@ -80,20 +80,40 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 		heatmaps[i, :] = generate_3d_heatmap(shape, keypoints[i, :], sigma=sigma)
 	return heatmaps
 
-from Swin3D.models import Swin3DUNet, Swin3DEncoder
+from utils.vis_util import visualize_point_cloud_tensor
+
+vol_path = 'E:\\pose-estimation\\data\\July 3\\other_object+mirror\\2_preview.npy'
+label_path = 'E:\\pose-estimation\\labels_all\\July 3\\other_object+mirror\\2.json'
+volume = np.load(vol_path) / 255
+volume = volume.squeeze()
+volume = np.transpose(volume, (0, 2, 1))
+volume = np.flip(volume, axis=1)
+
+old_shape = volume.shape
+volume = torch.tensor(volume.copy(), dtype=torch.float32).cuda()
+volume = volume[:, ::4, ::6]
+new_shape = volume.shape
+volume -= torch.ones(volume.shape).cuda()*0.55 # Use threshold as way to get rid of low voxel intensities
+volume = nn.ReLU().cuda()(volume)
+# Get the indices of occupied voxels (non-zero entries)
+occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
+
+with open(label_path, "r") as f:
+    data_json = json.load(f)
+    keypoints = np.array(data_json["keypoints"])
+    labels = keypoints / data_json["volume_size"] * new_shape
+
+visualize_point_cloud_tensor(occupied_indices, keypoint_coordinates=labels)
+
+'''
+from Swin3D.models import Swin3DUNet
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
 import pcloud_util as pc_util
 from easydict import EasyDict
 from time import time
 from new_models.minkowski import ResNet50
 
-vol_path = '/workspaces/pose/Data/pose-estimation/1_preview.npy'
-volume = np.load(vol_path) / 255
-volume = volume.squeeze()
-volume = np.transpose(volume, (0, 2, 1))
-volume = np.flip(volume, axis=1)
 
-'''
 args = EasyDict({
     'in_channels': 1,
     'num_layers': 5,
@@ -118,96 +138,31 @@ model = Swin3DUNet(args.depths, args.channels, args.num_heads, \
         args.window_sizes, args.quant_size, up_k=args.up_k, drop_path_rate=args.drop_path_rate, num_classes=args.num_classes, \
         num_layers=args.num_layers, stem_transformer=args.stem_transformer, upsample=args.upsample, first_down_stride=args.down_stride,
         knn_down=args.knn_down, in_channels=args.in_channels, cRSE='XYZ_RGB_NORM', fp16_mode=2).cuda()
-'''
+
 from copy import deepcopy
 
 
 print(volume.shape)
-volume = torch.tensor(volume.copy(), dtype=torch.float32).cuda()
+volume = torch.tensor(volume.copy(), dtype=torch.float32)
 
-model = ResNet50(in_channels=1, out_channels=9).cuda()
+#model = ResNet50(in_channels=1, out_channels=9).cuda()
 
 model.eval()
 iters = 50
 start = time()
-with torch.no_grad():
-    for i in range(iters):
-        vol = volume[:, ::4, ::6]
-        inp = pc_util.voxel_to_METensorField(deepcopy(vol), torch.device('cuda'), add_batch_dim=True, sparseTensor=True)
-        output = model(inp)
+#with torch.no_grad():
+#    for i in range(iters):
+vol = volume[:, ::7, ::9]
+sp, coords_sp = pc_util.voxel_to_minkowksi(volume)
+output = model(sp, coords_sp)
 stop = time()
 
 print('Time', (stop-start)/iters)
-print(output.shape)
+print(output)
 
 print(model)
-
-
 '''
-volume = np.load(vol_path) / 255
-volume = volume.squeeze()
-volume = np.transpose(volume, (0, 2, 1))
-volume = np.flip(volume, axis=1)
-old_vol_shape = volume.shape
 
-file = open(label_path)
-data_json = json.load(file)
-keypoints = np.array(data_json["keypoints"])
-keypoints = keypoints / data_json["volume_size"] * old_vol_shape
-
-keypoints = ensure_keypoints_within_OCT_vol(keypoints, old_vol_shape, stepsize=1)
-
-# Transform keypoints and vol to visualize
-volume = volume[:, ::21, ::35] #output (28, 55, 56)
-vol_shape_pre_pad = volume.shape
-x_pad = 14
-y_pad = 1
-z_pad = 0
-volume = np.pad(volume, pad_width=((x_pad, x_pad), (y_pad, 0), (0, 0)))
-sigma = 1
-final_vol_shape = volume.shape
-
-# Transform keypoints to match the new volumes shape
-ratio = np.divide(vol_shape_pre_pad, old_vol_shape)
-keypoints_out = keypoints * ratio[None, :] + np.ones((keypoints.shape[0], 3)) * np.array([x_pad, y_pad, z_pad])[None, :]
-
-sigma = 3
-shape = (64, 64, 64) #(64, 64, 64) 
-#heatmaps = generate_3d_heatmaps(final_vol_shape, keypoints_out, sigma=sigma)
-heatmaps = pc_util.generate_3d_heatmap(keypoints_out, shape, sigma=sigma)
-
-#visualize_volume(volume, heatmaps=heatmaps)
-
-#heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
-#heatmaps = heatmaps.unsqueeze(dim=0)
-#keypoints_est = soft_argmax(heatmaps)
-keypoints_est = np.zeros(keypoints_out.shape)
-for i in range(keypoints_est.shape[0]):
-	keypoints_est[i, :] = pc_util.heatmap_to_keypoints(heatmaps[i, :], num_keypoints=1, sigma=sigma)
-
-print(keypoints_out)
-print(keypoints_est)
-print(keypoints_est - keypoints_out)
-
-heatmaps = torch.tensor(heatmaps, dtype=torch.float32)
-#loss = WeightedMSELoss(weight=torch.tensor([10, 1]))
-loss = torch.nn.MSELoss()
-#loss = FocalMSELoss(gamma=1)
-
-print(loss(torch.zeros(shape), heatmaps[1]))
-print(loss(torch.ones(shape)*heatmaps[1].mean(), heatmaps[1]))
-print(loss(heatmaps[4], heatmaps[1]))
-kps = np.array([[5, 5, 5],
-				[7, 7, 7]])
-hmaps = pc_util.generate_3d_heatmap(kps, shape, sigma=sigma)
-hmaps = torch.tensor(hmaps, dtype=torch.float32)
-print(loss(hmaps[0, :, :, :], hmaps[1, :, :, :]))
-
-#hmap1 = torch.tensor(generate_3d_heatmap((56, 56, 56), (5, 5, 5), sigma=sigma), dtype=torch.float32)
-#hmap2 = torch.tensor(generate_3d_heatmap((56, 56, 56), (6, 6, 6), sigma=sigma), dtype=torch.float32)
-#print(loss(hmap1, hmap2))
-print(heatmaps[0].sum())
-'''
 
 
 
