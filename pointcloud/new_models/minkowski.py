@@ -549,3 +549,240 @@ class MinkUNetReg(nn.Module):
         '''
 
         return keypoints.unsqueeze(dim=0)
+    
+
+
+class MinkUNetDual(ResNetBase):
+    BLOCK = Bottleneck
+    LAYERS = (2, 3, 4, 6, 2, 2, 2, 2)
+    DILATIONS = (1, 1, 1, 1, 1, 1, 1, 1)
+    LAYERS = (2, 2, 2, 2, 2, 2, 2, 2)
+    PLANES = (32, 64, 128, 256, 256, 128, 96, 96)
+    INIT_DIM = 32
+    OUT_TENSOR_STRIDE = 1
+
+    # To use the model, must call initialize_coords before forward pass.
+    # Once data is processed, call clear to reset the model before calling
+    # initialize_coords
+    def __init__(self, in_channels, num_keypoints, D=3):
+        out_channels = num_keypoints
+        ResNetBase.__init__(self, in_channels, out_channels, D)
+
+    def network_initialization(self, in_channels, out_channels, D):
+        # Output of the first conv concated to conv6
+        self.inplanes = self.INIT_DIM
+        self.conv0p1s1 = ME.MinkowskiConvolution(
+            in_channels, self.inplanes, kernel_size=5, dimension=D)
+
+        self.bn0 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.conv1p1s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn1 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.block1 = self._make_layer(self.BLOCK, self.PLANES[0],
+                                       self.LAYERS[0])
+
+        self.conv2p2s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn2 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.block2 = self._make_layer(self.BLOCK, self.PLANES[1],
+                                       self.LAYERS[1])
+
+        self.conv3p4s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+
+        self.bn3 = ME.MinkowskiBatchNorm(self.inplanes)
+        self.block3 = self._make_layer(self.BLOCK, self.PLANES[2],
+                                       self.LAYERS[2])
+
+        self.conv4p8s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn4 = ME.MinkowskiBatchNorm(self.inplanes)
+        self.block4 = self._make_layer(self.BLOCK, self.PLANES[3],
+                                       self.LAYERS[3])
+
+        ########### KP Decoder Layers ##################
+        self.convtr4p16s2_kp = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[4], kernel_size=2, stride=2, dimension=D)
+        self.bntr4_kp = ME.MinkowskiBatchNorm(self.PLANES[4])
+
+        self.inplanes = self.PLANES[4] + self.PLANES[2] * self.BLOCK.expansion
+        self.block5_kp = self._make_layer(self.BLOCK, self.PLANES[4],
+                                       self.LAYERS[4])
+        self.convtr5p8s2_kp = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[5], kernel_size=2, stride=2, dimension=D)
+        self.bntr5_kp = ME.MinkowskiBatchNorm(self.PLANES[5])
+
+        self.inplanes = self.PLANES[5] + self.PLANES[1] * self.BLOCK.expansion
+        self.block6_kp = self._make_layer(self.BLOCK, self.PLANES[5],
+                                       self.LAYERS[5])
+        self.convtr6p4s2_kp = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[6], kernel_size=2, stride=2, dimension=D)
+        self.bntr6_kp = ME.MinkowskiBatchNorm(self.PLANES[6])
+
+        self.inplanes = self.PLANES[6] + self.PLANES[0] * self.BLOCK.expansion
+        self.block7_kp = self._make_layer(self.BLOCK, self.PLANES[6],
+                                       self.LAYERS[6])
+        self.convtr7p2s2_kp = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[7], kernel_size=2, stride=2, dimension=D)
+        self.bntr7_kp = ME.MinkowskiBatchNorm(self.PLANES[7])
+
+        self.inplanes = self.PLANES[7] + self.INIT_DIM
+        self.block8_kp = self._make_layer(self.BLOCK, self.PLANES[7],
+                                       self.LAYERS[7])
+
+        self.final_kp = ME.MinkowskiConvolution(
+            self.PLANES[7] * self.BLOCK.expansion,
+            3,
+            kernel_size=1,
+            bias=True,
+            dimension=D)
+        self.relu = ME.MinkowskiReLU(inplace=True)
+
+        ######## HM Decoder Layers
+        self.inplanes = 1024
+        self.convtr4p16s2_hm = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[4], kernel_size=2, stride=2, dimension=D)
+        self.bntr4_hm = ME.MinkowskiBatchNorm(self.PLANES[4])
+
+        self.inplanes = self.PLANES[4] + self.PLANES[2] * self.BLOCK.expansion
+        self.block5_hm = self._make_layer(self.BLOCK, self.PLANES[4],
+                                       self.LAYERS[4])
+        self.convtr5p8s2_hm = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[5], kernel_size=2, stride=2, dimension=D)
+        self.bntr5_hm = ME.MinkowskiBatchNorm(self.PLANES[5])
+
+        self.inplanes = self.PLANES[5] + self.PLANES[1] * self.BLOCK.expansion
+        self.block6_hm = self._make_layer(self.BLOCK, self.PLANES[5],
+                                       self.LAYERS[5])
+        self.convtr6p4s2_hm = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[6], kernel_size=2, stride=2, dimension=D)
+        self.bntr6_hm = ME.MinkowskiBatchNorm(self.PLANES[6])
+
+        self.inplanes = self.PLANES[6] + self.PLANES[0] * self.BLOCK.expansion
+        self.block7_hm = self._make_layer(self.BLOCK, self.PLANES[6],
+                                       self.LAYERS[6])
+        self.convtr7p2s2_hm = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[7], kernel_size=2, stride=2, dimension=D)
+        self.bntr7_hm = ME.MinkowskiBatchNorm(self.PLANES[7])
+
+        self.inplanes = self.PLANES[7] + self.INIT_DIM
+        self.block8_hm = self._make_layer(self.BLOCK, self.PLANES[7],
+                                       self.LAYERS[7])
+
+        self.final_hm = ME.MinkowskiConvolution(
+            self.PLANES[7] * self.BLOCK.expansion,
+            out_channels,
+            kernel_size=1,
+            bias=True,
+            dimension=D)
+        
+        self.sig = ME.MinkowskiSigmoid()
+
+    def forward(self, x):
+        out = self.conv0p1s1(x)
+        out = self.bn0(out)
+        out_p1 = self.relu(out)
+
+        out = self.conv1p1s2(out_p1)
+        out = self.bn1(out)
+        out = self.relu(out)
+        out_b1p2 = self.block1(out)
+
+        out = self.conv2p2s2(out_b1p2)
+        out = self.bn2(out)
+        out = self.relu(out)
+        out_b2p4 = self.block2(out)
+
+        out = self.conv3p4s2(out_b2p4)
+        out = self.bn3(out)
+        out = self.relu(out)
+        out_b3p8 = self.block3(out)
+
+        # tensor_stride=16
+        out = self.conv4p8s2(out_b3p8)
+        out = self.bn4(out)
+        out = self.relu(out)
+        out = self.block4(out)
+
+        ####### Pass through KP Reg Decoder ########
+        # tensor_stride=8
+        out_kp = self.convtr4p16s2_kp(out)
+        out_kp = self.bntr4_kp(out_kp)
+        out_kp = self.relu(out_kp)
+
+        out_kp = ME.cat(out_kp, out_b3p8)
+        out_kp = self.block5_kp(out_kp)
+
+        # tensor_stride=4
+        out_kp = self.convtr5p8s2_kp(out_kp)
+        out_kp = self.bntr5_kp(out_kp)
+        out_kp = self.relu(out_kp)
+
+        out_kp = ME.cat(out_kp, out_b2p4)
+        out_kp = self.block6_kp(out_kp)
+
+        # tensor_stride=2
+        out_kp = self.convtr6p4s2_kp(out_kp)
+        out_kp = self.bntr6_kp(out_kp)
+        out_kp = self.relu(out_kp)
+
+        out_kp = ME.cat(out_kp, out_b1p2)
+        out_kp = self.block7_kp(out_kp)
+
+        # tensor_stride=1
+        out_kp = self.convtr7p2s2_kp(out_kp)
+        out_kp = self.bntr7_kp(out_kp)
+        out_kp = self.relu(out_kp)
+
+        out_kp = ME.cat(out_kp, out_p1)
+        out_kp = self.block8_kp(out_kp)
+        out_kp = self.final_kp(out_kp)
+
+        ############# Pass through HM decoder #######
+        # tensor_stride=8
+        out_hm = self.convtr4p16s2_hm(out)
+        out_hm = self.bntr4_hm(out_hm)
+        out_hm = self.relu(out_hm)
+
+        out_hm = ME.cat(out_hm, out_b3p8)
+        out_hm = self.block5_hm(out_hm)
+
+        # tensor_stride=4
+        out_hm = self.convtr5p8s2_hm(out_hm)
+        out_hm = self.bntr5_hm(out_hm)
+        out_hm = self.relu(out_hm)
+
+        out_hm = ME.cat(out_hm, out_b2p4)
+        out_hm = self.block6_hm(out_hm)
+
+        # tensor_stride=2
+        out_hm = self.convtr6p4s2_hm(out_hm)
+        out_hm = self.bntr6_hm(out_hm)
+        out_hm = self.relu(out_hm)
+
+        out_hm = ME.cat(out_hm, out_b1p2)
+        out_hm = self.block7_hm(out_hm)
+
+        # tensor_stride=1
+        out_hm = self.convtr7p2s2_hm(out_hm)
+        out_hm = self.bntr7_hm(out_hm)
+        out_hm = self.relu(out_hm)
+
+        out_hm = ME.cat(out_hm, out_p1)
+        out_hm = self.block8_hm(out_hm)
+        out_hm = self.final_hm(out_hm)
+        out_hm = self.sig(out_hm)
+        
+        ###### Final processing layers
+        if self.training:
+            return out_hm.F.unsqueeze(dim=0), out_kp.F.unsqueeze(dim=0)
+        else:
+            keypoints = []
+            for i in range(out_hm.shape[1]):
+                idx = torch.argmax(out_hm.F[:, i])
+                keypoints.append(out_kp.F[idx, :])
+
+            return torch.cat(keypoints, dim=0).unsqueeze(dim=0)

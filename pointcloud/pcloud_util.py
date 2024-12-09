@@ -337,6 +337,39 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     else:
         return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
+def closest_keypoints(C, K):
+    """
+    Computes the closest keypoint for each coordinate and generates a binary Nxk tensor.
+
+    Args:
+        C (torch.Tensor): Tensor of shape (N, 3) containing coordinates.
+        K (torch.Tensor): Tensor of shape (k, 3) containing keypoints.
+
+    Returns:
+        torch.Tensor: Tensor of shape (N, 3) containing the closest keypoint for each coordinate.
+        torch.Tensor: Tensor of shape (N, k), binary tensor where closest coordinate to each keypoint is marked with 1.
+    """
+    # Compute the pairwise squared distances between C and K
+    dists = torch.cdist(C, K, p=2)  # Shape: (N, k)
+    
+    # Find the index of the closest keypoint for each coordinate
+    closest_keypoint_indices = torch.argmin(dists, dim=1)  # Shape: (N,)
+
+    # Create the output tensor of shape (N, 3) with the closest keypoint for each coordinate
+    closest_keypoints = K[closest_keypoint_indices]  # Shape: (N, 3)
+
+    # Create the binary tensor of shape (N, k)
+    binary_closest = torch.zeros_like(dists, dtype=torch.int)  # Initialize with zeros
+    binary_closest[torch.arange(C.shape[0]), closest_keypoint_indices] = 1
+
+    # To mark the closest coordinate to each keypoint
+    min_coord_indices = torch.argmin(dists, dim=0)  # Shape: (k,)
+    binary_closest_by_keypoint = torch.zeros_like(dists, dtype=torch.int)
+    binary_closest_by_keypoint[min_coord_indices, torch.arange(K.shape[0])] = 1
+
+    return closest_keypoints, binary_closest_by_keypoint
+
+
 
 ############# 6D Angle Reg Helper Functions ############################
 def get_rot_and_trans(boxes):

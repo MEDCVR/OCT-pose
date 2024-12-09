@@ -5,6 +5,7 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import torch.nn as nn
 
 class Trainer():
 
@@ -25,6 +26,8 @@ class Trainer():
         #size_mm_np = np.array(config.physical_volume_shape)
         self.mm_per_vox = mm_per_vox
 
+        self.val_criterion = nn.SmoothL1Loss(beta=0.05)
+
     def __fit(self, dataloader, data):
         print('Training')
         self.model.train()
@@ -37,13 +40,13 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target = data['input'], data['target'].to(self.config.device, non_blocking=True)
+                input, target_hm, target_reg = data['input'], data['target_hm'].to(self.config.device, non_blocking=True), data['target_reg']
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
                 #with torch.cuda.amp.autocast(enabled=True):
                 outputs = self.model(input)               
-                loss = self.criterion(outputs.F, target)
+                loss = self.criterion(outputs[0], outputs[1], target_hm, target_reg)
                 train_running_loss += loss.item()
 
                 loss.backward()
@@ -70,12 +73,12 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                input, target, metrics_dict = data['input'], data['target'].to(self.config.device), \
+                input, target, metrics_dict = data['input'], data['target_kp'].to(self.config.device), \
                                              data["metrics_dict"]
 
                 outputs = self.model(input)
                 #outputs = outputs.F
-                loss = self.criterion(outputs, target)
+                loss = self.val_criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:

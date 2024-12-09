@@ -80,7 +80,7 @@ def generate_3d_heatmaps(shape, keypoints, sigma=1):
 		heatmaps[i, :] = generate_3d_heatmap(shape, keypoints[i, :], sigma=sigma)
 	return heatmaps
 
-from pointcloud.new_models.minkowski import MinkUNetReg, MinkUNet50
+from pointcloud.new_models.minkowski import MinkUNetDual
 #model = mednext.create_mednext_v1(num_input_channels=1, num_classes=6, model_id='S').cuda()
 import pcloud_util as pc_util
 from easydict import EasyDict
@@ -103,23 +103,44 @@ volume = torch.tensor(volume.copy(), dtype=torch.float32).cuda()
 #vol = volume[:, ::4, ::6]
 #model = ResNet50(in_channels=1, out_channels=9).cuda()
 
-backbone = MinkUNet50(in_channels=1, out_channels=6).cuda()
-model = MinkUNetReg(backbone)
+model = MinkUNetDual(in_channels=1, num_keypoints=6).cuda()
 model.eval()
 iters = 50
 start = time()
 #with torch.no_grad():
-#    for i in range(iters):
+	#for i in range(iters):
 vol = volume[:, ::4, ::6]
-inp, _ = pc_util.voxel_to_METensorField(deepcopy(vol), torch.device('cuda'), threshold=0.55, add_batch_dim=True, sparseTensor=True)
-output = model(inp)
+inp, coordinates = pc_util.voxel_to_METensorField(deepcopy(vol), torch.device('cuda'), threshold=0.55, add_batch_dim=True, sparseTensor=True)
+#output = model(inp)
 stop = time()
 
 #print('Time', (stop-start)/iters)
-print(output)
+#print(output[0].F.shape)
+#print(output[1].F.shape)
 
 #print(model)
 
+keypoints = torch.tensor([[25, 100, 150],
+						  [4, 40, 90],
+						  [15, 150, 210]], dtype=torch.float32, device=torch.device('cpu'))
+
+coordinates = coordinates.to(torch.float32).to(torch.device('cpu'))
+target_reg, target_hm = pc_util.closest_keypoints(coordinates, keypoints)
+
+from pointcloud.new_models.loss_funcs import WeightedMSELoss
+
+torch.set_printoptions(precision=10, sci_mode=True)
+#loss = nn.MSELoss()
+loss = WeightedMSELoss(weight=(1, 1e3))
+
+t0 = torch.zeros(target_hm.shape)
+t1 = deepcopy(t0)
+t1[1, 0] = 1
+t1[50, 1] = 1
+t1[100, 2] = 1
+
+print(loss(t0, target_hm))
+print(loss(t1, target_hm))
 
 '''
 volume = np.load(vol_path) / 255
