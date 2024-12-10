@@ -45,7 +45,7 @@ class BaseConfig(LocalConfig):
     load_checkpoint: str = None  # "./checkpoints/keypoints-26-04-2024_17-23-15/epoch19.pth"
 
     epochs_num: int = 1000
-    batch_size: int = 16
+    batch_size: int = 8
     lr: float = 1e-4
     val_split: float = 0.2
     

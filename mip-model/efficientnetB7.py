@@ -1,0 +1,71 @@
+import torch
+import torch.nn as nn
+from torchvision.models import efficientnet_b7
+
+class EfficientNetB7Regression(nn.Module):
+    def __init__(self, in_channels=49, dropout_rate=0.3):
+        super().__init__()
+        self.base = efficientnet_b7(pretrained=True)
+        
+        # Channel attention module
+        self.channel_attention = nn.Sequential(
+            nn.AdaptiveAvgPool2d(1),
+            nn.Conv2d(in_channels, in_channels // 4, kernel_size=1),
+            nn.ReLU(),
+            nn.Conv2d(in_channels // 4, in_channels, kernel_size=1),
+            nn.Sigmoid()
+        )
+        
+        # Input layer that handles 16 channels
+        self.input_layer = nn.Conv2d(
+            in_channels,
+            self.base.features[0][0].out_channels,
+            kernel_size=self.base.features[0][0].kernel_size,
+            stride=self.base.features[0][0].stride,
+            padding=self.base.features[0][0].padding,
+            bias=False
+        )
+        
+        # Replace first conv layer
+        self.base.features[0][0] = self.input_layer
+        
+        # Adjust classifier for regression output
+        num_features = self.base.classifier[1].in_features
+        self.base.classifier = nn.Sequential(
+            nn.Linear(num_features, 512),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(512, 256),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(256, 2)
+        )
+
+    def unfreeze_stages(self, num_stages=0):
+        """Unfreeze the last `num_stages` stages of the EfficientNet backbone."""
+        # Freeze all parameters
+        for param in self.base.parameters():
+            param.requires_grad = False
+
+        # Always unfreeze classifier and input layer
+        for param in self.base.classifier.parameters():
+            param.requires_grad = True
+        for param in self.input_layer.parameters():
+            param.requires_grad = True
+
+        # Unfreeze the last `num_stages` layers in `features`
+        if num_stages > 0:
+            stages = list(self.base.features.children())
+            for stage in stages[-num_stages:]:
+                for param in stage.parameters():
+                    param.requires_grad = True
+
+    def forward(self, x):
+        # Apply channel attention
+        attn = self.channel_attention(x)
+        x = x * attn
+        x = self.base.features(x)
+        x = self.base.avgpool(x)
+        x = torch.flatten(x, 1)
+        x = self.base.classifier(x)
+        return x
