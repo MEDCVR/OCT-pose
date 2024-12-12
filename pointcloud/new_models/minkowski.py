@@ -161,15 +161,16 @@ class ResNetBase(nn.Module):
     INIT_DIM = 64
     PLANES = (64, 128, 256, 512)
 
-    def __init__(self, in_channels, out_channels, D=3):
+    def __init__(self, in_channels, out_channels, D=3, add_dense_deconv=False):
         nn.Module.__init__(self)
         self.D = D
         assert self.BLOCK is not None
 
-        self.network_initialization(in_channels, out_channels, D)
+        self.network_initialization(in_channels, out_channels, D, add_dense_deconv)
         self.weight_initialization()
+        self.deconv = add_dense_deconv
 
-    def network_initialization(self, in_channels, out_channels, D):
+    def network_initialization(self, in_channels, out_channels, D, dense_deconv=False):
 
         self.inplanes = self.INIT_DIM
         self.conv1 = nn.Sequential(
@@ -194,18 +195,23 @@ class ResNetBase(nn.Module):
             self.BLOCK, self.PLANES[3], self.LAYERS[3], stride=2
         )
 
-        self.conv5 = nn.Sequential(
-            ME.MinkowskiDropout(),
-            ME.MinkowskiConvolution(
-                self.inplanes, self.inplanes, kernel_size=3, stride=3, dimension=D
-            ),
-            ME.MinkowskiInstanceNorm(self.inplanes),
-            ME.MinkowskiGELU(),
-        )
 
-        self.glob_pool = ME.MinkowskiGlobalMaxPooling()
+        if dense_deconv:
+            self.deconv_layers = self._make_deconv_layer(2048)
+            self.final_conv = nn.Conv3d(in_channels=128, out_channels=out_channels, kernel_size=1, stride=1, padding=0)
 
-        self.final = ME.MinkowskiLinear(self.inplanes, out_channels, bias=True)
+        else:
+            self.conv5 = nn.Sequential(
+                ME.MinkowskiDropout(),
+                ME.MinkowskiConvolution(
+                    self.inplanes, self.inplanes, kernel_size=3, stride=3, dimension=D
+                ),
+                ME.MinkowskiInstanceNorm(self.inplanes),
+                ME.MinkowskiGELU(),
+            )
+            self.glob_pool = ME.MinkowskiGlobalMaxPooling()
+            self.final = ME.MinkowskiLinear(self.inplanes, out_channels, bias=True)
+
 
     def weight_initialization(self):
         for m in self.modules():
@@ -249,16 +255,54 @@ class ResNetBase(nn.Module):
             )
 
         return nn.Sequential(*layers)
+    
+    def _make_deconv_layer(self, in_planes):
+        '''Generates deconv layers. Currently limited to specific deconv architecture'''
+        channels = [1024, 512, 256, 128]
+        kernels = [4, 4, 4, 4]
+        paddings = [1, 1, 1, 1]
+        layers = []
+        for i in range(len(channels)):
+            planes = channels[i]
+            kernel = kernels[i]
+            padding = paddings[i]
+            layers.append(
+                nn.ConvTranspose3d(in_channels=in_planes,
+                                   out_channels=planes,
+                                   kernel_size=kernel,
+                                   stride=2,
+                                   padding = padding
+                                   )
+            )
+            layers.append(nn.BatchNorm3d(planes, momentum=0.1))
+            layers.append(nn.ReLU(inplace=True))
+            layers.append(nn.Dropout3d())
+            in_planes = planes
+
+        return nn.Sequential(*layers)
 
     def forward(self, x: ME.SparseTensor):
         x = self.conv1(x)
         x = self.layer1(x)
         x = self.layer2(x)
         x = self.layer3(x)
-        x = self.layer4(x)
-        x = self.conv5(x)
-        x = self.glob_pool(x)
-        return self.final(x)
+        x_bbone = self.layer4(x)
+
+        if self.deconv:
+            x = x_bbone.dense()[0] # Convert to dense bottleneck
+            if not torch.eq(torch.tensor(x.shape), torch.tensor([1, 2048, 1, 5, 5])).all():
+                if x.shape[4] == 4:
+                    x = torch.nn.functional.pad(x, pad=(1, 0, 0, 0, 0, 0, 0, 0))
+                elif x.shape[3] == 4:
+                    x = torch.nn.functional.pad(x, pad=(0, 0, 1, 0, 0, 0, 0, 0))
+            x = self.deconv_layers(x)
+            x = self.final_conv(x)
+        else:
+            x = self.conv5(x_bbone)
+            x = self.glob_pool(x)
+            self.final(x)
+
+        return x
 
 
 class ResNet14(ResNetBase):
@@ -284,6 +328,14 @@ class ResNet50(ResNetBase):
 class ResNet101(ResNetBase):
     BLOCK = Bottleneck
     LAYERS = (3, 4, 23, 3)
+
+
+
+
+class VoxelNeXtMini(nn.Module):
+
+    def __init__(self):
+        super().__init__()
 
 
 
@@ -501,6 +553,160 @@ class MinkUNet34C(MinkUNet34):
 
 
 import torch
+class SparsetoDenseUNet(ResNetBase):
+    BLOCK = Bottleneck
+    LAYERS = (2, 3, 4, 6, 2, 2, 2, 2)
+    DILATIONS = (1, 1, 1, 1, 1, 1, 1, 1)
+    LAYERS = (2, 2, 2, 2, 2, 2, 2, 2)
+    PLANES = (32, 64, 128, 256, 256, 128, 96, 96)
+    INIT_DIM = 32
+    OUT_TENSOR_STRIDE = 1
+
+    # To use the model, must call initialize_coords before forward pass.
+    # Once data is processed, call clear to reset the model before calling
+    # initialize_coords
+    def __init__(self, in_channels, out_channels, D=3):
+        ResNetBase.__init__(self, in_channels, out_channels, D)
+
+    def network_initialization(self, in_channels, out_channels, D):
+        # Output of the first conv concated to conv6
+        self.inplanes = self.INIT_DIM
+        self.conv0p1s1 = ME.MinkowskiConvolution(
+            in_channels, self.inplanes, kernel_size=5, dimension=D)
+
+        self.bn0 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.conv1p1s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn1 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.block1 = self._make_layer(self.BLOCK, self.PLANES[0],
+                                       self.LAYERS[0])
+
+        self.conv2p2s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn2 = ME.MinkowskiBatchNorm(self.inplanes)
+
+        self.block2 = self._make_layer(self.BLOCK, self.PLANES[1],
+                                       self.LAYERS[1])
+
+        self.conv3p4s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+
+        self.bn3 = ME.MinkowskiBatchNorm(self.inplanes)
+        self.block3 = self._make_layer(self.BLOCK, self.PLANES[2],
+                                       self.LAYERS[2])
+
+        self.conv4p8s2 = ME.MinkowskiConvolution(
+            self.inplanes, self.inplanes, kernel_size=2, stride=2, dimension=D)
+        self.bn4 = ME.MinkowskiBatchNorm(self.inplanes)
+        self.block4 = self._make_layer(self.BLOCK, self.PLANES[3],
+                                       self.LAYERS[3])
+
+        self.convtr4p16s2 = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[4], kernel_size=2, stride=2, dimension=D)
+        self.bntr4 = ME.MinkowskiBatchNorm(self.PLANES[4])
+
+        self.inplanes = self.PLANES[4] + self.PLANES[2] * self.BLOCK.expansion
+        self.block5 = self._make_layer(self.BLOCK, self.PLANES[4],
+                                       self.LAYERS[4])
+        self.convtr5p8s2 = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[5], kernel_size=2, stride=2, dimension=D)
+        self.bntr5 = ME.MinkowskiBatchNorm(self.PLANES[5])
+
+        self.inplanes = self.PLANES[5] + self.PLANES[1] * self.BLOCK.expansion
+        self.block6 = self._make_layer(self.BLOCK, self.PLANES[5],
+                                       self.LAYERS[5])
+        self.convtr6p4s2 = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[6], kernel_size=2, stride=2, dimension=D)
+        self.bntr6 = ME.MinkowskiBatchNorm(self.PLANES[6])
+
+        self.inplanes = self.PLANES[6] + self.PLANES[0] * self.BLOCK.expansion
+        self.block7 = self._make_layer(self.BLOCK, self.PLANES[6],
+                                       self.LAYERS[6])
+        self.convtr7p2s2 = ME.MinkowskiConvolutionTranspose(
+            self.inplanes, self.PLANES[7], kernel_size=2, stride=2, dimension=D)
+        self.bntr7 = ME.MinkowskiBatchNorm(self.PLANES[7])
+
+        self.inplanes = self.PLANES[7] + self.INIT_DIM
+        self.block8 = self._make_layer(self.BLOCK, self.PLANES[7],
+                                       self.LAYERS[7])
+
+        self.final = ME.MinkowskiConvolution(
+            self.PLANES[7] * self.BLOCK.expansion,
+            out_channels,
+            kernel_size=1,
+            bias=True,
+            dimension=D)
+        self.relu = ME.MinkowskiReLU(inplace=True)
+
+    def forward(self, x):
+        out = self.conv0p1s1(x)
+        out = self.bn0(out)
+        out_p1 = self.relu(out)
+
+        out = self.conv1p1s2(out_p1)
+        out = self.bn1(out)
+        out = self.relu(out)
+        out_b1p2 = self.block1(out)
+
+        out = self.conv2p2s2(out_b1p2)
+        out = self.bn2(out)
+        out = self.relu(out)
+        out_b2p4 = self.block2(out)
+
+        out = self.conv3p4s2(out_b2p4)
+        out = self.bn3(out)
+        out = self.relu(out)
+        out_b3p8 = self.block3(out)
+
+        # tensor_stride=16
+        out = self.conv4p8s2(out_b3p8)
+        out = self.bn4(out)
+        out = self.relu(out)
+        out = self.block4(out)
+
+        # tensor_stride=8
+        out = self.convtr4p16s2(out)
+        out = self.bntr4(out)
+        out = self.relu(out)
+
+        out = ME.cat(out, out_b3p8)
+        out = self.block5(out)
+
+        # tensor_stride=4
+        out = self.convtr5p8s2(out)
+        out = self.bntr5(out)
+        out = self.relu(out)
+
+        out = ME.cat(out, out_b2p4)
+        out = self.block6(out)
+
+        # tensor_stride=2
+        out = self.convtr6p4s2(out)
+        out = self.bntr6(out)
+        out = self.relu(out)
+
+        out = ME.cat(out, out_b1p2)
+        out = self.block7(out)
+
+        # tensor_stride=1
+        out = self.convtr7p2s2(out)
+        out = self.bntr7(out)
+        out = self.relu(out)
+
+        out = ME.cat(out, out_p1)
+        out = self.block8(out)
+
+        return self.final(out)
+
+
+
+
+
+
+
+
 class MinkUNetReg(nn.Module):
     def __init__(self, in_channels, num_keypoints):
         super().__init__()
@@ -564,8 +770,8 @@ class MinkUNetDual(ResNetBase):
     # To use the model, must call initialize_coords before forward pass.
     # Once data is processed, call clear to reset the model before calling
     # initialize_coords
-    def __init__(self, in_channels, num_keypoints, D=3):
-        out_channels = num_keypoints
+    def __init__(self, in_channels, out_channels, D=3):
+        
         ResNetBase.__init__(self, in_channels, out_channels, D)
 
     def network_initialization(self, in_channels, out_channels, D):
@@ -635,7 +841,7 @@ class MinkUNetDual(ResNetBase):
 
         self.final_kp = ME.MinkowskiConvolution(
             self.PLANES[7] * self.BLOCK.expansion,
-            3,
+            128,
             kernel_size=1,
             bias=True,
             dimension=D)
@@ -679,7 +885,17 @@ class MinkUNetDual(ResNetBase):
             bias=True,
             dimension=D)
         
-        self.sig = ME.MinkowskiSigmoid()
+
+
+        ### MLP Regression Heads
+        self.MLP_reg_heads = []
+        for i in range(out_channels):
+            mlp = nn.Sequential(
+                nn.Linear(128, 64, bias=True), 
+                nn.ReLU(), 
+                nn.Linear(64, 3, bias=True)
+            ).cuda()
+            self.MLP_reg_heads.append(mlp)
 
     def forward(self, x):
         out = self.conv0p1s1(x)
@@ -774,15 +990,29 @@ class MinkUNetDual(ResNetBase):
         out_hm = ME.cat(out_hm, out_p1)
         out_hm = self.block8_hm(out_hm)
         out_hm = self.final_hm(out_hm)
-        out_hm = self.sig(out_hm)
         
         ###### Final processing layers
-        if self.training:
-            return out_hm.F.unsqueeze(dim=0), out_kp.F.unsqueeze(dim=0)
-        else:
-            keypoints = []
-            for i in range(out_hm.shape[1]):
-                idx = torch.argmax(out_hm.F[:, i])
-                keypoints.append(out_kp.F[idx, :])
+        # Make copy of heatmaps, which can be processed non-differentiably
+        hm_copy = out_hm.F.detach().clone() 
+        coords = out_hm.C
 
-            return torch.cat(keypoints, dim=0).unsqueeze(dim=0)
+        # Find maximum from each heatmap and regress respective keypoint
+        keypoints_est = []
+        for i in range(hm_copy.shape[1]):
+            idx = torch.argmax(hm_copy[:, i])
+            coord = coords[idx, :]
+
+            query_point = torch.index_select(out_kp.F, index=idx, dim=0)
+            query_coord = torch.index_select(out_kp.C, index=idx, dim=0)
+            assert torch.eq(coord, query_coord).all() # Assert that the coordinates from HM and KP brach are the same
+            keypoint = self.MLP_reg_heads[i](query_point)
+            keypoints_est.append(keypoint)
+
+        if self.training:
+            return out_hm.F.unsqueeze(dim=0), torch.cat(keypoints_est, dim=1)
+        else:
+
+            return torch.cat(keypoints_est, dim=1)
+        
+
+

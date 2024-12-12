@@ -337,6 +337,34 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     else:
         return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
+
+def generate_sparse_3d_heatmaps(keypoints, points, r):
+    """
+    Generates a 3D heatmap for each keypoint based on proximity to points.
+
+    Args:
+        keypoints (np.ndarray): Array of keypoints of shape (K, 3).
+        points (np.ndarray): Array of point coordinates of shape (N, 3).
+        r (float): Radius parameter for the heatmap.
+
+    Returns:
+        np.ndarray: Heatmap of shape (N, K), where each column k is the heatmap for a keypoint.
+    """
+    N, K = points.shape[0], keypoints.shape[0]
+    
+    # Initialize the heatmap of shape (N, K)
+    heatmap = np.zeros((N, K))
+    
+    # Compute the heatmap for each keypoint
+    for k in range(K):
+        # Calculate the Euclidean distance from each point to the keypoint
+        distances = np.linalg.norm(points - keypoints[k], axis=1)  # Shape: (N,)
+        
+        # Compute the heatmap values using the proximity function
+        heatmap[:, k] = np.maximum(0, 1 - distances / r)  # Apply the proximity function and threshold
+        
+    return heatmap
+
 def closest_keypoints(C, K):
     """
     Computes the closest keypoint for each coordinate and generates a binary Nxk tensor.

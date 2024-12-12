@@ -40,13 +40,13 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target_hm, target_reg = data['input'], data['target_hm'].to(self.config.device, non_blocking=True), data['target_reg']
+                input, target = data['input'], data['target'].to(self.config.device, non_blocking=True)
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
                 #with torch.cuda.amp.autocast(enabled=True):
                 outputs = self.model(input)               
-                loss = self.criterion(outputs[0], outputs[1], target_hm, target_reg)
+                loss = self.criterion(outputs, target)
                 train_running_loss += loss.item()
 
                 loss.backward()
@@ -73,7 +73,7 @@ class Trainer():
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
-                input, target, metrics_dict = data['input'], data['target_kp'].to(self.config.device), \
+                input, target, metrics_dict = data['input'], data['target'].to(self.config.device), \
                                              data["metrics_dict"]
 
                 outputs = self.model(input)

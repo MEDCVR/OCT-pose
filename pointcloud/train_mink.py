@@ -31,12 +31,13 @@ from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 import pcloud_util as pc_util
 from pointcloud.new_models.minkowski import ResNet50, MinkUNetDual, MinkUNetReg 
 import MinkowskiEngine as ME
-from lib.metrics import calc_errors_from_regr_kps, calc_error_from_regr_6D, calc_error_from_pcheatmap_kps
+import lib.metrics as metr
 from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
 from pointcloud.new_models.loss_funcs import UNetDualLoss
 #from utils.vis_util import visualize_pcheatmap_tensor
 from easydict import EasyDict
+from pointcloud.new_models.VoxelNeXtMini import VoxelNeXtMini
 
 
 ######################################################################################
@@ -202,31 +203,68 @@ def transform_mink_heatmaps(volume, keypoints, volume_path, config, augmentation
     volume = volume[:, ::4, ::6]
     vol_shape_ds = np.array(volume.shape)
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    sp, coordinates = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.5, sparseTensor=True)
+    sp, coordinates = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.55, sparseTensor=True)
     
-    #normalize keypoints and coordinates
-    keypoints = keypoints.reshape((-1, 3))
-    keypoints = keypoints / vol_shape_orig
-    coordinates = coordinates / torch.tensor(vol_shape_ds, dtype=torch.float32).to(config.device)
+    keypoints.reshape((-1, 3))
+    keypoints = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
+    
+    #coordinates = coordinates.detach().cpu().numpy()
+    #heatmap = pc_util.generate_sparse_3d_heatmaps(keypoints=keypoints, points=coordinates, r=100)
 
-    # Get targets
-    target_reg, target_hm = pc_util.closest_keypoints(coordinates.to(torch.float32), torch.tensor(keypoints, dtype=torch.float32).to(config.device))
+    #normalize keypoints and coordinates
+    keypoints_norm = keypoints / vol_shape_ds
 
     #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
     vox2mm_ratio = config.size_mm
     return {'input': sp,
-            'target_reg' : target_reg,
-            'target_hm' : target_hm,
-            'target_kp' : torch.tensor(keypoints.flatten(), dtype=torch.float32).to(config.device),
+            'target_keypoints' : torch.tensor(keypoints, dtype=torch.float32).to(config.device),
+            'target_reg' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
             'metrics_dict': {
                 'num_points': coordinates.shape[0],
-                'keypoints' : keypoints,
+                'keypoints_mm' : keypoints_norm * vox2mm_ratio[None, :],
+                'vol_path' : volume_path,
+                "trans_pad" : np.array([0, 0, 0]),
+                "vox2mm_ratio" : vox2mm_ratio,
+            }
+        }
+
+def transform_sparse2dense_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
+    
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+    
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # Convert volume shape 
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::4, ::6]
+    vol_shape_ds = np.array(volume.shape)
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    sp, coordinates = pc_util.voxel_to_METensorField(volume, config.device, threshold=0.55, sparseTensor=True)
+    
+    heatmap_shape = (16, 80, 80) # Code this in a better way later
+    keypoints.reshape((-1, 3))
+    keypoints = keypoints * np.divide(heatmap_shape, vol_shape_orig)[None, :]
+    
+    sigma = 3
+    heatmaps = pc_util.generate_3d_heatmap(keypoints, shape=heatmap_shape, sigma=sigma)
+
+    #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
+    vox2mm_ratio = np.divide(config.size_mm, heatmap_shape)
+    
+    return {'input': sp,
+            'target': torch.tensor(heatmaps, dtype=torch.float32).to(config.device),
+            'metrics_dict': {
+                'sigma': sigma,
                 'keypoints_mm' : keypoints * vox2mm_ratio[None, :],
                 'vol_path' : volume_path,
                 "trans_pad" : np.array([0, 0, 0]),
                 "vox2mm_ratio" : vox2mm_ratio,
             }
         }
+
 
 def mink_collate_fn(batch):
     """
@@ -342,9 +380,9 @@ if __name__ == '__main__':
     
     run = wandb.init(
         project="Minkowski-Pose-Estimation",
-        name=f"{'MinkowskiUNetDual'} {config.date_time}",
+        name=f"{'Sparse2DenseResNet'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "MinkowskiUNetDual", "VoxelNeXtInspo", "CombinedLoss"],
+        tags=["Real-Dataset", "Heatmap Estim." "Sparse ResNet Encoder", "Dense Deconv Layers", "MSE Loss", "More Dropout"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -386,9 +424,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_mink_heatmaps, config=config, 
+    train_set.dataset.transform = partial(transform_sparse2dense_heatmaps, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_mink_heatmaps, config=config, 
+    val_set.dataset.transform = partial(transform_sparse2dense_heatmaps, config=config, 
                                           augmentations=None)
     
 
@@ -414,9 +452,9 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = calc_errors_from_regr_kps
+    metrics_func = metr.calc_error_from_heatmap
     # Load the model
-    model = MinkUNetDual(in_channels=1, num_keypoints=6)
+    model = ResNet50(in_channels=1, out_channels=6, add_dense_deconv=True)
     model.train()
     model.to(config.device)
     
@@ -436,11 +474,11 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = UNetDualLoss()
+    criterion = torch.nn.MSELoss()
     #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [100], gamma=0.2)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkUNet50')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiResNet50')
 
     
     

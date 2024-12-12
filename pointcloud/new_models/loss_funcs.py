@@ -168,15 +168,21 @@ class PointNetHeatmapLoss(nn.Module):
 
 class UNetDualLoss(nn.Module):
     
-    def __init__(self, pos_weight=1000, l1_beta = 0.05, reduction='mean'):
+    def __init__(self, gamma = 100, l1_beta = 0.05, weights = (1e3, 1), reduction='mean'):
         super().__init__()
 
-        self.focal_loss = WeightedMSELoss(weight=(1, pos_weight), reduction=reduction)
+        self.focal_loss = FocalMSELoss(gamma = gamma)
         self.smoot_l1 = nn.SmoothL1Loss(reduction = reduction, beta=l1_beta)
+        self.weights = weights
 
     def forward(self, input_hm, input_reg, target_hm, target_reg):
 
-        return self.focal_loss(input_hm, target_hm) + self.smoot_l1(input_reg, target_reg)
+        hm_loss = self.focal_loss(input_hm, target_hm)
+        reg_loss = self.smoot_l1(input_reg, target_reg)
+
+        total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss
+
+        return total_loss
 
 
 
