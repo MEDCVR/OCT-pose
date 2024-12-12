@@ -109,7 +109,7 @@ class BaseConfig(LocalConfig):
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
 
     val_split: float = 0.1
-    weight_decay: float = 0 #1e-3
+    weight_decay: float = 1e-3
 
     # Preprocessing to make data more realistic
     remove_bright_voxels: bool = True and not is_data_real

@@ -380,7 +380,7 @@ if __name__ == '__main__':
     
     run = wandb.init(
         project="Minkowski-Pose-Estimation",
-        name=f"{'Sparse2DenseResNet'} {config.date_time}",
+        name=f"{'Sparse2DenseResNet34'} {config.date_time}",
         config=asdict(config),
         tags=["Real-Dataset", "Heatmap Estim." "Sparse ResNet Encoder", "Dense Deconv Layers", "MSE Loss", "More Dropout"],
         mode="online" if config.logging_enabled else "disabled",

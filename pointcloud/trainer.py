@@ -78,7 +78,7 @@ class Trainer():
 
                 outputs = self.model(input)
                 #outputs = outputs.F
-                loss = self.val_criterion(outputs, target)
+                loss = self.criterion(outputs, target)
                 valid_running_loss += loss.item()
 
                 if self.check_outputs:
