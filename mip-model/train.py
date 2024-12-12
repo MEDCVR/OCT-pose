@@ -20,7 +20,8 @@ from lib.mixup import Mixup
 from lib.solver import train_epoch, val_epoch, test_epoch
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from keypoints.keypoint_calculations import calc_targets_np
-from efficientnet import EfficientNetB7Regression
+from efficientnetB7 import EfficientNetB7Regression
+from efficientnetB0 import EfficientNetB0Regression
 import matplotlib.pyplot as plt
 
 
@@ -72,9 +73,9 @@ if __name__ == '__main__':
 
     run = wandb.init(
         project="pose",
-        name="EffNet-MultiMIP",
+        name="EffNetB0-9-Selective-MultiMIP",
         config=asdict(config),
-        tags=["EfficientNet", "Real", "16C", "pretrained" if config.is_model_pretrained else "not pretrained"],
+        tags=["EfficientNet", "Real", "9C-Selective", "pretrained" if config.is_model_pretrained else "not pretrained"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -122,7 +123,7 @@ if __name__ == '__main__':
     metrics_calc_val = MetricsCalcRegressionMIP(run, "val")
     
     # Initialize the model
-    net = EfficientNetB7Regression(in_channels=16, dropout_rate=config.dropout_rate)
+    net = EfficientNetB0Regression(in_channels=9, dropout_rate=config.dropout_rate)
     net = net.to(config.device)
     
     criterion = nn.MSELoss()
