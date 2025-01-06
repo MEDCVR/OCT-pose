@@ -166,9 +166,9 @@ class PointNetHeatmapLoss(nn.Module):
         return loss
 
 
-class UNetDualLoss(nn.Module):
+class VoxelNeXtLoss(nn.Module):
     
-    def __init__(self, gamma = 100, l1_beta = 0.05, weights = (1e3, 1), reduction='mean'):
+    def __init__(self, gamma = 100, l1_beta = 0.05, weights = (1000, 1), reduction='mean'):
         super().__init__()
 
         self.focal_loss = FocalMSELoss(gamma = gamma)

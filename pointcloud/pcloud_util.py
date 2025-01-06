@@ -10,7 +10,7 @@ import numpy as np
 from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
 import torch.nn as nn
-import MinkowskiEngine as ME # Uncomment this if not in docker container for Minkowski Engine
+#import MinkowskiEngine as ME # Uncomment this if not in docker container for Minkowski Engine
 from math import acos
 
 ############## Voxel functions (for e.g. MedNet) ######################
@@ -337,6 +337,31 @@ def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, s
     else:
         return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
 
+import spconv.pytorch as spconv
+def voxel_to_spconv(volume, device, sparse_shape, batch_size, threshold=0.5):
+
+    volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
+    volume = nn.ReLU().to(device)(volume)
+    # Get the indices of occupied voxels (non-zero entries)
+    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
+    # Concatenate batch indices and occupied voxel coordinates
+    
+    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
+    coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
+    
+    # Create features tensor (e.g., ones)
+    occupied_indices = occupied_indices.long()
+    # Extract the voxel intensities using advanced indexing
+    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
+    # Add the voxel intensities back to get their original values, and expand dim 
+    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
+    
+    return spconv.SparseConvTensor(
+            features=features,
+            indices=coordinates.int(),
+            spatial_shape=sparse_shape,
+            batch_size=batch_size
+        )
 
 def generate_sparse_3d_heatmaps(keypoints, points, r):
     """

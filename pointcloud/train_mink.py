@@ -29,16 +29,16 @@ from mixup import Mixup
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
 import pcloud_util as pc_util
-from pointcloud.new_models.minkowski import ResNet50, MinkUNetDual, MinkUNetReg 
-import MinkowskiEngine as ME
+#from pointcloud.new_models.minkowski import ResNet50, MinkUNetDual, MinkUNetReg 
+#import MinkowskiEngine as ME
 import lib.metrics as metr
-from utils.napari_visualization_test import visualize_in_napari
+#from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
-from pointcloud.new_models.loss_funcs import UNetDualLoss
+from pointcloud.new_models.loss_funcs import VoxelNeXtLoss
 #from utils.vis_util import visualize_pcheatmap_tensor
 from easydict import EasyDict
-from pointcloud.new_models.VoxelNeXtMini import VoxelNeXtMini
-
+from pointcloud.new_models.VoxelNeXtMini2 import VoxelNeXtMini2
+import spconv.pytorch as spconv
 
 ######################################################################################
 
@@ -228,6 +228,40 @@ def transform_mink_heatmaps(volume, keypoints, volume_path, config, augmentation
             }
         }
 
+def transform_voxelnext_spconv(volume, keypoints, volume_path, config, augmentations=None):
+    
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+    
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # Convert volume shape 
+    vol_shape_orig = np.array(volume.shape)
+    volume = volume[:, ::4, ::6]
+    vol_shape_ds = np.array(volume.shape)
+    volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    sp = pc_util.voxel_to_spconv(volume, device=config.device, batch_size=config.batch_size, 
+                                 sparse_shape=vol_shape_ds, threshold=0.55)
+    
+    keypoints.reshape((-1, 3))
+    keypoints = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
+
+    #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
+    vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
+    return {'input': sp,
+            'vol_shape': torch.tensor(vol_shape_ds, dtype=torch.int32).to(config.device),
+            'target_keypoints' : torch.tensor(keypoints, dtype=torch.float32).to(config.device),
+            'metrics_dict': {
+                'num_points': sp.indices.shape[0],
+                'keypoints_mm' : keypoints * vox2mm_ratio[None, :],
+                'vol_path' : volume_path,
+                "trans_pad" : np.array([0, 0, 0]),
+                "vox2mm_ratio" : vox2mm_ratio,
+            }
+        }
+
 def transform_sparse2dense_heatmaps(volume, keypoints, volume_path, config, augmentations=None):
     
     if augmentations is not None:
@@ -298,6 +332,47 @@ def mink_collate_fn(batch):
 
                 cntr += 1
             batch_dict[key] = ME.SparseTensor(coordinates=coords, features=features, device=config.device)
+        else:
+            # Default collation for all other keys
+            batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
+
+    return batch_dict
+
+def spconv_collate_fn(batch):
+    """
+    Custom collate function for PyTorch DataLoader.
+
+    Args:
+        batch (list of dict): A batch of items where each item is a dictionary.
+
+    Returns:
+        dict: A batch dictionary where one key has custom collation, and others use default collation.
+    """
+    # Initialize the batch dictionary
+    batch_dict = {}
+    volume_size = batch[0]['vol_shape']
+
+    # Loop through all keys in the dictionary
+    for key in batch[0]:
+        if key == "input":
+            # Custom collation logic for 'custom_key'
+            # Example: If "custom_key" values are tensors, concatenate along the first dimension
+            cntr=0
+            for item in batch:
+                num_points = item[key].features.shape[0]
+                batch_idx = torch.ones((num_points, 1)).to(config.device) * int(cntr)
+                if cntr == 0:
+                    coords = item[key].indices
+                    coords[:, 0] *= int(cntr)
+                    features = item[key].features
+                else:
+                    coords_i = item[key].indices
+                    coords_i[:, 0] *= int(cntr)
+                    coords = torch.cat((coords, coords_i), dim=0)
+                    features = torch.cat((features, item[key].features), dim=0).type(torch.float32)
+
+                cntr += 1
+            batch_dict[key] = spconv.SparseConvTensor(features, coords, volume_size, config.batch_size)
         else:
             # Default collation for all other keys
             batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
@@ -380,9 +455,9 @@ if __name__ == '__main__':
     
     run = wandb.init(
         project="Minkowski-Pose-Estimation",
-        name=f"{'Sparse2DenseResNet34'} {config.date_time}",
+        name=f"{'VoxelNeXtMini2'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "Heatmap Estim." "Sparse ResNet Encoder", "Dense Deconv Layers", "MSE Loss", "More Dropout"],
+        tags=["Real-Dataset", "Full sep heads", "k=1", "loss_weights=(1e3, 1)"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -424,9 +499,9 @@ if __name__ == '__main__':
         augmentations.append(RandomOcclusion())
     
 
-    train_set.dataset.transform = partial(transform_sparse2dense_heatmaps, config=config, 
+    train_set.dataset.transform = partial(transform_voxelnext_spconv, config=config, 
                                           augmentations=augmentations)
-    val_set.dataset.transform = partial(transform_sparse2dense_heatmaps, config=config, 
+    val_set.dataset.transform = partial(transform_voxelnext_spconv, config=config, 
                                           augmentations=None)
     
 
@@ -441,20 +516,20 @@ if __name__ == '__main__':
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers, 
-                              collate_fn=mink_collate_fn) 
+                              collate_fn=spconv_collate_fn) 
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
-                            collate_fn=mink_collate_fn) 
+                            collate_fn=spconv_collate_fn) 
 
     #######################################################################################
     # Model, criterion and optimizer
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = metr.calc_error_from_heatmap
+    metrics_func = metr.calc_errors_from_regr_kps
     # Load the model
-    model = ResNet50(in_channels=1, out_channels=6, add_dense_deconv=True)
+    model = VoxelNeXtMini2(input_channels=1, num_keypoints=6)
     model.train()
     model.to(config.device)
     
@@ -474,11 +549,11 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = torch.nn.MSELoss()
+    criterion = VoxelNeXtLoss()
     #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [100], gamma=0.2)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
-    trainer.train(train_loader, train_set, val_loader, val_set, 'MinkowskiResNet50')
+    trainer.train(train_loader, train_set, val_loader, val_set, 'VoxelNeXtMini')
 
     
     

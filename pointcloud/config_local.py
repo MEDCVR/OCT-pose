@@ -26,7 +26,7 @@ class RegressOutput(Enum):
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_root: str = "/workspaces/pose/Data/pose-estimation/data"
+    data_root: str = "/media/erik-fredin/Microl SSD/pose-estimation/data"
     synthetic = False # Set to true if using synthetic data generated using augmentation_framework.py
 
     batch_size: int = 1
