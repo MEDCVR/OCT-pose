@@ -256,7 +256,7 @@ class SeparateHead(nn.Module):
 
 class VoxelNeXtHead(nn.Module):
 
-    def __init__(self, num_keypoints, sep_head_dict=None, k=1):
+    def __init__(self, num_keypoints, sep_head_dict=None, k=1, assign_all_kps_to_target=False):
         super().__init__()
 
         if sep_head_dict is None:
@@ -273,8 +273,9 @@ class VoxelNeXtHead(nn.Module):
 
         self.num_keypoints = num_keypoints
         self.k = k
+        self.all_kps_target = assign_all_kps_to_target
 
-    def draw_gaussian_to_heatmap_voxels(self, heatmap, indices, center, radius, k=1):
+    def draw_gaussian_to_heatmap_voxels(self, heatmap, indices, center, radius):
         distances = ((indices - center.unsqueeze(0))**2).sum(-1)
 
         diameter = 2 * radius + 1
@@ -304,17 +305,24 @@ class VoxelNeXtHead(nn.Module):
 
             # Convert center (gt keypoint location) to voxel space
             center = gt_keypoint * torch.divide(spatial_shape, vol_shape_orig)
+            distances = torch.norm(indices[:, 1:] - center, dim=1)
+            closest_vox_idx = torch.argmin(distances, dim=0)
             # Generate the target heatmap
-            hm_target = self.draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], center, 1)
+            hm_target = self.draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], indices[closest_vox_idx, 1:], 1)
             target_hms.append(hm_target)
             pred_hms.append(pred_dict['hm'])
             
             # Generate the target regression (only select the closest voxel to the center)
-            distances = torch.norm(indices[:, 1:] - center, dim=1)
-            closest_vox_idx = torch.argmin(distances, dim=0)
-            target_kp = center - indices[closest_vox_idx, 1:]
-            target_kps.append(target_kp)
-            pred_kps.append(pred_dict['reg'][closest_vox_idx].unsqueeze(0))
+            if self.all_kps_target:
+                target_kp = center - indices[:, 1:]
+                target_kps.append(target_kp)
+                pred_kps.append(pred_dict['reg'])
+            else:
+                topk_indices = torch.topk(hm_target, self.k, dim=0).indices
+                topk_indices = topk_indices.squeeze()
+                target_kp = center - indices[topk_indices, 1:]
+                target_kps.append(target_kp)
+                pred_kps.append(pred_dict['reg'][topk_indices].unsqueeze(0))
 
         return torch.cat(pred_hms, dim=1), torch.cat(pred_kps, dim=0), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=0)
     
@@ -369,11 +377,11 @@ class VoxelNeXtHead(nn.Module):
 
 class VoxelNeXtMini2(nn.Module):
 
-    def __init__(self, input_channels, num_keypoints, sep_head_dict=None, k=1):
+    def __init__(self, input_channels, num_keypoints, sep_head_dict=None, k=1, assign_all_kps_to_target=False):
         super().__init__()
 
         self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels).cuda()
-        self.head = VoxelNeXtHead(num_keypoints, sep_head_dict, k).cuda()
+        self.head = VoxelNeXtHead(num_keypoints, sep_head_dict, k, assign_all_kps_to_target).cuda()
 
     def forward(self, x, vol_shape, gt_keypoints=None):
         

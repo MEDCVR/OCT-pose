@@ -134,7 +134,7 @@ def closest_keypoints(C, K):
 from easydict import EasyDict
 import MinkowskiEngine as ME
 from time import time
-from new_models.minkowski import ResNet50, MinkUNet50, MinkUNet14
+from new_models.minkowski import ResNet34, MinkUNet50, MinkUNet14
 from copy import deepcopy
 import pcloud_util as pc_util
 from pointcloud.new_models.loss_funcs import WeightedMSELoss, FocalMSELoss, UNetDualLoss
@@ -155,20 +155,20 @@ volume = torch.tensor(volume.copy(), dtype=torch.float32).to(device)
 
 
 
-model = ResNet50(in_channels=1, out_channels=6, add_dense_deconv=True).cuda()
+model = ResNet34(in_channels=1, out_channels=6, add_dense_deconv=True).cuda()
 model.train()
 iters = 50
 start = time()
-with torch.no_grad():
-	for i in range(iters):
-		vol = volume[:, ::4, ::6]
-		inp, coordinates = pc_util.voxel_to_METensorField(deepcopy(volume), torch.device('cuda'), threshold=0.55, add_batch_dim=True, sparseTensor=True)
-		output = model(inp)
+#with torch.no_grad():
+#	for i in range(iters):
+vol = volume[:, ::4, ::6]
+inp, coordinates = pc_util.voxel_to_METensorField(deepcopy(volume), torch.device('cuda'), threshold=0.55, add_batch_dim=True, sparseTensor=True)
+#output = model(inp)
 stop = time()
 
 
 print('Time', (stop-start)/iters)
-print(output.shape)
+#print(output.shape)
 #print(model)
 
 #N = 2
@@ -183,10 +183,17 @@ print(output.shape)
 
 #inp = ME.SparseTensor(coordinates=coords, features= feats, device=device)
 
+keypoints = np.array([[5, 30, 48], 
+					  [15, 10, 25],
+					  [6, 31, 49]])
 
-keypoints = torch.rand((6, 3)).cuda()*torch.tensor([28, 250, 250]).cuda()
+heatmap = pc_util.generate_3d_heatmap(keypoints, shape=(16, 80, 80), sigma=3)
+loss= nn.MSELoss()
 
-
+heatmap = torch.tensor(heatmap, dtype=torch.float32)
+print(loss(heatmap[0], heatmap[1]))
+print(loss(heatmap[0], heatmap[2]))
+print(loss(heatmap[0], torch.zeros((16, 80, 80))))
 
 
 '''

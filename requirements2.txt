@@ -10,3 +10,4 @@ numpy-stl
 stl-to-voxel
 timm
 PyQt5
+wandb

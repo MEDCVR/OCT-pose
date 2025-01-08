@@ -198,8 +198,8 @@ class ResNetBase(nn.Module):
 
         if dense_deconv:
             self.dropout = nn.Dropout3d(p=0.3)
-            self.deconv_layers = self._make_deconv_layer(512)
-            self.final_conv = nn.Conv3d(in_channels=64, out_channels=out_channels, kernel_size=1, stride=1, padding=0)
+            self.deconv_layers = self._make_deconv_layer(2048)
+            self.final_conv = nn.Conv3d(in_channels=128, out_channels=out_channels, kernel_size=1, stride=1, padding=0)
 
         else:
             self.conv5 = nn.Sequential(
@@ -259,7 +259,7 @@ class ResNetBase(nn.Module):
     
     def _make_deconv_layer(self, in_planes):
         '''Generates deconv layers. Currently limited to specific deconv architecture'''
-        channels = [256, 128, 64]
+        channels = [1024, 512, 256, 128]
         kernels = [4, 4, 4, 4]
         paddings = [1, 1, 1, 1]
         layers = []
@@ -277,7 +277,6 @@ class ResNetBase(nn.Module):
             )
             layers.append(nn.BatchNorm3d(planes, momentum=0.1))
             layers.append(nn.ReLU(inplace=True))
-            layers.append(nn.Dropout3d())
             in_planes = planes
 
         return nn.Sequential(*layers)

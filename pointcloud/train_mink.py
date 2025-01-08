@@ -4,6 +4,7 @@ import sys
 import time
 #sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+sys.path.append(os.path.abspath('/workspaces/pose'))
 from dataclasses import dataclass, asdict
 from functools import partial
 
@@ -457,7 +458,7 @@ if __name__ == '__main__':
         project="Minkowski-Pose-Estimation",
         name=f"{'VoxelNeXtMini2'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "Full sep heads", "k=1", "loss_weights=(1e3, 1)"],
+        tags=["Real-Dataset", "Full sep heads", "k=1", "Regress all voxels" "loss_weights=(1e3, 1)"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -529,7 +530,7 @@ if __name__ == '__main__':
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
     metrics_func = metr.calc_errors_from_regr_kps
     # Load the model
-    model = VoxelNeXtMini2(input_channels=1, num_keypoints=6)
+    model = VoxelNeXtMini2(input_channels=1, num_keypoints=6, assign_all_kps_to_target=True)
     model.train()
     model.to(config.device)
     
