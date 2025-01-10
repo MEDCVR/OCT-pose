@@ -168,7 +168,7 @@ class PointNetHeatmapLoss(nn.Module):
 
 class VoxelNeXtLoss(nn.Module):
     
-    def __init__(self, gamma = 100, l1_beta = 0.05, weights = (1000, 1), reduction='mean'):
+    def __init__(self, gamma = 10, l1_beta = 0.05, weights = (1, 1), reduction='mean'):
         super().__init__()
 
         self.focal_loss = FocalMSELoss(gamma = gamma)
@@ -182,8 +182,59 @@ class VoxelNeXtLoss(nn.Module):
 
         total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss
 
-        return total_loss
+        return total_loss, hm_loss, reg_loss
 
 
+class GradNormLoss(nn.Module):
+    def __init__(self, num_losses, alpha=1.5):
+        """
+        Args:
+            num_losses: Number of individual loss components (e.g., heatmap, regression).
+            alpha: Hyperparameter controlling the strength of GradNorm adjustment.
+        """
+        super(GradNormLoss, self).__init__()
+        self.alpha = alpha
+        self.num_losses = num_losses
 
+        # Initialize task weights (one for each loss component)
+        self.task_weights = nn.Parameter(torch.ones(num_losses, requires_grad=True)).cuda()
+        
+        # Target task loss ratios
+        self.initial_losses = None  # To be computed after the first forward pass
 
+    def forward(self, losses, step):
+        """
+        Args:
+            losses: List of individual losses [loss1, loss2, ..., lossN].
+            step: Current training step (used for initializing target loss ratios).
+        Returns:
+            Weighted total loss and GradNorm loss adjustment.
+        """
+        # Convert list of losses to a tensor
+        losses = torch.stack(losses)  # Convert list to tensor of shape [num_losses]
+
+        if step == 0:  # Initialize target loss ratios
+            self.initial_losses = losses.detach().clone()
+
+        # Compute target gradient norm ratios based on initial losses
+        target_ratios = losses / self.initial_losses
+        target_ratios = target_ratios / target_ratios.mean()
+
+        # Compute total weighted loss
+        weighted_losses = self.task_weights * losses
+        total_loss = weighted_losses.sum()
+
+        # Compute current gradient norms for each loss component
+        grads = torch.autograd.grad(total_loss, self.task_weights, retain_graph=True)[0]
+        grad_norms = grads * self.task_weights.detach()
+
+        # Compute GradNorm adjustment loss
+        grad_diff = grad_norms - target_ratios * grad_norms.mean()
+        gradnorm_loss = (grad_diff.abs() ** self.alpha).mean()
+
+        # Update task weights dynamically (using gradient descent)
+        with torch.no_grad():  # Ensure this doesn't break the computation graph
+            self.task_weights.data -= 0.1 * grad_diff.data  # Learning rate for GradNorm adjustment
+
+        # Return the total weighted loss
+        return total_loss + gradnorm_loss

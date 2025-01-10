@@ -6,6 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 import torch.nn as nn
+from torch.nn.utils import clip_grad_norm_
+from pointcloud.new_models.loss_funcs import GradNormLoss
 
 class Trainer():
 
@@ -14,6 +16,7 @@ class Trainer():
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
+        self.grad_norm = GradNormLoss(num_losses=2)
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run
@@ -34,9 +37,13 @@ class Trainer():
         self.model.cuda()
 
         train_running_loss = 0.0
+        hm_loss_tot = 0.0
+        reg_loss_tot = 0.0
         counter = 0
         # calculate the number of batches
         num_batches = int(len(data)/dataloader.batch_size)
+        scaler = torch.amp.GradScaler()
+
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
@@ -44,16 +51,48 @@ class Trainer():
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
-                #with torch.cuda.amp.autocast(enabled=True):
-                input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
-                loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
-                train_running_loss += loss.item()
+                with torch.amp.autocast(enabled=True, device_type='cuda'):
+                    input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
+                loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
+                train_running_loss += loss.detach().item()
+                hm_loss_tot += hm_loss.detach().item()
+                reg_loss_tot += reg_loss.detach().item()
+                
+                gradnorm_loss = self.grad_norm([hm_loss, reg_loss], i)
+                # 1) Backprop from lossA alone
+                '''
+                self.optimizer.zero_grad()
+                hm_loss.backward(retain_graph=True)  # Keep the graph for second backward pass
 
-                loss.backward()
-                self.optimizer.step()
-            
+                grad_norm_A = 0.0
+                for p in self.model.parameters():
+                    if p.grad is not None:
+                        grad_norm_A += p.grad.data.norm(2).item() ** 2
+                grad_norm_A = grad_norm_A ** 0.5
+                print(f"Grad norm (lossA): {grad_norm_A:.4f}")
+
+                # 2) Backprop from lossB alone
+                self.optimizer.zero_grad()
+                reg_loss.backward()
+
+                grad_norm_B = 0.0
+                for p in self.model.parameters():
+                    if p.grad is not None:
+                        grad_norm_B += p.grad.data.norm(2).item() ** 2
+                grad_norm_B = grad_norm_B ** 0.5
+                print(f"Grad norm (lossB): {grad_norm_B:.4f}")
+                '''
+
+                #loss.backward()
+                #self.optimizer.step()
+                scaler.scale(gradnorm_loss).backward()
+                scaler.unscale_(self.optimizer)
+                clip_grad_norm_(self.model.parameters(), 10)
+                scaler.step(self.optimizer)
+                scaler.update()
+
         train_loss = train_running_loss/counter
-        return train_loss
+        return train_loss, hm_loss_tot/counter, reg_loss_tot/counter
 
 
     def __validate(self, dataloader, dataset):
@@ -68,6 +107,8 @@ class Trainer():
         wrist_angles = 0.0
         finger_angles = 0.0
         counter = 0
+        hm_loss_tot = 0.0
+        reg_loss_tot = 0.0
         # calculate the number of batches
         num_batches = int(len(dataset)/dataloader.batch_size)
         with torch.no_grad():
@@ -76,10 +117,12 @@ class Trainer():
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
 
-                outputs = self.model(input, vol_shape)
+                outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
                 #outputs = outputs.F
-                loss = self.val_criterion(outputs, target)
-                valid_running_loss += loss.item()
+                loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
+                valid_running_loss += loss.detach().item()
+                hm_loss_tot += hm_loss.detach().item()
+                reg_loss_tot += reg_loss.detach().item()
 
                 if self.check_outputs:
                     #theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
@@ -92,8 +135,10 @@ class Trainer():
                     finger_angles += theta2_err
 
         valid_loss = valid_running_loss/counter
+        hm_loss_tot = hm_loss_tot/counter
+        reg_loss_tot = reg_loss_tot/counter
         if self.check_outputs:
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss, reg_loss
         else:
             return valid_loss
 
@@ -103,9 +148,9 @@ class Trainer():
         if self.config.load_checkpoint is not None:
             checkpoint = torch.load(self.config.load_checkpoint )
             self.model.load_state_dict(checkpoint['model_state_dict'])
-            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = 0 # checkpoint['epoch']
-            #self.criterion = checkpoint['loss']
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = checkpoint['epoch']
+            self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
 
@@ -122,34 +167,44 @@ class Trainer():
             ry = []
             rz = []
             finger_angles = []
+            hm_losses = []
+            reg_losses = []
         for epoch in range(epoch_start, self.config.epochs_num):
             print(f"Epoch {epoch+1} of {self.config.epochs_num}")
             
             
-            train_epoch_loss = self.__fit(train_loader, train_data)
+            train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                val_epoch_loss, d_err, a1_err, a2_err, hm_loss_val, reg_loss_val = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
                 #rx.append(rx_err)
                 #ry.append(ry_err)
                 #rz.append(rz_err)
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
+                hm_losses.append(hm_loss_train)
+                reg_losses.append(reg_loss_train)
             else:
                 val_epoch_loss = self.__validate(valid_loader, valid_data)
             
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
             print(f"Train Loss: {train_epoch_loss:.12f}")
+            print(f"HM Loss: {hm_loss_train:.12f}")
+            print(f"Reg Loss: {reg_loss_train:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
                 if self.wandb_run is not None:
                     self.wandb_run.log({
                         f"train/loss": train_epoch_loss,
+                        f"train/hm_loss" : hm_loss_train,
+                        f"train/reg_loss" : reg_loss_train,
                         f"val/loss": val_epoch_loss,
                         f"val/position_avg_dist_error": d_err,
                         f"val/theta1_avg_error": a1_err,
                         f"val/theta2_avg_error": a2_err,
+                        f"val/hm_loss": hm_loss_val,
+                        f"val/reg_loss": reg_loss_val
                     })
                 print('Keypoint Distance Error:', d_err, 'mm')
                 #print('Rx Error:', rx_err, 'degrees')
