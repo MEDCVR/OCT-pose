@@ -322,7 +322,7 @@ class VoxelNeXtHead(nn.Module):
                 topk_indices = topk_indices.squeeze()
                 target_kp = center - indices[topk_indices, 1:]
                 target_kps.append(target_kp)
-                pred_kps.append(pred_dict['reg'][topk_indices].unsqueeze(0))
+                pred_kps.append(pred_dict['reg'][topk_indices])
 
         return torch.cat(pred_hms, dim=1), torch.cat(pred_kps, dim=0), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=0)
     
@@ -344,6 +344,7 @@ class VoxelNeXtHead(nn.Module):
             topk_kp = topk_idx + topk_reg
 
             # Compute the weighted average
+            topk_hm = topk_hm.unsqueeze(1)
             kp = torch.sum(topk_kp * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) # Add 1e-6 to avoid division by zero
             keypoints.append(kp.unsqueeze(0))
 
