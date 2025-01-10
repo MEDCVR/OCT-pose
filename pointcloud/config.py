@@ -102,14 +102,14 @@ class BaseConfig(LocalConfig):
 
     save_checkpoint: bool = True
     checkpoint_dir: str = '/workspaces/pose/pointcloud/saved_models'
-    load_checkpoint: str = None # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
+    load_checkpoint: str = None #'/workspaces/pose/pointcloud/saved_models/VoxelNeXtMini/08-01-2025_23-01-57/VoxelNeXtMini_80.pth' # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
     checkpoint_interval: int = 20
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
 
     val_split: float = 0.1
-    weight_decay: float = 1e-3
+    weight_decay: float = 0 #1e-3
 
     # Preprocessing to make data more realistic
     remove_bright_voxels: bool = True and not is_data_real
