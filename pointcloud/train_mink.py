@@ -35,10 +35,10 @@ import pcloud_util as pc_util
 import lib.metrics as metr
 #from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
-from pointcloud.new_models.loss_funcs import VoxelNeXtLoss
+from pointcloud.new_models.loss_funcs import VoxelNeXtLoss, FocalMSELoss
 #from utils.vis_util import visualize_pcheatmap_tensor
 from easydict import EasyDict
-from pointcloud.new_models.VoxelNeXtMini2 import VoxelNeXtMini2
+from pointcloud.new_models.VoxelNeXtMini2 import VoxelNeXtMini2, VoxelNeXtMini3
 import spconv.pytorch as spconv
 
 ######################################################################################
@@ -456,9 +456,9 @@ if __name__ == '__main__':
     
     run = wandb.init(
         project="Minkowski-Pose-Estimation",
-        name=f"{'VoxelNeXtMini2'} {config.date_time}",
+        name=f"{'VoxelNeXtMini3 - Heatmap Train'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "Only two heads", "k=1 (training & inference)", "GradNorm", "loss_weights=(1, 1)"],
+        tags=["Real-Dataset"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -528,9 +528,10 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = metr.calc_errors_from_regr_kps
+    metrics_func = None # metr.calc_errors_from_regr_kps
     # Load the model
-    model = VoxelNeXtMini2(input_channels=1, num_keypoints=6, k=1)
+    model = VoxelNeXtMini3(input_channels=1, num_keypoints=6, k=1)
+    model.set_train_mode(train_mode='heatmap')
     model.train()
     model.to(config.device)
     
@@ -550,7 +551,7 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = VoxelNeXtLoss(gamma=10, weights=(1, 1))
+    criterion = FocalMSELoss(gamma=10) #VoxelNeXtLoss(gamma=10, weights=(1, 1))
     #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [100], gamma=0.2)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
