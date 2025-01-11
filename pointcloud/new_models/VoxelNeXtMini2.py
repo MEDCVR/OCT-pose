@@ -386,6 +386,34 @@ class VoxelNeXtHead(nn.Module):
 
         return torch.cat(keypoints)
     
+    def generate_pred_keypoints2(self, pred_dict, indices, K=20):
+        # Take the top 20 voxels and use weighted average
+        keypoints = []
+        heatmap = pred_dict['hm']
+        regression = pred_dict['reg']
+        for i in range(self.num_keypoints):
+            hm = heatmap[:, i].squeeze()
+            reg = regression[:, i*3:i*3+3]
+
+            # Get the top K voxels
+            topk_indices = torch.topk(hm, K, dim=0).indices
+            topk_reg = reg[topk_indices]
+            topk_hm = hm[topk_indices]
+            topk_idx = indices[topk_indices, 1:]
+
+            # Compute the absolute keypoint coordinate
+            topk_kp = topk_idx + topk_reg
+
+            if K > 1:
+                topk_hm = topk_hm.unsqueeze(1)
+
+            # Compute the weighted average
+            topk_hm = topk_hm.unsqueeze(1)
+            kp = torch.sum(topk_kp * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) # Add 1e-6 to avoid division by zero
+            keypoints.append(kp.unsqueeze(0))
+
+        return torch.cat(keypoints)
+    
     def convert_keypoints_to_orig_space(self, keypoints, spatial_shape, vol_shape_orig):
         return keypoints * torch.divide(vol_shape_orig, spatial_shape)[None, :]
 

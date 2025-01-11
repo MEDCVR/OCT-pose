@@ -4,7 +4,7 @@ import sys
 import time
 #sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-sys.path.append(os.path.abspath('/workspaces/pose'))
+#sys.path.append(os.path.abspath('/workspaces/pose'))
 from dataclasses import dataclass, asdict
 from functools import partial
 
