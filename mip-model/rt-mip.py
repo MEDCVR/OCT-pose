@@ -229,8 +229,6 @@ if __name__ == "__main__":
     blocks_per_grid_z = num_views
     blocks_per_grid = (int(blocks_per_grid_x), int(blocks_per_grid_y), int(blocks_per_grid_z))
 
-    # Start the timer
-    start_time = time.time()
 
     # Launch the CUDA kernel
     generate_all_mip_views_cuda[blocks_per_grid, threads_per_block](
@@ -247,14 +245,37 @@ if __name__ == "__main__":
 
     # Wait for the kernel to finish
     cuda.synchronize()
+    
+    # Start the timer after the warm-up
+    start_time = time.time()
+    for _ in range(5):
+        # Launch the CUDA kernel
+        generate_all_mip_views_cuda[blocks_per_grid, threads_per_block](
+            volume_gpu,
+            scaling,
+            R_matrices_gpu,
+            inv_cam_gpu,
+            camera_positions_gpu,
+            box_min_gpu,
+            box_max_gpu,
+            all_mip_images_gpu,
+            0.5
+        )
 
+    # Wait for the kernel to finish
+    cuda.synchronize()
+    
     # Retrieve the MIP images from the GPU
     all_mip_images = all_mip_images_gpu.copy_to_host()
 
     # End the timer
     end_time = time.time()
+    
+    total_time = end_time - start_time
+    avg_time = total_time/5
 
-    print("Total rendering time for all views (GPU): {:.2f}s".format(end_time - start_time))
+    print("Average rendering time for all views (GPU): {:.2f}s".format(avg_time))
+
 
     # Display the generated MIP images
     num_rows = 10  # You can adjust these based on what you need
