@@ -16,7 +16,7 @@ class Trainer():
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
-        self.grad_norm = GradNormLoss(num_losses=2)
+        self.grad_norm = GradNormLoss(num_losses=2, alpha=1)
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run

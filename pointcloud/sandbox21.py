@@ -47,6 +47,7 @@ def transform_voxelnext_spconv(volume, keypoints, volume_path, config, augmentat
 class Config(BaseConfig):
     pass
 
+'''
 config = Config()
 
 vol_path = '/workspaces/pose/Data/pose-estimation/data/July 2/occlusion+ofv/1_preview.npy'
@@ -82,3 +83,5 @@ loss = criterion(input_hm, input_reg, target_hm, target_reg)
 #loss = criterion2(keypoints, target)
 
 print(loss)
+'''
+
