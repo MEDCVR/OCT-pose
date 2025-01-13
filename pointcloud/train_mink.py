@@ -454,16 +454,16 @@ if __name__ == '__main__':
 
     # Uncomment below if you would like to use wandb (I don't know how to set this up)
     
-    run = wandb.init(
-        project="Minkowski-Pose-Estimation",
-        name=f"{'VoxelNeXtMini3 - Heatmap Train'} {config.date_time}",
-        config=asdict(config),
-        tags=["Real-Dataset"],
-        mode="online" if config.logging_enabled else "disabled",
-    )
+    #run = wandb.init(
+    #    project="Minkowski-Pose-Estimation",
+    #    name=f"{'VoxelNeXtMini3 - Heatmap Train'} {config.date_time}",
+    #    config=asdict(config),
+    #    tags=["Real-Dataset"],
+    #    mode="online" if config.logging_enabled else "disabled",
+    #)
 
     
-    #run = None
+    run = None
     #######################################################################################
     # Data, transform, dataset and loader
 

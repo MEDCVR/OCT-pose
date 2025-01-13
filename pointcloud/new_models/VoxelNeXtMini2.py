@@ -478,10 +478,16 @@ class VoxelNeXtHead2(nn.Module):
         )
         self.hm_head[-1].bias.data.fill_(init_bias)
         self.reg_head = spconv.SparseSequential(
-                    spconv.SubMConv3d(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
-                    nn.BatchNorm1d(input_channels),
+                    spconv.SubMConv3d(input_channels, 128, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(128),
                     nn.ReLU(),
-                    spconv.SubMConv3d(input_channels, num_keypoints*3, 1, bias=True, indice_key='reg'+'out')
+                    spconv.SubMConv3d(128, 64, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(64),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(64, 32, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(32),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(32, num_keypoints*3, 1, bias=True, indice_key='reg'+'out')
         )
         for m in self.reg_head.modules():
             if isinstance(m, spconv.SubMConv3d):
