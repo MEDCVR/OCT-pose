@@ -253,7 +253,19 @@ class SeparateHead(nn.Module):
             ret_dict[cur_name] = self.__getattr__(cur_name)(x).features
 
         return ret_dict
-    
+
+def draw_gaussian_to_heatmap_voxels(heatmap, indices, center, radius):
+    distances = ((indices - center.unsqueeze(0))**2).sum(-1)
+
+    diameter = 2 * radius + 1
+    sigma = diameter / 6
+    masked_gaussian = torch.exp(- distances / (2 * sigma * sigma))
+
+    heatmap = heatmap.squeeze()
+    masked_gaussian = masked_gaussian.squeeze()
+    torch.max(heatmap, masked_gaussian, out=heatmap)
+
+    return heatmap.unsqueeze(1)
 
 class VoxelNeXtHead(nn.Module):
 
@@ -279,20 +291,6 @@ class VoxelNeXtHead(nn.Module):
         self.k = k
         self.all_kps_target = assign_all_kps_to_target
 
-    def draw_gaussian_to_heatmap_voxels(self, heatmap, indices, center, radius):
-        distances = ((indices - center.unsqueeze(0))**2).sum(-1)
-
-        diameter = 2 * radius + 1
-        sigma = diameter / 6
-        masked_gaussian = torch.exp(- distances / (2 * sigma * sigma))
-
-        heatmap = heatmap.squeeze()
-        masked_gaussian = masked_gaussian.squeeze()
-        torch.max(heatmap, masked_gaussian, out=heatmap)
-
-        return heatmap.unsqueeze(1)
-
-
     def assign_targets(self, pred_dicts, gt_keypoints, indices, spatial_shape, vol_shape_orig):
         # This function returns predictions and ground truth for keypoints and heatmaps respectively, 
         # in a tensor format
@@ -315,7 +313,7 @@ class VoxelNeXtHead(nn.Module):
             distances = torch.norm(indices[:, 1:] - center, dim=1)
             closest_vox_idx = torch.argmin(distances, dim=0)
             # Generate the target heatmap
-            hm_target = self.draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], indices[closest_vox_idx, 1:], 7)
+            hm_target = draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], indices[closest_vox_idx, 1:], 7)
             target_hms.append(hm_target)
             pred_hms.append(pred_dict['hm'])
             
@@ -453,6 +451,173 @@ class VoxelNeXtMini2(nn.Module):
 
         self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels).cuda()
         self.head = VoxelNeXtHead(num_keypoints, sep_head_dict, k, assign_all_kps_to_target).cuda()
+
+    def forward(self, x, vol_shape, gt_keypoints=None):
+        
+        x = self.backbone(x)
+
+        x = self.head(x, vol_shape, gt_keypoints)
+        
+        return x
+    
+
+class VoxelNeXtHead2(nn.Module):
+
+    def __init__(self, num_keypoints, k=1):
+        super().__init__()
+
+        input_channels = 256
+        kernel_size = 3
+        use_bias = False
+        init_bias=-2.19
+        self.hm_head = spconv.SparseSequential(
+                    spconv.SubMConv3d(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='hm'),
+                    nn.BatchNorm1d(input_channels),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(input_channels, num_keypoints, 1, bias=True, indice_key='hm'+'out')
+        )
+        self.hm_head[-1].bias.data.fill_(init_bias)
+        self.reg_head = spconv.SparseSequential(
+                    spconv.SubMConv3d(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(input_channels),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(input_channels, num_keypoints*3, 1, bias=True, indice_key='reg'+'out')
+        )
+        for m in self.reg_head.modules():
+            if isinstance(m, spconv.SubMConv3d):
+                kaiming_normal_(m.weight.data)
+                if hasattr(m, "bias") and m.bias is not None:
+                    nn.init.constant_(m.bias, 0)
+
+        self.num_keypoints = num_keypoints
+        self.k = k
+        self.train_mode = 'regression'
+
+    def set_train_mode(self, train_mode='heatmap'):
+        if train_mode == 'heatmap':
+            for param in self.reg_head.parameters():
+                param.requires_grad = False
+        else:
+            for param in self.hm_head.parameters():
+                param.requires_grad = False
+
+        self.train_mode = train_mode
+
+    def assign_target_heatmaps(self, gt_keypoints, indices, spatial_shape, vol_shape_orig):
+        # This function returns predictions and ground truth for keypoints and heatmaps respectively, 
+        # in a tensor format
+        m = indices.shape[0]
+        target_hms = []
+        gt_keypoints = gt_keypoints.squeeze()
+
+        for i in range(self.num_keypoints):
+            gt_keypoint = gt_keypoints[i]
+            hm_target = gt_keypoints.new_zeros((m, 1))
+
+            # Convert center (gt keypoint location) to voxel space
+            center = gt_keypoint * torch.divide(spatial_shape, vol_shape_orig)
+            distances = torch.norm(indices[:, 1:] - center, dim=1)
+            closest_vox_idx = torch.argmin(distances, dim=0)
+            # Generate the target heatmap
+            hm_target = draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], indices[closest_vox_idx, 1:], 5)
+            target_hms.append(hm_target)
+
+        return torch.cat(target_hms, dim=1)
+    
+    def assign_target_keypoints(self, pred_keypoints, pred_heatmap, gt_keypoints, indices, spatial_shape, vol_shape_orig):
+        # This function returns predictions and ground truth for keypoints and heatmaps respectively, 
+        # in a tensor format
+        m = indices.shape[0]
+        target_kps = []
+        pred_kps = []
+
+        gt_keypoints = gt_keypoints.squeeze()
+
+        k = self.k #np.random.randint(1, 40)
+        for i in range(self.num_keypoints):
+            gt_keypoint = gt_keypoints[i]
+            
+            # Convert center (gt keypoint location) to voxel space
+            center = gt_keypoint * torch.divide(spatial_shape, vol_shape_orig)
+            
+            # Generate the target regression (only select the closest voxel to the center)
+            topk_indices = torch.topk(pred_heatmap[:, i], k, dim=0).indices
+            topk_indices = topk_indices.squeeze()
+            target_kp = center - indices[topk_indices, 1:]
+            target_kps.append(target_kp)
+            predictions = pred_keypoints[:, i*3:i*3+3]
+            if k == 1:
+                pred_kps.append(predictions[topk_indices].unsqueeze(0))
+            else:
+                pred_kps.append(predictions[topk_indices])
+
+        return torch.cat(pred_kps, dim=0), torch.cat(target_kps, dim=0)
+    
+    def generate_pred_keypoints(self, heatmap, regression, indices, K=20):
+        # Take the top 20 voxels and use weighted average
+        keypoints = []
+        for i in range(self.num_keypoints):
+            hm = heatmap[:, i].squeeze()
+            reg = regression[:, i*3:i*3+3]
+
+            # Get the top K voxels
+            topk_indices = torch.topk(hm, K, dim=0).indices
+            topk_reg = reg[topk_indices]
+            topk_hm = hm[topk_indices]
+            topk_idx = indices[topk_indices, 1:]
+
+            # Compute the absolute keypoint coordinate
+            topk_kp = topk_idx + topk_reg
+
+            if K > 1:
+                topk_hm = topk_hm.unsqueeze(1)
+
+            # Compute the weighted average
+            kp = torch.sum(topk_kp * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) # Add 1e-6 to avoid division by zero
+            keypoints.append(kp.unsqueeze(0))
+
+        return torch.cat(keypoints)
+    
+    def convert_keypoints_to_orig_space(self, keypoints, spatial_shape, vol_shape_orig):
+        return keypoints * torch.divide(vol_shape_orig, spatial_shape)[None, :]
+
+    def forward(self, x, vol_shape_orig, gt_keypoints=None):
+
+        indices = x.indices
+        spatial_shape = torch.tensor(x.spatial_shape, dtype=torch.int32).to(x.features.device)  
+        if self.training:
+            assert gt_keypoints is not None, "Ground truth keypoints must be provided for training" 
+            if self.train_mode == 'heatmap':
+                heatmap_pred = self.hm_head(x).features
+                heatmap_target = self.assign_target_heatmaps(gt_keypoints, indices, spatial_shape, vol_shape_orig)
+                return heatmap_pred, heatmap_target
+            else:
+                heatmap_pred = self.hm_head(x).features
+                keypoints_pred = self.reg_head(x).features
+                keypoints_pred, keypoints_target = self.assign_target_keypoints(keypoints_pred, heatmap_pred, gt_keypoints, indices, spatial_shape, vol_shape_orig) 
+                return keypoints_pred, keypoints_target
+        else:
+            heatmap = self.hm_head(x).features
+            if self.train_mode == 'heatmap':
+                heatmap_target = self.assign_target_heatmaps(gt_keypoints, indices, spatial_shape, vol_shape_orig)
+                return heatmap, heatmap_target
+            else:
+                keypoints = self.reg_head(x).features
+                keypoints_feat = self.generate_pred_keypoints(heatmap, keypoints, indices, K=self.k)
+                keypoints = self.convert_keypoints_to_orig_space(keypoints_feat, spatial_shape, vol_shape_orig)
+            return keypoints, gt_keypoints
+        
+
+class VoxelNeXtMini3(nn.Module):
+
+    def __init__(self, input_channels, num_keypoints, k=1):
+        super().__init__()
+
+        self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels).cuda()
+        self.head = VoxelNeXtHead2(num_keypoints, k).cuda()
+
+    def set_train_mode(self, train_mode='heatmap'):
+        self.head.set_train_mode(train_mode)
 
     def forward(self, x, vol_shape, gt_keypoints=None):
         

@@ -92,7 +92,7 @@ class BaseConfig(LocalConfig):
     
     label_root: str = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all'
 
-    output_dir = '/home/erik-fredin/code-libs/pose/pointcloud/output' #'/workspaces/pose/pointcloud/output'
+    output_dir = '/workspaces/pose/pointcloud/output'
 
     # For sim data
     sim_data_dir = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\CAD Data\\Train Data2'
@@ -101,9 +101,9 @@ class BaseConfig(LocalConfig):
     size_mm = np.array([17.42624, 10.8288, 26.136])
 
     save_checkpoint: bool = True
-    checkpoint_dir: str = '/media/erik-fredin/Microl SSD/saved_models' #'/workspaces/pose/pointcloud/saved_models'
-    load_checkpoint: str = None # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
-    checkpoint_interval: int = 20
+    checkpoint_dir: str = '/workspaces/pose/pointcloud/saved_models'
+    load_checkpoint: str = None #'/workspaces/pose/pointcloud/saved_models/VoxelNeXtMini/08-01-2025_23-01-57/VoxelNeXtMini_80.pth' # 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\pointcloud\\saved_models\\MedNeXt\\21-11-2024_14-29-57\\MedNeXt_260.pth'
+    checkpoint_interval: int = 10
 
     # ./checkpoints/26-04-2024_17-23-15/epoch19.pth
     # ./checkpoints/keypoints-157x164x277/epoch14.pth
