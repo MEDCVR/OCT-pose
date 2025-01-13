@@ -142,7 +142,7 @@ class Trainer():
         hm_loss_tot = hm_loss_tot/counter
         reg_loss_tot = reg_loss_tot/counter
         if self.check_outputs:
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss, reg_loss
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter #, hm_loss, reg_loss
         else:
             return valid_loss
 
@@ -153,7 +153,7 @@ class Trainer():
             checkpoint = torch.load(self.config.load_checkpoint )
             self.model.load_state_dict(checkpoint['model_state_dict'])
             self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = checkpoint['epoch']
+            epoch_start = 0 #checkpoint['epoch']
             self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
@@ -178,7 +178,7 @@ class Trainer():
             
             train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, a1_err, a2_err, hm_loss_val, reg_loss_val = self.__validate(valid_loader, valid_data)
+                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
                 #rx.append(rx_err)
                 #ry.append(ry_err)

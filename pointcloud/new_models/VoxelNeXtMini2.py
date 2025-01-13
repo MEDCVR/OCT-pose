@@ -531,7 +531,7 @@ class VoxelNeXtHead2(nn.Module):
 
         gt_keypoints = gt_keypoints.squeeze()
 
-        k = self.k #np.random.randint(1, 40)
+        k = np.random.randint(1, 40)
         for i in range(self.num_keypoints):
             gt_keypoint = gt_keypoints[i]
             
@@ -616,6 +616,10 @@ class VoxelNeXtMini3(nn.Module):
 
     def set_train_mode(self, train_mode='heatmap'):
         self.head.set_train_mode(train_mode)
+
+        if not train_mode == 'heatmap':
+            for param in self.backbone.parameters():
+                param.requires_grad = False
 
     def forward(self, x, vol_shape, gt_keypoints=None):
         

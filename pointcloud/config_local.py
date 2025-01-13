@@ -26,11 +26,11 @@ class RegressOutput(Enum):
 class LocalConfig:
     is_local_dev: bool = True
 
-    data_root: str = '/media/erik-fredin/Microl SSD/pose-estimation/data' # "/workspaces/pose/Data/pose-estimation/data"
+    data_root: str = "/workspaces/pose/Data/pose-estimation/data" # '/media/erik-fredin/Microl SSD/pose-estimation/data' # 
     synthetic = False # Set to true if using synthetic data generated using augmentation_framework.py
 
     batch_size: int = 1
-    epochs_num: int = 70
+    epochs_num: int = 151
     learning_rate: float = 5e-5
 
     # Select the model you'd like to train here. 
