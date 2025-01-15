@@ -171,14 +171,15 @@ class VoxelNeXtLoss(nn.Module):
     def __init__(self, gamma = 10, l1_beta = 0.05, weights = (1, 1), reduction='mean'):
         super().__init__()
 
-        self.focal_loss = FocalMSELoss(gamma = gamma)
-        self.smoot_l1 = nn.SmoothL1Loss(reduction = reduction, beta=l1_beta)
+        #self.focal_loss = FocalMSELoss(gamma = gamma)
+        #self.smoot_l1 = nn.SmoothL1Loss(reduction = reduction, beta=l1_beta)
+        self.mse = torch.nn.MSELoss(reduction=reduction)
         self.weights = weights
 
     def forward(self, input_hm, input_reg, target_hm, target_reg):
 
-        hm_loss = self.focal_loss(input_hm, target_hm)
-        reg_loss = self.smoot_l1(input_reg, target_reg)
+        hm_loss = self.mse(input_hm, target_hm)
+        reg_loss = self.mse(input_reg, target_reg)
 
         total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss
 

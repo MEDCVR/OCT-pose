@@ -301,7 +301,7 @@ class VoxelNeXtHead(nn.Module):
         pred_hms = []
         gt_keypoints = gt_keypoints.squeeze()
 
-        k = np.random.randint(1, 30)
+        k = np.random.randint(1, 40)
         for i in range(self.num_keypoints):
             gt_keypoint = gt_keypoints[i]
             hm_target = gt_keypoints.new_zeros((m, 1))

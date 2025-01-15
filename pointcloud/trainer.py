@@ -16,7 +16,7 @@ class Trainer():
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
-        self.grad_norm = GradNormLoss(num_losses=2, alpha=1)
+        self.grad_norm = GradNormLoss(num_losses=2, alpha=3)
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run
@@ -51,16 +51,18 @@ class Trainer():
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
-                with torch.amp.autocast(enabled=True, device_type='cuda'):
-                    output, target_m = self.model(input, vol_shape, target)               
+                with torch.amp.autocast(enabled=True, device_type='cuda'):     
+                    input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)
+                    loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
                 
-                loss = self.criterion(output, target_m)
-                #loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
+                #output, target_m = self.model(input, vol_shape, target) 
+                #loss = self.criterion(output, target_m)
+                    
                 train_running_loss += loss.detach().item()
-                #hm_loss_tot += hm_loss.detach().item()
-                #reg_loss_tot += reg_loss.detach().item()
+                hm_loss_tot += hm_loss.detach().item()
+                reg_loss_tot += reg_loss.detach().item()
                 
-                #gradnorm_loss = self.grad_norm([hm_loss, reg_loss], i)
+                gradnorm_loss = self.grad_norm([hm_loss, reg_loss], i)
                 # 1) Backprop from lossA alone
                 '''
                 self.optimizer.zero_grad()
@@ -87,7 +89,7 @@ class Trainer():
 
                 #loss.backward()
                 #self.optimizer.step()
-                scaler.scale(loss).backward()
+                scaler.scale(gradnorm_loss).backward()
                 scaler.unscale_(self.optimizer)
                 clip_grad_norm_(self.model.parameters(), 10)
                 scaler.step(self.optimizer)
@@ -119,14 +121,14 @@ class Trainer():
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
 
-                #outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
-                outputs, target = self.model(input, vol_shape, target)
+                outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
+                #outputs, target = self.model(input, vol_shape, target)
                 #outputs = outputs.F
-                #loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
-                loss = self.criterion(outputs, target)
+                loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
+                #loss = self.criterion(outputs, target)
                 valid_running_loss += loss.detach().item()
-                #hm_loss_tot += hm_loss.detach().item()
-                #reg_loss_tot += reg_loss.detach().item()
+                hm_loss_tot += hm_loss.detach().item()
+                reg_loss_tot += reg_loss.detach().item()
 
                 if self.check_outputs:
                     #theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
@@ -142,7 +144,7 @@ class Trainer():
         hm_loss_tot = hm_loss_tot/counter
         reg_loss_tot = reg_loss_tot/counter
         if self.check_outputs:
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss, reg_loss
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss_tot, reg_loss_tot
         else:
             return valid_loss
 
@@ -177,6 +179,7 @@ class Trainer():
             print(f"Epoch {epoch+1} of {self.config.epochs_num}")
             
             train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
+            #train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
                 val_epoch_loss, d_err, a1_err, a2_err, hm_loss_val, reg_loss_val = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
@@ -185,29 +188,29 @@ class Trainer():
                 #rz.append(rz_err)
                 wrist_angles.append(a1_err)
                 finger_angles.append(a2_err)
-                #hm_losses.append(hm_loss_train)
-                #reg_losses.append(reg_loss_train)
+                hm_losses.append(hm_loss_train)
+                reg_losses.append(reg_loss_train)
             else:
                 val_epoch_loss = self.__validate(valid_loader, valid_data)
             
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
             print(f"Train Loss: {train_epoch_loss:.12f}")
-            #print(f"HM Loss: {hm_loss_train:.12f}")
-            #print(f"Reg Loss: {reg_loss_train:.12f}")
+            print(f"HM Loss: {hm_loss_train:.12f}")
+            print(f"Reg Loss: {reg_loss_train:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
                 if self.wandb_run is not None:
                     self.wandb_run.log({
                         f"train/loss": train_epoch_loss,
-                        #f"train/hm_loss" : hm_loss_train,
-                        #f"train/reg_loss" : reg_loss_train,
+                        f"train/hm_loss" : hm_loss_train,
+                        f"train/reg_loss" : reg_loss_train,
                         f"val/loss": val_epoch_loss,
                         f"val/pos_error_mm": d_err,
                         f"val/theta1_avg_error": a1_err,
                         f"val/theta2_avg_error": a2_err,
-                        #f"val/hm_loss": hm_loss_val,
-                        #f"val/reg_loss": reg_loss_val
+                        f"val/hm_loss": hm_loss_val,
+                        f"val/reg_loss": reg_loss_val
                     })
                 print('Keypoint Distance Error:', d_err, 'mm')
                 #print('Rx Error:', rx_err, 'degrees')
