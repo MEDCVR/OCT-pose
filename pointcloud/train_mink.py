@@ -4,7 +4,7 @@ import sys
 import time
 #sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-#sys.path.append(os.path.abspath('/workspaces/pose'))
+sys.path.append(os.path.abspath('/workspaces/pose'))
 from dataclasses import dataclass, asdict
 from functools import partial
 
@@ -35,10 +35,10 @@ import pcloud_util as pc_util
 import lib.metrics as metr
 #from utils.napari_visualization_test import visualize_in_napari
 from lib.metrics import angle_between_direction_vecs, calc_errors_link_reg
-from pointcloud.new_models.loss_funcs import VoxelNeXtLoss, FocalMSELoss
+from pointcloud.new_models.loss_funcs import VoxelNeXtLoss, FocalMSELoss, FocalLossSparse
 #from utils.vis_util import visualize_pcheatmap_tensor
 from easydict import EasyDict
-from pointcloud.new_models.VoxelNeXtMini2 import VoxelNeXtMini2, VoxelNeXtMini3
+from pointcloud.new_models.VoxelNeXtFullSep import VoxelNeXtMini3
 import spconv.pytorch as spconv
 
 ######################################################################################
@@ -456,9 +456,9 @@ if __name__ == '__main__':
     
     run = wandb.init(
         project="Minkowski-Pose-Estimation",
-        name=f"{'VoxelNeXtMini3 - End-to-end'} {config.date_time}",
+        name=f"{'VoxelNeXtMini3 - Heatmap Train'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "MSE Loss for both HM and Reg"],
+        tags=["Real-Dataset", "FocalMSELoss(gamma=10)", "Full Sep Heads"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -551,7 +551,7 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     #criterion = pc_util.pcheatmap_loss
-    criterion = VoxelNeXtLoss(gamma=1, weights=(1, 2))
+    criterion = FocalMSELoss(gamma=10) #torch.nn.SmoothL1Loss(beta=0.08) #VoxelNeXtLoss(gamma=10, weights=(1, 1))
     #print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, [100], gamma=0.2)
     trainer = Trainer(config, model, optimizer, criterion, config.size_mm, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)

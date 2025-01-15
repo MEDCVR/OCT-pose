@@ -45,3 +45,21 @@ def load_backbone_weights(model, model_path):
         model.state_dict()[key].copy_(saved_state_dict[save_key])
 
     return model
+
+def load_backbone_weights2(model, model_path):
+    '''Loads the pretrained weights for the feature extractor only.
+        Used for MedNet3D and MedNet3D Modified. Note that the saved models
+        provided by the MedNet authors only provide weights for the backbone, 
+        and not any deconv layers, making it easy to loop through these. 
+    '''
+    saved_model = torch.load(model_path)
+    
+    saved_state_dict = saved_model['model_state_dict']
+
+    for save_key in saved_state_dict:
+        
+        key = save_key.replace('module.', '') 
+        if 'head.reg_head' not in key:
+            model.state_dict()[key].copy_(saved_state_dict[save_key])
+
+    return model

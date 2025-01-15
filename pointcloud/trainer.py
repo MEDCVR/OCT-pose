@@ -8,6 +8,7 @@ import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
 from pointcloud.new_models.loss_funcs import GradNormLoss
+from pointcloud.util import load_backbone_weights2
 
 class Trainer():
 
@@ -51,13 +52,11 @@ class Trainer():
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
-                with torch.amp.autocast(enabled=True, device_type='cuda'):     
-                    input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)
-                    loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
-                
-                #output, target_m = self.model(input, vol_shape, target) 
-                #loss = self.criterion(output, target_m)
-                    
+                with torch.amp.autocast(enabled=True, device_type='cuda'):
+                    output, target_m = self.model(input, vol_shape, target)               
+                    loss = self.criterion(output, target_m)
+
+                #loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
                 train_running_loss += loss.detach().item()
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
@@ -91,7 +90,7 @@ class Trainer():
                 #self.optimizer.step()
                 scaler.scale(gradnorm_loss).backward()
                 scaler.unscale_(self.optimizer)
-                clip_grad_norm_(self.model.parameters(), 10)
+                clip_grad_norm_(self.model.parameters(), 35)
                 scaler.step(self.optimizer)
                 scaler.update()
 
@@ -121,14 +120,14 @@ class Trainer():
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
 
-                outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
-                #outputs, target = self.model(input, vol_shape, target)
+                #outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
+                outputs, target_m = self.model(input, vol_shape, target)
                 #outputs = outputs.F
-                loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
-                #loss = self.criterion(outputs, target)
+                #loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
+                loss = self.criterion(outputs, target_m)
                 valid_running_loss += loss.detach().item()
-                hm_loss_tot += hm_loss.detach().item()
-                reg_loss_tot += reg_loss.detach().item()
+                #hm_loss_tot += hm_loss.detach().item()
+                #reg_loss_tot += reg_loss.detach().item()
 
                 if self.check_outputs:
                     #theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
@@ -144,7 +143,7 @@ class Trainer():
         hm_loss_tot = hm_loss_tot/counter
         reg_loss_tot = reg_loss_tot/counter
         if self.check_outputs:
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss_tot, reg_loss_tot
+            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter #, hm_loss, reg_loss
         else:
             return valid_loss
 
@@ -152,6 +151,7 @@ class Trainer():
     def train(self, train_loader, train_data, valid_loader, valid_data, savename):
         print('Initializing training...')
         if self.config.load_checkpoint is not None:
+            #self.model = load_backbone_weights2(self.model, self.config.load_checkpoint)
             checkpoint = torch.load(self.config.load_checkpoint )
             self.model.load_state_dict(checkpoint['model_state_dict'])
             self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
@@ -181,7 +181,7 @@ class Trainer():
             train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
             #train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, a1_err, a2_err, hm_loss_val, reg_loss_val = self.__validate(valid_loader, valid_data)
+                val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
                 distances.append(d_err)
                 #rx.append(rx_err)
                 #ry.append(ry_err)
