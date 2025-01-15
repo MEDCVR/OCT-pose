@@ -461,6 +461,31 @@ class VoxelNeXtMini2(nn.Module):
         return x
     
 
+def find_points_within_range(points : torch.tensor, center : torch.tensor, ranges : torch.tensor):
+    """
+    Find all points within a specified 3D range from a center point.
+
+    Args:
+        points (torch.Tensor): A tensor of shape (N, 3) representing the 3D points.
+        center (torch.Tensor): A tensor of shape (3,) representing the center point.
+        ranges (tuple): A tuple (rx, ry, rz) specifying the range in x, y, and z directions.
+
+    Returns:
+        torch.Tensor: Indices of the points within the specified range.
+    """
+    # Compute the absolute differences along each axis
+    distances = torch.abs(points - center)
+
+    # Check if the points are within the specified range for each axis
+    within_range = (distances[:, 0] <= ranges[0]) & \
+                   (distances[:, 1] <= ranges[1]) & \
+                   (distances[:, 2] <= ranges[2])
+
+    # Get the indices of points that satisfy the condition
+    indices = torch.nonzero(within_range, as_tuple=True)[0]
+
+    return indices
+
 class VoxelNeXtHead2(nn.Module):
 
     def __init__(self, num_keypoints, k=1):
