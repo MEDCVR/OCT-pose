@@ -277,11 +277,11 @@ class VoxelNeXtHead(nn.Module):
                 #'hm': {'out_channels': num_keypoints, 'num_conv': 2},
                 #'reg': {'out_channels': 3*num_keypoints, 'num_conv': 2}
                 'hm': {'out_channels': 1, 'num_conv': 2},
-                'reg': {'out_channels': 3, 'num_conv': 2}
+                'reg': {'out_channels': 3, 'num_conv': 4}
             }
 
         # Try working with seperate heads for each class for now, and see results
-        self.heads_list = []
+        self.heads_list = nn.ModuleList()
         for i in range(num_keypoints):
             head = SeparateHead(256, sep_head_dict, kernel_size=3)
             self.heads_list.append(head)
@@ -486,6 +486,31 @@ def find_points_within_range(points : torch.tensor, center : torch.tensor, range
 
     return indices
 
+class RegHead(nn.Module):
+    def __init__(self, input_channels, kernel_size, use_bias):
+        super().__init__()
+        self.reg_head = spconv.SparseSequential(
+                    spconv.SubMConv3d(input_channels, 128, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(128),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(128, 64, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(64),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(64, 32, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
+                    nn.BatchNorm1d(32),
+                    nn.ReLU(),
+                    spconv.SubMConv3d(32, 3, 1, bias=True, indice_key='reg'+'out')
+        )
+        for m in self.reg_head.modules():
+            if isinstance(m, spconv.SubMConv3d):
+                kaiming_normal_(m.weight.data)
+                if hasattr(m, "bias") and m.bias is not None:
+                    nn.init.constant_(m.bias, 0)
+
+    def forward(self, x):
+        return self.reg_head(x).features
+
+
 class VoxelNeXtHead2(nn.Module):
 
     def __init__(self, num_keypoints, k=1):
@@ -502,23 +527,11 @@ class VoxelNeXtHead2(nn.Module):
                     spconv.SubMConv3d(input_channels, num_keypoints, 1, bias=True, indice_key='hm'+'out')
         )
         self.hm_head[-1].bias.data.fill_(init_bias)
-        self.reg_head = spconv.SparseSequential(
-                    spconv.SubMConv3d(input_channels, 128, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
-                    nn.BatchNorm1d(128),
-                    nn.ReLU(),
-                    spconv.SubMConv3d(128, 64, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
-                    nn.BatchNorm1d(64),
-                    nn.ReLU(),
-                    spconv.SubMConv3d(64, 32, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key='reg'),
-                    nn.BatchNorm1d(32),
-                    nn.ReLU(),
-                    spconv.SubMConv3d(32, num_keypoints*3, 1, bias=True, indice_key='reg'+'out')
-        )
-        for m in self.reg_head.modules():
-            if isinstance(m, spconv.SubMConv3d):
-                kaiming_normal_(m.weight.data)
-                if hasattr(m, "bias") and m.bias is not None:
-                    nn.init.constant_(m.bias, 0)
+        
+        self.reg_heads = nn.ModuleList()
+        for i in range(num_keypoints):
+            reg_head = RegHead(256, kernel_size, use_bias)
+            self.reg_heads.append(reg_head)
 
         self.num_keypoints = num_keypoints
         self.k = k
@@ -526,8 +539,9 @@ class VoxelNeXtHead2(nn.Module):
 
     def set_train_mode(self, train_mode='heatmap'):
         if train_mode == 'heatmap':
-            for param in self.reg_head.parameters():
-                param.requires_grad = False
+            for reg_head in self.reg_heads:
+                for param in reg_head.parameters():
+                    param.requires_grad = False
         else:
             for param in self.hm_head.parameters():
                 param.requires_grad = False
@@ -576,7 +590,8 @@ class VoxelNeXtHead2(nn.Module):
             topk_indices = topk_indices.squeeze()
             target_kp = center - indices[topk_indices, 1:]
             target_kps.append(target_kp)
-            predictions = pred_keypoints[:, i*3:i*3+3]
+            #predictions = pred_keypoints[:, i*3:i*3+3]
+            predictions = pred_keypoints[i]
             if k == 1:
                 pred_kps.append(predictions[topk_indices].unsqueeze(0))
             else:
@@ -589,7 +604,8 @@ class VoxelNeXtHead2(nn.Module):
         keypoints = []
         for i in range(self.num_keypoints):
             hm = heatmap[:, i].squeeze()
-            reg = regression[:, i*3:i*3+3]
+            #reg = regression[:, i*3:i*3+3]
+            reg = regression[i]
 
             # Get the top K voxels
             topk_indices = torch.topk(hm, K, dim=0).indices
@@ -624,8 +640,12 @@ class VoxelNeXtHead2(nn.Module):
                 return heatmap_pred, heatmap_target
             else:
                 heatmap_pred = self.hm_head(x).features
-                keypoints_pred = self.reg_head(x).features
-                keypoints_pred, keypoints_target = self.assign_target_keypoints(keypoints_pred, heatmap_pred, gt_keypoints, indices, spatial_shape, vol_shape_orig) 
+                #keypoints_pred = self.reg_head(x).features
+                reg_preds = []
+                for reg_head in self.reg_heads:
+                    reg_preds.append(reg_head(x))
+
+                keypoints_pred, keypoints_target = self.assign_target_keypoints(reg_preds, heatmap_pred, gt_keypoints, indices, spatial_shape, vol_shape_orig) 
                 return keypoints_pred, keypoints_target
         else:
             heatmap = self.hm_head(x).features
@@ -633,8 +653,10 @@ class VoxelNeXtHead2(nn.Module):
                 heatmap_target = self.assign_target_heatmaps(gt_keypoints, indices, spatial_shape, vol_shape_orig)
                 return heatmap, heatmap_target
             else:
-                keypoints = self.reg_head(x).features
-                keypoints_feat = self.generate_pred_keypoints(heatmap, keypoints, indices, K=self.k)
+                reg_preds = []
+                for reg_head in self.reg_heads:
+                    reg_preds.append(reg_head(x))
+                keypoints_feat = self.generate_pred_keypoints(heatmap, reg_preds, indices, K=self.k)
                 keypoints = self.convert_keypoints_to_orig_space(keypoints_feat, spatial_shape, vol_shape_orig)
             return keypoints, gt_keypoints
         

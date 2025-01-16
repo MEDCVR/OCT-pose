@@ -64,7 +64,7 @@ class VoxelNeXtHead2(nn.Module):
                 'reg': {'out_channels': 3, 'num_conv': 4}
             }
         
-        self.heads_list = []
+        self.heads_list = nn.ModuleList()
         for i in range(num_keypoints):
             head = SeparateHead(256, sep_head_dict, kernel_size=3)
             self.heads_list.append(head)
