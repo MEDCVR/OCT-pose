@@ -90,7 +90,7 @@ class Trainer():
                 #self.optimizer.step()
                 scaler.scale(loss).backward()
                 scaler.unscale_(self.optimizer)
-                clip_grad_norm_(self.model.parameters(), 35)
+                clip_grad_norm_(self.model.parameters(), 10)
                 scaler.step(self.optimizer)
                 scaler.update()
 
@@ -151,12 +151,12 @@ class Trainer():
     def train(self, train_loader, train_data, valid_loader, valid_data, savename):
         print('Initializing training...')
         if self.config.load_checkpoint is not None:
-            #self.model = load_backbone_weights2(self.model, self.config.load_checkpoint)
-            checkpoint = torch.load(self.config.load_checkpoint )
-            self.model.load_state_dict(checkpoint['model_state_dict'])
-            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = checkpoint['epoch']
-            self.criterion = checkpoint['loss']
+            self.model = load_backbone_weights2(self.model, self.config.load_checkpoint)
+            #checkpoint = torch.load(self.config.load_checkpoint )
+            #self.model.load_state_dict(checkpoint['model_state_dict'])
+            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = 0 #checkpoint['epoch']
+            #self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
 
