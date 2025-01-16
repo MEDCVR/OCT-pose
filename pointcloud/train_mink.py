@@ -458,7 +458,7 @@ if __name__ == '__main__':
         project="Minkowski-Pose-Estimation",
         name=f"{'VoxelNeXtMini3 - Heatmap Train'} {config.date_time}",
         config=asdict(config),
-        tags=["Real-Dataset", "FocalMSELoss(gamma=10)", "Full Sep Heads"],
+        tags=["Real-Dataset", "FocalMSELoss(gamma=10)", "Full Sep Heads", "No grad clipping"],
         mode="online" if config.logging_enabled else "disabled",
     )
 
@@ -528,10 +528,10 @@ if __name__ == '__main__':
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
-    metrics_func = metr.calc_errors_from_regr_kps
+    metrics_func = None #metr.calc_errors_from_regr_kps
     # Load the model
-    model = VoxelNeXtMini2(input_channels=1, num_keypoints=6, k=1)
-    #model.set_train_mode(train_mode='heatmap')
+    model = VoxelNeXtMini3(input_channels=1, num_keypoints=6, k=1)
+    model.set_train_mode(train_mode='heatmap')
     model.train()
     model.to(config.device)
     
