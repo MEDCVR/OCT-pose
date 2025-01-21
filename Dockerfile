@@ -49,6 +49,25 @@ RUN pip install spconv-cu118
 # Verify installation
 RUN python -c "import spconv; print(spconv.__version__)"
 
+####### Minkowski Engine install
+ENV TORCH_CUDA_ARCH_LIST="6.0 6.1 6.2 7.0 7.2 7.5 8.0 8.6"
+##############################################
+
+ENV TORCH_NVCC_FLAGS="-Xfatbin -compress-all"
+
+# Install dependencies
+RUN apt-get update
+RUN apt-get install -y git ninja-build cmake build-essential libopenblas-dev \
+    xterm xauth openssh-server tmux wget mate-desktop-environment-core
+
+RUN apt-get clean
+RUN rm -rf /var/lib/apt/lists/*
+RUN pip install torch==1.7.0
+ENV MAX_JOBS=2
+RUN git clone --recursive "https://github.com/NVIDIA/MinkowskiEngine"
+RUN cd MinkowskiEngine; python setup.py install --force_cuda --blas=openblas
+
+
 # Set the default working directory
 WORKDIR /home/code-libs/pose/
 ENV PYTHONPATH=/workspace/project
