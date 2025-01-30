@@ -7,8 +7,11 @@ from keypoints.keypoint_calculations import calc_targets_np
 from v2v_pose_net.src.v2v_util import extract_coord_from_output
 from math import acos, degrees
 #from utils.labels_util import convert_box_params_to_mm
-import pointcloud.pcloud_util as pc_util
 #from lib.data_transforms import pose_from_6Dangle_reg2
+from config_utils import EulerEstimation
+from utils import sparse_util as sp_util
+import utils.util as util
+from math import degrees as deg
 
 class MetricsCalcKeypoints:
     def __init__(self, wandb_run, coordinate_adjuster, mixed_loss_enabled, subset):
@@ -348,6 +351,15 @@ def calc_errs_regression(outputs, targets, size_mm):
 
 
 #####--------------------- Keypoints related metrics --------------------------------------
+def euler_angle_errors_from_kps(output, target):
+    '''Calculates euler angles for output and target respectively, and computes their error'''
+    
+    if len(target.shape) == 1:
+        output = output.reshape((-1, 3))
+        target = target.reshape((-1, 3))
+
+    # Calculate euler angles for output
+
 def get_keypoint_errors(output, target):
     # Calculate estimated position and joint angles
 
@@ -355,7 +367,6 @@ def get_keypoint_errors(output, target):
         output = output.reshape((-1, 3))
         target = target.reshape((-1, 3))
     
-
     # Calc average keypoint distance
     pos_err = np.linalg.norm(output - target, axis=1)
     pos_err = np.mean(pos_err)
@@ -423,7 +434,70 @@ def calc_errors_link_reg(outputs, metrics_dict):
 
     return theta1_err_total/b, theta2_err_total/b
 
-def calc_errors_from_regr_kps(outputs, metrics_dict):
+def calc_euler_extra_kps(kp1, kp2, kp1x, kp1y):
+    ### Calculates rx, ry, rz from extra keypoints
+
+    e_z = (kp2 - kp1) / np.linalg.norm(kp2 - kp1)
+    e_x = (kp1x - kp1) / np.linalg.norm(kp1x - kp1)
+    e_y = (kp1y - kp1) / np.linalg.norm(kp1y - kp1)
+
+    e_x, e_y, e_z = util.gram_schmidt(e_x, e_y, e_z)
+
+    # Ensure a deterministic coordinate frame
+    if e_z[2] < 0:
+        e_x, e_y, e_z = -e_x, -e_y, -e_z
+
+    R = np.concatenate((np.expand_dims(e_x, axis=1), np.expand_dims(e_y, axis=1), np.expand_dims(e_z, axis=1)), axis=1)
+    rx, ry, rz = util.rotation_matrix_to_euler(R) # Returns euler angles in degrees
+    rx, ry, rz = util.normalize_euler(rx, ry, rz)
+
+    if np.linalg.det(R)< 0:
+        ry = ry-180
+
+    return rx, ry, rz
+
+def calc_euler_kp_inference(keypoints):
+    ## Infers rx, ry, rz from "normal" keypoints
+    e1 = (keypoints[3, :] - keypoints[2, :])/np.linalg.norm(keypoints[3, :] - keypoints[2, :])
+    e2 = (keypoints[5, :] - keypoints[4, :])/np.linalg.norm(keypoints[5, :] - keypoints[4, :])
+    angle = angle_between_direction_vecs(e1, e2)
+    if round(angle, 0) == 0:
+        # Math here is stolen from: https://math.stackexchange.com/questions/1521128/given-a-line-and-a-point-in-3d-how-to-find-the-closest-point-on-the-line
+        # This stuff assumes that KP 4 is slightly "above" line formed by kp 3 and kp2 (which it <<should be>> with how we labelled this)
+        kp2 = keypoints[2, :] # Q
+        kp3 = keypoints[3, :] # R
+        kp4 = keypoints[4, :] # P
+        t = np.dot((kp3 - kp2), (kp2 - kp4))/np.dot((kp3 - kp2), (kp3 - kp2))
+        G = kp2 - t*(kp3 - kp2)
+
+        ey = (kp4 - G)/np.linalg.norm(kp4 - G)
+        ez = e1
+        ex = np.cross(ey, ez)
+
+    else:
+        ex = np.cross(e2, e1)
+        ex = ex / np.linalg.norm(ex)
+        ey = np.cross(ex, e1)
+        ey = ey / np.linalg.norm(ey)       
+        ez = e1
+
+    e_x, e_y, e_z = util.gram_schmidt(ex, ey, ez)
+
+    # Ensure a deterministic coordinate frame
+    if e_z[2] < 0:
+        e_x, e_y, e_z = -e_x, -e_y, -e_z
+
+    R = np.concatenate((np.expand_dims(e_x, axis=1), np.expand_dims(e_y, axis=1), np.expand_dims(e_z, axis=1)), axis=1)
+    rx, ry, rz = util.rotation_matrix_to_euler(R) # Returns euler angles in degrees
+    rx, ry, rz = util.normalize_euler(rx, ry, rz)
+
+    if np.linalg.det(R)< 0:
+        ry = ry-180
+
+    return rx, ry, rz
+
+
+def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     '''Calculate errors using keypoints'''
     # Detach stuff to numpy
     b = outputs.shape[0]
@@ -433,30 +507,48 @@ def calc_errors_from_regr_kps(outputs, metrics_dict):
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
+
+    rx_err = 0
+    ry_err = 0
+    rz_err = 0
     for i in range(b):
         keypoints_est_vox = outputs[i].reshape((-1, 3))
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[i, :, :])
+        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm[:6, :], keypoints_gt_mm[i, :6, :])
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
         theta2_err_total += theta2_err
 
-    return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
+        if config.estimate_euler_angles:
+            rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 7, :])
+            rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
+            rx_err += abs(rx_gt - rx_est)
+            ry_err += abs(ry_gt - ry_est)
+            rz_err += abs(rz_gt - rz_est)
+
+    if config.estimate_euler_angles:
+        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
+    else:
+        return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 
 
-def calc_error_from_heatmap(output, metrics_dict):
+def calc_error_from_heatmap(output, metrics_dict, config):
     '''Calculates errors for a (voxel based) heatmap'''
     output = output.detach().cpu().numpy()
     metrics_dict = detach_dict_to_numpy(metrics_dict)
     keypoints_gt_mm = metrics_dict['keypoints_mm']
     batch_size, kps, sx, sy, sz = output.shape
+    sigma = metrics_dict["sigma"] if batch_size==1 else metrics_dict["sigma"][0]
     
     pos_err_total = 0
     theta1_err_total = 0
     theta2_err_total = 0
+    rx_err = 0
+    ry_err = 0
+    rz_err = 0
     for b in range(batch_size):
-        keypoints_est_vox = pc_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=metrics_dict["sigma"])
+        keypoints_est_vox = sp_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=sigma)
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
         pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[b, :, :])
         # add to running total
@@ -464,7 +556,17 @@ def calc_error_from_heatmap(output, metrics_dict):
         theta1_err_total += theta1_err
         theta2_err_total += theta2_err
 
-    return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
+        if config.estimate_euler_angles:
+            rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[b, 2, :], keypoints_gt_mm[b, 3, :], keypoints_gt_mm[b, 6, :], keypoints_gt_mm[b, 7, :])
+            rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
+            rx_err += abs(rx_gt - rx_est)
+            ry_err += abs(ry_gt - ry_est)
+            rz_err += abs(rz_gt - rz_est)
+
+    if config.estimate_euler_angles:
+        return pos_err_total/batch_size, rx_err/batch_size, ry_err/batch_size, rz_err/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size
+    else:
+        return pos_err_total/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size 
 
 
 def calc_error_from_pcheatmap_kps(outputs, coordinates, metrics_dict):
@@ -511,7 +613,7 @@ def calc_error_from_regr_6D(output, metrics_dict):
     for b in range(batch_size):
         pose_est = output[b, :]
         pose_gt_mm = metrics_dict["pose_gt_mm"][b, :]
-        pose_est_mm = pc_util.pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
+        pose_est_mm = sp_util.pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
                                              metrics_dict["trans_pad"][b], metrics_dict["final_vol_shape"][b])
         pos_err += np.linalg.norm(pose_gt_mm[:3] - pose_est_mm[:3])
         rx_err += abs(pose_gt_mm[3] - pose_est_mm[3])
@@ -569,39 +671,3 @@ def calc_errs_from_6dof(outputs, target, mm2vox_ratio):
 
     return pos_err, ang_err, ja_err
 
-'''
-def calc_angles_and_pos_box_points(outputs, target, theta1_gt, theta2_gt, mm2vox_ratio):
-    """Calculates joint angles and position error for 8 bounding box points. Not really 
-        in use anymore, since we now use the unified bounding box. 
-    """
-    # Detach stuff to numpy
-    theta1_gt = theta1_gt.detach().cpu().numpy()
-    theta2_gt = theta2_gt.detach().cpu().numpy()
-    outputs = outputs.detach().cpu().numpy()
-    target = target.detach().cpu().numpy()
-    # Calculate estimated position and joint angles
-    num_batches = outputs.shape[0]
-    d_err = 0
-    theta1_err = 0
-    theta2_err = 0
-    for i in range(num_batches):
-        # Convert from voxels to mm
-        outputs_mm = convert_box_params_to_mm(outputs[i, :], mm2vox_ratio)
-        target_mm = convert_box_params_to_mm(target[i, :], mm2vox_ratio)
-        d_err += np.linalg.norm(outputs_mm[:3] - target_mm[:3])
-        r0 = outputs_mm[3:6] - outputs_mm[:3]
-        r1 = outputs_mm[9:12] - outputs_mm[6:9]
-        r2 = outputs_mm[15:18] - outputs_mm[12:15]
-        theta1 = degrees(acos(np.dot(r0, r1)/(np.linalg.norm(r0)*np.linalg.norm(r1))))
-        theta2 = degrees(acos(np.dot(r1, r2)/(np.linalg.norm(r1)*np.linalg.norm(r2))))
-        if theta1 > 90:
-            theta1 = 180 - theta1
-        theta1_err += abs(theta1 - theta1_gt[i])
-        theta2_err += abs(theta2 - theta2_gt[i])
-
-    theta1_err = theta1_err/num_batches
-    theta2_err = theta2_err/num_batches
-    d_err = d_err/num_batches
-
-    return d_err, theta1_err, theta2_err
-    '''

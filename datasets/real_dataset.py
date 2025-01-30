@@ -40,7 +40,8 @@ class RealDataset(Dataset):
                 labels = {"bbox0" : data_json["bbox0"],
                             "bbox1" : data_json["bbox1"],
                             "bbox2" : data_json["bbox2"],
-                            "vol_shape_orig" : data_json["volume_size"]
+                            "vol_shape_label" : data_json["volume_size"],
+                            "keypoints" : np.array(data_json["keypoints"])
                             }
             else:
                 keypoints = np.array(data_json["keypoints"])

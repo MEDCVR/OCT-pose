@@ -3,6 +3,37 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation
 from stl import mesh
+from torch.utils.data import Subset
+
+
+
+def uniform_split(dataset, validation_size, corrupt_indices=None):
+    if validation_size == 0:
+        empty_dataset = Subset(dataset, [])
+        if corrupt_indices:
+            return Subset(dataset, [idx for idx in range(len(dataset)) if idx not in corrupt_indices]), empty_dataset
+        return dataset, empty_dataset
+
+    train_indices = []
+    val_indices = []
+
+    total_size = len(dataset)
+    val_size = int(total_size * validation_size)
+    val_every_nth = total_size // val_size
+
+    for idx in range(len(dataset)):
+        if corrupt_indices and idx in corrupt_indices:
+            continue  # Skip corrupt indices
+        if idx % val_every_nth == 0:
+            val_indices.append(idx)
+        else:
+            train_indices.append(idx)
+
+    train_dataset = Subset(dataset, train_indices)
+    val_dataset = Subset(dataset, val_indices)
+
+    return train_dataset, val_dataset
+
 
 
 def rotate_3d_points(points, angles_degrees, center):
@@ -61,7 +92,7 @@ def pad_volume_until_divisible_by(volume: np.ndarray, divisible_by: int):
     remainder = [dim % divisible_by for dim in volume.shape]
     pad_width = [(0, divisible_by - r) if r != 0 else (0, 0) for r in remainder]
     # noinspection PyTypeChecker
-    return np.pad(volume, pad_width, mode='constant', constant_values=0)
+    return np.pad(volume, pad_width, mode='constant', constant_values=0), pad_width
 
 
 def open3d_to_numpy_stl(o3d_mesh):
@@ -248,5 +279,252 @@ def ensure_keypoints_within_OCT_vol(keypoints, vol_shape, stepsize=0.5):
             keypoints[i, :] = translate_keypoint_into_vol(keypoint, kp_link, out_of_view_axes, vol_shape, stepsize)
 
     return keypoints
-        
 
+
+def ensure_euler_keypoints_within_OCT_vol(kp1, kpx, kpy, vol_shape, stepsize=0.5):
+
+    out_of_view_axes = check_if_kp_within_multi_axes_bounds(kpx, (0, 1, 2), vol_shape, exhaustive_check=True)
+    if len(out_of_view_axes) > 0:
+        kpx = translate_keypoint_into_vol(kpx, kp1, out_of_view_axes, vol_shape, stepsize)
+    out_of_view_axes = check_if_kp_within_multi_axes_bounds(kpy, (0, 1, 2), vol_shape, exhaustive_check=True)
+    if len(out_of_view_axes) > 0:
+        kpx = translate_keypoint_into_vol(kpy, kp1, out_of_view_axes, vol_shape, stepsize)
+
+    return kpx, kpy    
+
+############ Extra keypoints for Euler Angles in KP Detection ##########
+def get_euler_keypoints(keypoints, boxes, distance):
+
+    kp2 = keypoints[2, :]
+    bbox1 = boxes['bbox1']
+    if distance is None:
+        w = bbox1['w']
+        h = bbox1['h']
+    else:
+        w = distance
+        h = distance
+    keypoints_extra = np.zeros((2, 3))
+    R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
+    e_x = R[:, 0] / np.linalg.norm(R[:, 0])
+    e_y = R[:, 1] / np.linalg.norm(R[:, 1])
+    keypoints_extra[0, :] = kp2 + e_x*(w/2)
+    keypoints_extra[1, :] = kp2 + e_y*(h/2)
+
+    return keypoints_extra
+
+
+################## -------------------- Angle regression functions ----------------------- ##################
+from math import sin, cos, radians as rad, degrees as deg
+
+def euler_to_rotation_matrix(rx, ry, rz):
+    """ Convert Euler angles (roll, pitch, yaw) to a rotation matrix.
+        This assumes ZYX (yaw-pitch-roll) convention for Euler angles.
+    """
+    # Convert degrees to radians
+    roll = np.deg2rad(rx)
+    pitch = np.deg2rad(ry)
+    yaw = np.deg2rad(rz)
+
+    # Rotation matrix for roll (rotation about the x-axis)
+    R_x = np.array([[1, 0, 0],
+                    [0, np.cos(roll), -np.sin(roll)],
+                    [0, np.sin(roll), np.cos(roll)]])
+
+    # Rotation matrix for pitch (rotation about the y-axis)
+    R_y = np.array([[np.cos(pitch), 0, np.sin(pitch)],
+                    [0, 1, 0],
+                    [-np.sin(pitch), 0, np.cos(pitch)]])
+
+    # Rotation matrix for yaw (rotation about the z-axis)
+    R_z = np.array([[np.cos(yaw), -np.sin(yaw), 0],
+                    [np.sin(yaw), np.cos(yaw), 0],
+                    [0, 0, 1]])
+
+    # Combine the rotations (ZYX convention: yaw -> pitch -> roll)
+    return R_z@R_y@R_x
+
+def transform_rotation_matrix(R, scaling_factors):
+    sx, sy, sz = scaling_factors
+    # Scaling matrix: the diagonal entries are the scaling factors
+    S = np.diag([sx, sy, sz])
+    # Apply the scaling to the rotation matrix (scaling affects rotation axes)
+    R_scaled = np.dot(S, R)
+    return R_scaled
+
+def rotation_matrix_to_euler(R):
+    """ Convert a rotation matrix back to Euler angles, handling sign ambiguity """
+    pitch = np.arcsin(-R[2, 0])
+    
+    # Handle gimbal lock (singularity when pitch is near ±90°)
+    if np.abs(R[2, 0]) == 1:
+        roll = np.arctan2(R[0, 1], R[0, 2])
+        yaw = 0  # Arbitrary yaw angle when pitch is ±90°
+    else:
+        roll = np.arctan2(R[2, 1], R[2, 2])
+        yaw = np.arctan2(R[1, 0], R[0, 0])
+
+    return np.rad2deg(roll), np.rad2deg(pitch), np.rad2deg(yaw)
+
+def normalize_euler(rx, ry, rz):
+    """ Ensure Euler angles are within a consistent range """
+    # Wrap angles into [-180, 180]
+    rx = (rx + 180) % 360 - 180
+    rz = (rz + 180) % 360 - 180
+
+    # Pitch (ry) should be in [-90, 90] to avoid gimbal lock issues
+    if ry > 90:
+        ry = 180 - ry
+        rx += 180
+        rz += 180
+    elif ry < -90:
+        ry = -180 - ry
+        rx += 180
+        rz += 180
+
+    # Ensure all angles are wrapped properly
+    rx = (rx + 180) % 360 - 180
+    ry = (ry + 180) % 360 - 180
+    rz = (rz + 180) % 360 - 180
+
+    return rx, ry, rz
+
+def transform_euler_angles(roll, pitch, yaw, scaling_factors):
+    """ Transform Euler angles given non-uniform scaling. """
+    
+    # Convert Euler angles to rotation matrix in the original coordinate system
+    R = euler_to_rotation_matrix(roll, pitch, yaw)
+    
+    # Extract the new Euler angles from the scaled rotation matrix
+    # This assumes that the original rotation was ZYX, so we need to reverse-engineer the Euler angles
+    # from the scaled rotation matrix (we'll use the inverse of the rotation sequence).
+    R_scaled = transform_rotation_matrix(R, scaling_factors)
+    # Compute the new Euler angles based on the scaled rotation matrix
+    # The inverse of ZYX is still ZYX, but we are interpreting it in the new scaled frame
+    roll_new, pitch_new, yaw_new = rotation_matrix_to_euler(R_scaled)
+
+    # Convert the angles back to degrees
+    return deg(roll_new), deg(pitch_new), deg(yaw_new)
+
+############# 6D Angle Reg Helper Functions ############################
+def get_rot_and_trans(boxes):
+
+    ts = []
+    Rs = []
+    for key in boxes:
+        if not key == 'vol_shape_orig':
+            item = boxes[key]
+            ts.append(np.array([item["x"], item["y"], item["z"]]))
+            Rs.append(euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"]))
+    return Rs, ts
+
+def get_orien_kps(Rs, ts):
+
+    orien_kps = np.zeros((len(Rs)*3, 3))
+    for i in range(len(Rs)):
+        R = Rs[i]
+        t = ts[i]
+        orien_kps[i*3, :] = t #R@np.array([0, 0, 0]) + t
+        orien_kps[i*3+1, :] = R[:, 1] + t #R@np.array([1, 0, 0]) + t
+        orien_kps[i*3+2, :] = R[:, 2] + t #R@np.array([0, 1, 0]) + t
+    return orien_kps
+
+def normalize(vector):
+    return vector / np.linalg.norm(vector)
+
+def gram_schmidt(e_x, e_y, e_z):
+    """ Orthogonalize the vectors to ensure a right-handed coordinate system """
+    e_x = e_x / np.linalg.norm(e_x)
+    e_y = e_y - np.dot(e_y, e_x) * e_x
+    e_y = e_y / np.linalg.norm(e_y)
+    e_z = np.cross(e_x, e_y)
+    e_z = e_z / np.linalg.norm(e_z)
+    return e_x, e_y, e_z
+
+def gram_schmidt_process2(e_y, e_z):
+    # Normalize e_z to ensure it's a unit vector
+    e_z = normalize(e_z)
+    
+    # Orthogonalize e_x with respect to e_z
+    e_y = e_y - np.dot(e_y, e_z) * e_z
+    e_y = normalize(e_y)
+    
+    # Calculate e_x from cross product
+    e_x = np.cross(e_y, e_z)
+    
+    return e_x, e_y, e_z
+
+def pose_from_6Dangle_reg2(pose_ds, vox2mm, trans_pad, final_vol_shape):
+    """At the moment, we don't know which way theta1 is pointing. Fix this later."""
+    rz0, ry1, rz1, rz2, t = pose_ds[:3], pose_ds[3:6], pose_ds[6:9], pose_ds[9:12], pose_ds[12:15]
+    rz0 = np.multiply(rz0, vox2mm)
+    ry1 = np.multiply(ry1, vox2mm)
+    rz1 = np.multiply(rz1, vox2mm)
+    rz2 = np.multiply(rz2, vox2mm)
+    t = np.multiply(t, final_vol_shape)
+    t = np.multiply(t-trans_pad, vox2mm)
+
+    dotprod1 = np.dot(rz0, rz1)/(np.linalg.norm(rz0)*np.linalg.norm(rz1))
+    if dotprod1 > 1:
+        dotprod1 = 1
+    elif dotprod1 < -1:
+        dotprod1 = -1
+    theta1 = deg(acos(dotprod1))
+    if theta1 > 90:
+        theta1 = 180 - theta1
+    dotprod = np.dot(rz2, rz1)/(np.linalg.norm(rz2)*np.linalg.norm(rz1))
+    if dotprod > 1:
+        dotprod = 1
+    elif dotprod < -1:
+        dotprod = -1
+    
+    theta2 = deg(acos(dotprod))
+
+    e_x, e_y, e_z = gram_schmidt_process2(ry1, rz1)
+
+    R = np.concatenate((e_x[:, None], e_y[:, None], e_z[:, None]), axis=1)
+    rx, ry, rz = rotation_matrix_to_euler(R)
+
+    pose = np.zeros(8)
+    pose[:3] = t
+    pose[3:6] = np.array([deg(rx), deg(ry), deg(rz)])
+    pose[6] = theta1
+    pose[7] = theta2
+
+    return pose
+
+def rotation_angle_around_y(R0, R1):
+    # Compute the relative rotation matrix
+    R_rel = np.dot(np.linalg.inv(R0), R1)
+    
+    # Extract the angle of rotation around the y-axis from the relative rotation matrix
+    # Note: We use the (0, 0) and (2, 0) elements to extract the angle
+    angle_y = np.arctan2(R_rel[0, 2], R_rel[2, 2])
+    
+    # Convert the angle from radians to degrees if needed
+    angle_y_degrees = np.degrees(angle_y)
+    
+    return angle_y, angle_y_degrees
+
+from math import acos, degrees as deg, radians as rad
+def get_pose_from_boxes(boxes, scaling):
+
+    links = []
+    Rs = []
+    for key in boxes:
+        if not key == "vol_shape_orig":
+            item = boxes[key]
+            R = euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"])
+            Rs.append(R)
+            l = R[:, 2]
+            links.append(l)
+
+    _, theta1 = rotation_angle_around_y(Rs[0], Rs[1])
+    theta2 = deg(acos(np.dot(links[1], links[2])/(np.linalg.norm(links[1])*np.linalg.norm(links[2]))))
+
+    pose = np.zeros(8)
+    b1 = boxes["bbox1"]
+    pose[:3] = np.multiply(np.array([b1["x"], b1["y"], b1["z"]]), scaling)
+    pose[3:6] = np.array([b1["rx"], b1["ry"], b1["rz"]])
+    pose[6:] = theta1, theta2
+
+    return pose 

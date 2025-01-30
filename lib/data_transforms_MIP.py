@@ -1,0 +1,427 @@
+import os
+
+import numpy as np
+import torch
+from datasets.util import farthest_point_sample, pc_normalize
+from keypoints.keypoint_calculations import calc_targets_np
+from utils.preprocessing import synthetic_to_real
+from utils.util import pad_volume_until_divisible_by, rescale_keypoints
+from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
+#import pointcloud.pcloud_util as pc_util
+from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
+from utils.util import ensure_keypoints_within_OCT_vol
+from utils.preprocessing import adjust_black_white_levels
+from scipy.ndimage import zoom
+
+
+import numpy as np
+import matplotlib.pyplot as plt
+import math
+import time
+from numba import njit, cuda, float64, int32
+
+def adjust_black_white_levels_numpy(data, black_threshold, white_threshold):
+    image = np.clip(data, black_threshold, white_threshold)
+    image = (image - black_threshold) / (white_threshold - black_threshold)
+    image = image * 255
+    return image.astype(np.uint8)
+
+def euler_angles_to_rotation_matrix(yaw, pitch, roll):
+    cy = math.cos(yaw); sy = math.sin(yaw)
+    cp = math.cos(pitch); sp = math.sin(pitch)
+    cr = math.cos(roll); sr = math.sin(roll)
+    R_z = np.array([[cy, -sy, 0.0], [sy,  cy, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    R_y = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp,0.0, cp]], dtype=np.float64)
+    R_x = np.array([[1.0,    0.0,   0.0], [0.0,   cr,  -sr], [0.0,   sr,   cr]], dtype=np.float64)
+    return R_z @ (R_y @ R_x)
+
+def create_camera_matrix(focal_length, cx, cy):
+    return np.array([[focal_length, 0.0, cx], [0.0, focal_length, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+
+@njit(fastmath=True)
+def ray_direction_in_world_numba(u, v, inv_cam, R):
+    ray_cam_x = inv_cam[0,0]*u + inv_cam[0,1]*v + inv_cam[0,2]*1.0
+    ray_cam_y = inv_cam[1,0]*u + inv_cam[1,1]*v + inv_cam[1,2]*1.0
+    ray_cam_z = inv_cam[2,0]*u + inv_cam[2,1]*v + inv_cam[2,2]*1.0
+    norm = math.sqrt(ray_cam_x**2 + ray_cam_y**2 + ray_cam_z**2)
+    if norm == 0.0: return np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    ray_cam_x /= norm; ray_cam_y /= norm; ray_cam_z /= norm
+    dir_world_x = R[0,0]*ray_cam_x + R[0,1]*ray_cam_y + R[0,2]*ray_cam_z
+    dir_world_y = R[1,0]*ray_cam_x + R[1,1]*ray_cam_y + R[1,2]*ray_cam_z
+    dir_world_z = R[2,0]*ray_cam_x + R[2,1]*ray_cam_y + R[2,2]*ray_cam_z
+    norm_world = math.sqrt(dir_world_x**2 + dir_world_y**2 + dir_world_z**2)
+    if norm_world == 0.0: return np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    dir_world_x /= norm_world; dir_world_y /= norm_world; dir_world_z /= norm_world
+    return np.array([dir_world_x, dir_world_y, dir_world_z], dtype=np.float64)
+
+@njit(fastmath=True)
+def intersect_ray_with_aabb_numba(ray_origin, ray_dir, box_min, box_max):
+    tmin = -1e20; tmax = 1e20
+    for i in range(3):
+        if math.fabs(ray_dir[i]) < 1e-12:
+            if ray_origin[i] < box_min[i] or ray_origin[i] > box_max[i]: return (-1.0, -1.0)
+        else:
+            t1 = (box_min[i] - ray_origin[i]) / ray_dir[i]
+            t2 = (box_max[i] - ray_origin[i]) / ray_dir[i]
+            t_near = min(t1, t2); t_far = max(t1, t2)
+            if t_near > tmin: tmin = t_near
+            if t_far < tmax: tmax = t_far
+            if tmin > tmax: return (-1.0, -1.0)
+    return (tmin, tmax)
+
+@njit(fastmath=True)
+def sample_volume_along_ray_numba(volume, sx, sy, sz, ray_origin, ray_dir, tmin, tmax, step_factor=0.5):
+    D, H, W = volume.shape
+    max_val = 0
+    smallest_step_world = min(sx, sy, sz) * step_factor
+    t = tmin if tmin > 0 else 0.0
+    while t <= tmax:
+        p0 = ray_origin[0] + t * ray_dir[0]
+        p1 = ray_origin[1] + t * ray_dir[1]
+        p2 = ray_origin[2] + t * ray_dir[2]
+        x_idx = int(round(p0 / sx + D / 2))
+        y_idx = int(round(p1 / sy + H / 2))
+        z_idx = int(round(p2 / sz + W / 2))
+        if 0 <= x_idx < D and 0 <= y_idx < H and 0 <= z_idx < W:
+            val = volume[x_idx, y_idx, z_idx]
+            if val > max_val: max_val = val
+        t += smallest_step_world
+    return max_val
+
+@cuda.jit
+def generate_all_mip_views_cuda(volume, scaling, all_R, inv_cam, camera_positions, box_min, box_max, all_mip_images, step_factor):
+    block_x, block_y, block_z = cuda.blockIdx.x, cuda.blockIdx.y, cuda.blockIdx.z
+    thread_x, thread_y = cuda.threadIdx.x, cuda.threadIdx.y
+    bdim_x, bdim_y, bdim_z = cuda.blockDim.x, cuda.blockDim.y, cuda.blockDim.z
+
+    j = block_x * bdim_x + thread_x
+    i = block_y * bdim_y + thread_y
+    view_index = block_z
+
+    num_views = all_mip_images.shape[0]
+    img_h, img_w = all_mip_images.shape[1:]
+
+    if view_index >= num_views or i >= img_h or j >= img_w:
+        return
+
+    R = all_R[view_index]
+    camera_position = camera_positions[view_index]
+
+    u = j
+    v = i
+
+    ray_cam_x = inv_cam[0,0]*u + inv_cam[0,1]*v + inv_cam[0,2]*1.0
+    ray_cam_y = inv_cam[1,0]*u + inv_cam[1,1]*v + inv_cam[1,2]*1.0
+    ray_cam_z = inv_cam[2,0]*u + inv_cam[2,1]*v + inv_cam[2,2]*1.0
+
+    norm = math.sqrt(ray_cam_x**2 + ray_cam_y**2 + ray_cam_z**2)
+    if norm == 0.0:
+        dir_world_x = 0.0; dir_world_y = 0.0; dir_world_z = 1.0
+    else:
+        ray_cam_x /= norm; ray_cam_y /= norm; ray_cam_z /= norm
+        dir_world_x = R[0,0]*ray_cam_x + R[0,1]*ray_cam_y + R[0,2]*ray_cam_z
+        dir_world_y = R[1,0]*ray_cam_x + R[1,1]*ray_cam_y + R[1,2]*ray_cam_z
+        dir_world_z = R[2,0]*ray_cam_x + R[2,1]*ray_cam_y + R[2,2]*ray_cam_z
+        norm_world = math.sqrt(dir_world_x**2 + dir_world_y**2 + dir_world_z**2)
+        if norm_world == 0.0:
+            dir_world_x = 0.0; dir_world_y = 0.0; dir_world_z = 1.0
+        else:
+            dir_world_x /= norm_world; dir_world_y /= norm_world; dir_world_z /= norm_world
+
+    ox, oy, oz = camera_position[0], camera_position[1], camera_position[2]
+    dx, dy, dz = dir_world_x, dir_world_y, dir_world_z
+
+    tmin = -1e20; tmax = 1e20
+    for k in range(3):
+        if k == 0: origin = ox; direction = dx; bmin = box_min[0]; bmax = box_max[0]
+        elif k == 1: origin = oy; direction = dy; bmin = box_min[1]; bmax = box_max[1]
+        else: origin = oz; direction = dz; bmin = box_min[2]; bmax = box_max[2]
+
+        if math.fabs(direction) < 1e-12:
+            if origin < bmin or origin > bmax: tmin = 1e20; tmax = -1e20; break
+            else: continue
+        t1 = (bmin - origin) / direction
+        t2 = (bmax - origin) / direction
+        t_near = min(t1, t2); t_far = max(t1, t2)
+        if t_near > tmin: tmin = t_near
+        if t_far < tmax: tmax = t_far
+        if tmin > tmax: break
+
+    if tmin > tmax or tmax < 0.0:
+        all_mip_images[view_index, i, j] = 0
+        return
+
+    if tmin < 0.0: tmin = 0.0
+
+    max_val = 0.0  # Change to float
+    smallest_step_world = min(scaling[0], scaling[1], scaling[2]) * step_factor
+    t = tmin
+    while t <= tmax:
+        px = ox + t * dx
+        py = oy + t * dy
+        pz = oz + t * dz
+        x_idx = int(round(px / scaling[0] + volume.shape[0] / 2))
+        y_idx = int(round(py / scaling[1] + volume.shape[1] / 2))
+        z_idx = int(round(pz / scaling[2] + volume.shape[2] / 2))
+        if 0 <= x_idx < volume.shape[0] and 0 <= y_idx < volume.shape[1] and 0 <= z_idx < volume.shape[2]:
+            val = float(volume[x_idx, y_idx, z_idx])  # Ensure float conversion
+            if val > max_val: max_val = val
+        t += smallest_step_world
+
+    all_mip_images[view_index, i, j] = max_val  # Store float value directly
+
+def generate_hemisphere_viewpoints(num_views_pitch, num_views_yaw):
+    """Generates viewpoints covering the upper hemisphere.
+
+    Args:
+      num_views_pitch: Number of pitch angles to sample.
+      num_views_yaw: Number of yaw angles to sample.
+
+    Returns:
+      A list of dictionaries, where each dictionary contains 'yaw', 'pitch', and 'roll' angles (in radians).
+    """
+
+    viewpoints = []
+
+    for i in range(num_views_pitch):
+      pitch = math.radians(i * 90 / (num_views_pitch - 1)) # 0 to 90 degrees
+    
+      for j in range(num_views_yaw):
+          yaw = math.radians(j * 360 / num_views_yaw) # 0 to 360 degrees
+          viewpoints.append({'yaw': yaw, 'pitch': pitch, 'roll': 0.0})
+
+    return viewpoints
+
+def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
+    volume_old_shape = volume.shape
+
+    # If some keypoints are outside of FoV of OCT vol, translate them into vol
+    # (added by Erik, remove if this causes issues)
+    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    # If the data is synthetic, apply the following preprocessing to make it more realistic
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
+    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
+
+    # Downsample the volume
+    if config.random_downsample_offset:
+        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
+    else:
+        xo, yo, zo = 0, 0, 0
+
+    if config.slices28 and config.is_data_real:
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        # volume = volume[:28, :, :]
+
+    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
+    # Apply augmentations
+    for augmentation in augmentations:
+        volume, keypoints = augmentation(volume, keypoints)
+
+    # V2V Network requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
+    volume = volume[np.newaxis, :]
+
+    volume_size = volume.shape[-3:]
+    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
+    if config.one_hot_heatmap:
+        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
+    else:
+        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
+
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    if config.mixed_loss:
+        # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
+        target = TensorDict({
+            "heatmap": torch.from_numpy(heatmap),
+            "keypoints": torch.from_numpy(keypoints),
+            "position": torch.from_numpy(position),
+            "orientation": torch.from_numpy(orientation),
+            "theta1": torch.from_numpy(np.array(theta1)),
+            "theta2": torch.from_numpy(np.array(theta2)),
+        })
+    else:
+        target = torch.from_numpy(heatmap)
+
+    return torch.from_numpy(volume), target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+    }
+
+
+def transform_regression(volume, keypoints, volume_path, config, augmentations):
+    volume_old_shape = volume.shape
+
+    # If the data is synthetic, apply the following preprocessing to make it more realistic
+    # volume = synthetic_to_real(
+    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
+    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
+    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
+    # )
+    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
+
+
+    # Downsample the volume
+    if config.random_downsample_offset:
+        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
+    else:
+        xo, yo, zo = 0, 0, 0
+
+    #print(volume.shape)
+    if config.slices28:
+        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
+        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
+        #print(volume.shape)
+    else:
+        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
+
+    # This is direct regression with no heatmap, the keypoints do not need to be scaled to volume
+    # keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
+
+
+    # Apply augmentations
+    for augmentation in augmentations:
+        volume, keypoints = augmentation(volume, keypoints)
+
+    # V2V/Inception/ResNeXt requires the input volume size to be divisible by 8
+    volume = pad_volume_until_divisible_by(volume, 8)
+    volume = volume[np.newaxis, :]
+
+    #print(volume.shape)
+
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+    target[3:6] = orientation  # already normalized unit vector
+    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+
+    return torch.from_numpy(volume), target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+        "volume_size": volume.shape[-3:],
+    }
+
+
+############# MIP Model data transforms #########################
+
+def transform_StandardMIP(volume, keypoints, volume_path, config, augmentations=None):
+    ''' Transforms data to convert 3D Volume into 2D MIP images from three sides of the volume
+    '''
+    downsample_factor = config.downsample_factor
+
+    if config.is_data_real:
+        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
+        volume[:, :, :100//config.downsample_factor[2]] = 0 # Remove the noise at the top of volume
+    
+    volume = adjust_black_white_levels_numpy(volume * 255, black_threshold=130, white_threshold=160)
+    # Ensure volume is contiguous and in the correct orientation
+    volume = np.ascontiguousarray(np.transpose(volume, (2, 0, 1)))
+    volume = np.transpose(volume, (1,0,2))
+    #print(volume.shape)
+    oct_volume = volume.copy()  # Make a copy to ensure no negative strides
+    #print("oct volume max: ", oct_volume.max())
+    scaling = (15.876 * 40, 13.481 * downsample_factor[1], 9.375 * downsample_factor[2])
+    image_size = (128, 128)
+    focal_length = 128.0
+    principal_point = (image_size[1] / 2, image_size[0] / 2)
+    camera_position = np.array([0.0, 0.0, -40000.0], dtype=np.float64)
+    box_min = np.array([-(oct_volume.shape[0]/2)*scaling[0], -(oct_volume.shape[1]/2)*scaling[1], -(oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
+    box_max = np.array([(oct_volume.shape[0]/2)*scaling[0], (oct_volume.shape[1]/2)*scaling[1], (oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
+
+    # Define different viewpoints (50)
+    num_views = 100
+
+    num_views_pitch = 10  # Adjust for desired density in pitch
+    num_views_yaw = 10   # Adjust for desired density in yaw
+    # Viewpoints generator
+    viewpoints = generate_hemisphere_viewpoints(num_views_pitch, num_views_yaw)
+
+
+    R_matrices = []
+    camera_positions = []
+    for vp in viewpoints:
+        # Calculate the rotation matrix
+        R = euler_angles_to_rotation_matrix(vp['yaw'], vp['pitch'], vp['roll'])
+        R_matrices.append(R)
+        # Move camera from origin using transformation
+        new_camera_position = - (R @ -camera_position)
+        camera_positions.append(new_camera_position)
+        
+    
+    volume_gpu = cuda.to_device(oct_volume)
+    R_matrices_gpu = cuda.to_device(np.array(R_matrices))
+    camera_positions_gpu = cuda.to_device(np.array(camera_positions))
+    inv_cam_gpu = cuda.to_device(np.linalg.inv(create_camera_matrix(focal_length, principal_point[0], principal_point[1])))
+    box_min_gpu = cuda.to_device(box_min)
+    box_max_gpu = cuda.to_device(box_max)
+    # Allocate memory for all MIP images on the GPU
+    all_mip_images_gpu = cuda.device_array((num_views, image_size[0], image_size[1]), dtype=np.uint8)
+
+    # Define CUDA grid dimensions for 3D grid
+    threads_per_block = (16, 16, 1)
+    blocks_per_grid_x = math.ceil(image_size[1] / threads_per_block[0])
+    blocks_per_grid_y = math.ceil(image_size[0] / threads_per_block[1])
+    blocks_per_grid_z = num_views
+    blocks_per_grid = (int(blocks_per_grid_x), int(blocks_per_grid_y), int(blocks_per_grid_z))
+
+
+    # Launch the CUDA kernel
+    generate_all_mip_views_cuda[blocks_per_grid, threads_per_block](
+        volume_gpu,
+        scaling,
+        R_matrices_gpu,
+        inv_cam_gpu,
+        camera_positions_gpu,
+        box_min_gpu,
+        box_max_gpu,
+        all_mip_images_gpu,
+        0.5
+    )
+
+    # Wait for the kernel to finish
+    cuda.synchronize()
+    
+    # Retrieve the MIP images from the GPU
+    all_mip_images = all_mip_images_gpu.copy_to_host()
+    #print(all_mip_images.max())
+
+    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+
+    target = np.zeros(5, dtype=np.float64)
+    target[:3] = position / volume.shape[-3:]
+    target[3] = theta1 / 90.0  # normalized [-1.0, 1.0]
+    target[4] = theta2 / 90.0  # normalized [0.0, 1.0]
+    
+    #print("theta1: ", theta1)
+    #print("theta2: ", theta2)
+    
+    #print("Before permutation: ", volume.shape) 
+    # Convert to torch tensor and permute dimensions from BHWC to BCHW format
+    volume = torch.from_numpy(volume).permute(2, 0, 1)  # Change from (H,W,C) to (C,H,W)
+    #print(volume.shape)
+    return all_mip_images, target, {
+        "keypoints": keypoints,
+        "position": position,
+        "orientation": orientation,
+        "theta1": theta1,
+        "theta2": theta2,
+        "volume_size": all_mip_images.shape[-3:],
+        "volume_path": volume_path
+    }
+

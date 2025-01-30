@@ -1,6 +1,6 @@
 import json
 import os
-import git
+#import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
 from mayavi.tools.mlab_scene_model import MlabSceneModel
@@ -62,7 +62,7 @@ class Visualization(HasTraits):
     def __init__(self, data_path, label_path, model_path=None, downsample=False):
         HasTraits.__init__(self)
 
-        self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
+        #self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
         self.data_path = data_path
         self.label_path = label_path
         assert self.data_path.endswith(".npy")
@@ -309,9 +309,9 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "E:\\July 25\\mirror"
+    dir_path = "E:\\OCT Full size\\July 5\\other_object+occlusion+ofv\\"
     data_path = os.path.join(dir_path, "1.npy")
-    label_path = os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    label_path = 'E:\\pose-estimation\\labels_all\\July 5\\other_object+occlusion+ofv\\1.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 

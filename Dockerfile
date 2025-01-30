@@ -78,8 +78,3 @@ CMD ["bash"]
 # Install Python dependencies
 COPY requirements2.txt /home/code-libs/pose/
 RUN pip install -r requirements2.txt
-
-
-
-
-
