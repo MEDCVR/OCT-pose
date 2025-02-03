@@ -9,9 +9,9 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    data_root = 'E:\\pose-estimation\\data' 
-    label_root = 'E:\\pose-estimation\\labels_all'
-    save_checkpoint: bool = True # Set true to save model
+    data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data' 
+    label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\labels_all' 
+    save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models' 
@@ -23,23 +23,23 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = False # Set true if you want to use wandb
+    wandb = True # Set true if you want to use wandb
     project_name = 'OCT Pose Estimation'
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.DenseResNet
-    estimate_euler_angles = True # Set true if you want to estimate euler angles
+    estimate_euler_angles = False # Set true if you want to estimate euler angles
     euler_kp_dist = 7 # in mm. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
-    learning_rate = 0.001
+    learning_rate = 5e-5
     batch_size = 1
-    epochs_num = 100
+    epochs_num = 201
     weight_decay = 0
     use_scheduler = True
-    scheduler_milstones = [100, 150]
+    scheduler_milstones = [130]
     scheduler_gamma = 0.2
 
     ######-------- Dataset Configs ------########
