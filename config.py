@@ -47,7 +47,7 @@ class MainConfig():
     is_data_real = True
     size_mm = np.array([17.42624, 10.8288, 26.136])
     loader_num_workers = 0
-    downsample_factor = [0, 4, 6]
+    downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
     slices28 = True
     sigma = 4
 
