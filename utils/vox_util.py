@@ -1,7 +1,5 @@
 import numpy as np
 import torch
-#from spconv.pytorch.utils import PointToVoxel
-from pointcloud.config import BaseConfig 
 from collections import defaultdict
 from multiprocessing import Pool
 from numba import njit, prange
@@ -10,7 +8,6 @@ import numpy as np
 from scipy.spatial import KDTree
 from scipy.ndimage import gaussian_filter, maximum_filter
 import torch.nn as nn
-#import MinkowskiEngine as ME # Uncomment this if not in docker container for Minkowski Engine
 from math import acos
 
 ############## Voxel functions (for e.g. MedNet) ######################
@@ -219,149 +216,6 @@ def generate_3d_heatmaps_norm(shape, keypoints, sigma=1):
         heatmaps[i, :] = generate_3d_heatmap_norm(shape, keypoints[i, :], sigma=sigma)
     return heatmaps
 
-################## -------------------- Angle regression functions ----------------------- ##################
-from math import sin, cos, radians as rad, degrees as deg
-
-def euler_to_rotation_matrix(rx, ry, rz):
-    """ Convert Euler angles (roll, pitch, yaw) to a rotation matrix.
-        This assumes ZYX (yaw-pitch-roll) convention for Euler angles.
-    """
-    # Convert degrees to radians
-    roll = np.deg2rad(rx)
-    pitch = np.deg2rad(ry)
-    yaw = np.deg2rad(rz)
-
-    # Rotation matrix for roll (rotation about the x-axis)
-    R_x = np.array([[1, 0, 0],
-                    [0, np.cos(roll), -np.sin(roll)],
-                    [0, np.sin(roll), np.cos(roll)]])
-
-    # Rotation matrix for pitch (rotation about the y-axis)
-    R_y = np.array([[np.cos(pitch), 0, np.sin(pitch)],
-                    [0, 1, 0],
-                    [-np.sin(pitch), 0, np.cos(pitch)]])
-
-    # Rotation matrix for yaw (rotation about the z-axis)
-    R_z = np.array([[np.cos(yaw), -np.sin(yaw), 0],
-                    [np.sin(yaw), np.cos(yaw), 0],
-                    [0, 0, 1]])
-
-    # Combine the rotations (ZYX convention: yaw -> pitch -> roll)
-    return R_z@R_y@R_x
-
-def transform_rotation_matrix(R, scaling_factors):
-    sx, sy, sz = scaling_factors
-    # Scaling matrix: the diagonal entries are the scaling factors
-    S = np.diag([sx, sy, sz])
-    # Apply the scaling to the rotation matrix (scaling affects rotation axes)
-    R_scaled = np.dot(S, R)
-    return R_scaled
-
-def rotation_matrix_to_euler(R):
-    pitch = np.arcsin(-R[2, 0])
-    roll = np.arctan2(R[2, 1], R[2, 2])
-    yaw = np.arctan2(R[1, 0], R[0, 0])
-    return roll, pitch, yaw
-
-def transform_euler_angles(roll, pitch, yaw, scaling_factors):
-    """ Transform Euler angles given non-uniform scaling. """
-    
-    # Convert Euler angles to rotation matrix in the original coordinate system
-    R = euler_to_rotation_matrix(roll, pitch, yaw)
-    
-    # Extract the new Euler angles from the scaled rotation matrix
-    # This assumes that the original rotation was ZYX, so we need to reverse-engineer the Euler angles
-    # from the scaled rotation matrix (we'll use the inverse of the rotation sequence).
-    R_scaled = transform_rotation_matrix(R, scaling_factors)
-    # Compute the new Euler angles based on the scaled rotation matrix
-    # The inverse of ZYX is still ZYX, but we are interpreting it in the new scaled frame
-    roll_new, pitch_new, yaw_new = rotation_matrix_to_euler(R_scaled)
-
-    # Convert the angles back to degrees
-    return deg(roll_new), deg(pitch_new), deg(yaw_new)
-
-
-
-############## Swin3D Model Related funcs ##########################
-def voxel_to_minkowksi(volume, device, threshold=0.5, add_batch_dim=False):
-    """Note: this only works on Linux, revisit later"""
-    
-    volume -= torch.ones(volume.shape).to(device)*threshold
-    volume = nn.ReLU().to(device)(volume)
-    # Get the indices of occupied voxels (non-zero entries)
-    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-    if add_batch_dim:
-        batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
-        coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
-    else:
-        coordinates = occupied_indices.type(torch.int32)
-    # Extract the voxel intensities using advanced indexing
-    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
-    # Add the voxel intensities back to get their original values, and expand dim 
-    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
-    features = torch.cat([features, features, features], dim = 1)
-
-    # Create the sp SparseTensor
-    sp = ME.SparseTensor(features=features.contiguous(), coordinates=coordinates.contiguous(), device=device)
-
-    # Concatenate batch indices with normalized coordinates
-    embeddings = torch.cat([coordinates, features], dim=1)  # Shape: (N, 4)
-    # Create the coords_sp SparseTensor
-    coords_sp = ME.SparseTensor(features=embeddings, coordinate_map_key=sp.coordinate_map_key,
-                                coordinate_manager=sp.coordinate_manager, device=device)
-
-    return sp, coords_sp, coordinates.detach().cpu().numpy()
-
-
-def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, sparseTensor=False):
-
-    volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
-    volume = nn.ReLU().to(device)(volume)
-    # Get the indices of occupied voxels (non-zero entries)
-    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-    # Concatenate batch indices and occupied voxel coordinates
-    if add_batch_dim:
-        batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
-        coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
-    else:
-        coordinates = occupied_indices.type(torch.int32)
-    # Create features tensor (e.g., ones)
-    occupied_indices = occupied_indices.long()
-    # Extract the voxel intensities using advanced indexing
-    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
-    # Add the voxel intensities back to get their original values, and expand dim 
-    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
-    
-    if sparseTensor:
-        return ME.SparseTensor(features.contiguous(), coordinates.contiguous(), device=device), occupied_indices
-    else:
-        return ME.TensorField(coordinates=coordinates.to(device).contiguous(), features=features.to(device).contiguous())
-
-import spconv.pytorch as spconv
-def voxel_to_spconv(volume, device, sparse_shape, batch_size, threshold=0.5):
-
-    volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
-    volume = nn.ReLU().to(device)(volume)
-    # Get the indices of occupied voxels (non-zero entries)
-    occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-    # Concatenate batch indices and occupied voxel coordinates
-    
-    batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
-    coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
-    
-    # Create features tensor (e.g., ones)
-    occupied_indices = occupied_indices.long()
-    # Extract the voxel intensities using advanced indexing
-    voxel_intensities = volume[occupied_indices[:, 0], occupied_indices[:, 1], occupied_indices[:, 2]] 
-    # Add the voxel intensities back to get their original values, and expand dim 
-    features = voxel_intensities.unsqueeze(dim=1) + torch.ones((voxel_intensities.shape[0], 1)).to(device) * threshold
-    
-    return spconv.SparseConvTensor(
-            features=features,
-            indices=coordinates.int(),
-            spatial_shape=sparse_shape,
-            batch_size=batch_size
-        )
 
 def generate_sparse_3d_heatmaps(keypoints, points, r):
     """
@@ -424,134 +278,6 @@ def closest_keypoints(C, K):
 
 
 
-############# 6D Angle Reg Helper Functions ############################
-def get_rot_and_trans(boxes):
-
-    ts = []
-    Rs = []
-    for key in boxes:
-        if not key == 'vol_shape_orig':
-            item = boxes[key]
-            ts.append(np.array([item["x"], item["y"], item["z"]]))
-            Rs.append(euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"]))
-    return Rs, ts
-
-def get_orien_kps(Rs, ts):
-
-    orien_kps = np.zeros((len(Rs)*3, 3))
-    for i in range(len(Rs)):
-        R = Rs[i]
-        t = ts[i]
-        orien_kps[i*3, :] = t #R@np.array([0, 0, 0]) + t
-        orien_kps[i*3+1, :] = R[:, 1] + t #R@np.array([1, 0, 0]) + t
-        orien_kps[i*3+2, :] = R[:, 2] + t #R@np.array([0, 1, 0]) + t
-    return orien_kps
-
-def normalize(vector):
-    return vector / np.linalg.norm(vector)
-
-def gram_schmidt_process(e_x, e_y, e_z):
-    # Normalize e_z to ensure it's a unit vector
-    e_z = normalize(e_z)
-    
-    # Orthogonalize e_x with respect to e_z
-    e_x = e_x - np.dot(e_x, e_z) * e_z
-    e_x = normalize(e_x)
-    
-    # Orthogonalize e_y with respect to e_z and e_x
-    e_y = e_y - np.dot(e_y, e_z) * e_z - np.dot(e_y, e_x) * e_x
-    e_y = normalize(e_y)
-    
-    return e_x, e_y, e_z
-
-def gram_schmidt_process2(e_y, e_z):
-    # Normalize e_z to ensure it's a unit vector
-    e_z = normalize(e_z)
-    
-    # Orthogonalize e_x with respect to e_z
-    e_y = e_y - np.dot(e_y, e_z) * e_z
-    e_y = normalize(e_y)
-    
-    # Calculate e_x from cross product
-    e_x = np.cross(e_y, e_z)
-    
-    return e_x, e_y, e_z
-
-def pose_from_6Dangle_reg2(pose_ds, vox2mm, trans_pad, final_vol_shape):
-    """At the moment, we don't know which way theta1 is pointing. Fix this later."""
-    rz0, ry1, rz1, rz2, t = pose_ds[:3], pose_ds[3:6], pose_ds[6:9], pose_ds[9:12], pose_ds[12:15]
-    rz0 = np.multiply(rz0, vox2mm)
-    ry1 = np.multiply(ry1, vox2mm)
-    rz1 = np.multiply(rz1, vox2mm)
-    rz2 = np.multiply(rz2, vox2mm)
-    t = np.multiply(t, final_vol_shape)
-    t = np.multiply(t-trans_pad, vox2mm)
-
-    dotprod1 = np.dot(rz0, rz1)/(np.linalg.norm(rz0)*np.linalg.norm(rz1))
-    if dotprod1 > 1:
-        dotprod1 = 1
-    elif dotprod1 < -1:
-        dotprod1 = -1
-    theta1 = deg(acos(dotprod1))
-    if theta1 > 90:
-        theta1 = 180 - theta1
-    dotprod = np.dot(rz2, rz1)/(np.linalg.norm(rz2)*np.linalg.norm(rz1))
-    if dotprod > 1:
-        dotprod = 1
-    elif dotprod < -1:
-        dotprod = -1
-    
-    theta2 = deg(acos(dotprod))
-
-    e_x, e_y, e_z = gram_schmidt_process2(ry1, rz1)
-
-    R = np.concatenate((e_x[:, None], e_y[:, None], e_z[:, None]), axis=1)
-    rx, ry, rz = rotation_matrix_to_euler(R)
-
-    pose = np.zeros(8)
-    pose[:3] = t
-    pose[3:6] = np.array([deg(rx), deg(ry), deg(rz)])
-    pose[6] = theta1
-    pose[7] = theta2
-
-    return pose
-
-def rotation_angle_around_y(R0, R1):
-    # Compute the relative rotation matrix
-    R_rel = np.dot(np.linalg.inv(R0), R1)
-    
-    # Extract the angle of rotation around the y-axis from the relative rotation matrix
-    # Note: We use the (0, 0) and (2, 0) elements to extract the angle
-    angle_y = np.arctan2(R_rel[0, 2], R_rel[2, 2])
-    
-    # Convert the angle from radians to degrees if needed
-    angle_y_degrees = np.degrees(angle_y)
-    
-    return angle_y, angle_y_degrees
-
-from math import acos, degrees as deg, radians as rad
-def get_pose_from_boxes(boxes, scaling):
-
-    links = []
-    Rs = []
-    for key in boxes:
-        if not key == "vol_shape_orig":
-            item = boxes[key]
-            R = euler_to_rotation_matrix(item["rx"], item["ry"], item["rz"])
-            Rs.append(R)
-            l = R[:, 2]
-            links.append(l)
-
-    _, theta1 = rotation_angle_around_y(Rs[0], Rs[1])
-    theta2 = deg(acos(np.dot(links[1], links[2])/(np.linalg.norm(links[1])*np.linalg.norm(links[2]))))
-
-    pose = np.zeros(8)
-    b1 = boxes["bbox1"]
-    pose[:3] = np.multiply(np.array([b1["x"], b1["y"], b1["z"]]), scaling)
-    pose[3:6] = np.array([b1["rx"], b1["ry"], b1["rz"]])
-    pose[6:] = theta1, theta2
-
-    return pose 
 
 
 
@@ -656,74 +382,6 @@ def get_keypoints_from_pcheatmap(points, heatmap, num_keypoints, M, r):
 
 
 
-############## Voxel volume to point cloud conversion #######################
-# Some of these functions are redundant, consider deleting later
-
-def convert_volume_to_pcloud(volume, intensity_threshold):
-    '''Converts voxel volume to pointcloud'''
-
-    return np.argwhere(volume > intensity_threshold)
-
-def get_exceeding_coordinates_cupy(array, threshold):
-    """
-    Finds all indices in a 3D array where the values exceed the threshold using CuPy.
-
-    Parameters:
-    - array (np.ndarray): The input 3D array.
-    - threshold (float): The threshold value.
-
-    Returns:
-    - np.ndarray: An array of coordinates with shape (N, 3).
-    """
-    # Transfer array to GPU
-    array_gpu = cp.asarray(array)
-
-    # Perform comparison on GPU
-    mask_gpu = array_gpu > threshold
-
-    # Get coordinates where condition is True
-    coords_gpu = cp.argwhere(mask_gpu)
-
-    # Transfer coordinates back to CPU
-    coords = cp.asnumpy(coords_gpu)
-    return coords
-
-@njit(parallel=True)
-def get_exceeding_coordinates_numba(array, threshold):
-    X, Y, Z = array.shape
-    max_size = X * Y * Z
-
-    # First, create arrays to store indices
-    xs = np.empty(max_size, dtype=np.int32)
-    ys = np.empty(max_size, dtype=np.int32)
-    zs = np.empty(max_size, dtype=np.int32)
-    count = 0
-
-    # Use a parallel loop
-    for idx in prange(max_size):
-        x = idx // (Y * Z)
-        y = (idx % (Y * Z)) // Z
-        z = idx % Z
-        if array[x, y, z] > threshold:
-            xs[count] = x
-            ys[count] = y
-            zs[count] = z
-            count += 1
-
-    # Slice the arrays to the actual count
-    xs = xs[:count]
-    ys = ys[:count]
-    zs = zs[:count]
-
-    # Combine indices into a single array
-    coords = np.empty((count, 3), dtype=np.int32)
-    coords[:, 0] = xs
-    coords[:, 1] = ys
-    coords[:, 2] = zs
-    return coords
-
-
-
 
 def transform_bounding_boxes(bboxes: np.ndarray, old_shape: tuple, new_shape: tuple):
     """
@@ -764,32 +422,6 @@ def transform_bounding_boxes(bboxes: np.ndarray, old_shape: tuple, new_shape: tu
         transformed_bboxes.append(transformed_bbox)
     
     return np.array(transformed_bboxes)
-
-
-
-def voxelize_point_cloud(points, voxel_size, coors_range, num_point_features, max_points_per_voxel):
-    """
-    Voxelize a point cloud.
-    
-    Parameters:
-    - points: numpy array of shape (N, 3+C) where N is the number of points and C is the number of additional features.
-    - voxel_size: tuple (vx, vy, vz) specifying the size of each voxel.
-    - coors_range: tuple (xmin, ymin, zmin, xmax, ymax, zmax) specifying the range of the coordinates.
-    - max_points_per_voxel: maximum number of points per voxel.
-
-    Returns:
-    - voxels: torch tensor of shape (num_voxels, max_points_per_voxel, 3+C)
-    - voxel_num_points: torch tensor of shape (num_voxels)
-    """
-    cfg = BaseConfig()
-    voxel_generator = PointToVoxel(voxel_size, coors_range, num_point_features, max_num_voxels=20000, 
-                                   max_num_points_per_voxel=max_points_per_voxel, device=cfg.device)
-    voxels, _, num_points, _ = voxel_generator.generate_voxel_with_id(points)
-    
-    voxels_tensor = torch.tensor(voxels, dtype=torch.float32)
-    voxel_num_points_tensor = torch.tensor(num_points, dtype=torch.int32)
-    
-    return voxels_tensor, voxel_num_points_tensor
 
 
 
@@ -1031,46 +663,4 @@ def collate_batch_torch(batch_list, _unused=False):
 
     ret['batch_size'] = batch_size * batch_size_ratio
     return ret
-
-
-
-def voxelize_points(points, voxel_size, grid_size):
-    """
-    Convert points to voxel grid and aggregate features.
-
-    Parameters:
-    - points: numpy array of shape (n, 4) where each row is [x, y, z, intensity].
-    - voxel_size: numpy array of (vx, vy, vz) specifying the size of each voxel.
-    - grid_size: numpy array of (gx, gy, gz) specifying the grid size.
-
-    Returns:
-    - voxel_features: Tensor of shape (num_voxels, C) with aggregated features.
-    - voxel_coords: Tensor of shape (num_voxels, 3) with voxel coordinates.
-    """
-    # Compute voxel indices for each point
-    voxel_indices = np.floor(points[:, :3] / voxel_size).astype(np.int32)
-
-    # Clip voxel indices to grid size
-    voxel_indices = np.clip(voxel_indices, 0, grid_size - 1)
-
-    # Combine indices to create a unique identifier for each voxel
-    voxel_ids = voxel_indices[:, 0] * (grid_size[1] * grid_size[2]) + voxel_indices[:, 1] * grid_size[2] + voxel_indices[:, 2]
-
-    # Find unique voxel IDs and their counts
-    unique_voxel_ids, inverse_indices, voxel_counts = np.unique(voxel_ids, return_inverse=True, return_counts=True)
-
-    # Aggregate features correctly as before
-    voxel_features = np.zeros((len(unique_voxel_ids), 4))
-    for i in range(points.shape[1]):
-        voxel_features[:, i] = np.bincount(inverse_indices, weights=points[:, i], minlength=len(unique_voxel_ids)) / voxel_counts
-
-    # To get the coordinates of each unique voxel, use the original voxel_indices
-    # Here, we map each unique voxel ID back to its original voxel index
-    unique_voxel_coords = voxel_indices[np.unique(inverse_indices, return_index=True)[1]]
-
-    # Convert to tensors
-    voxel_features = torch.tensor(voxel_features, dtype=torch.float32)
-    voxel_coords = torch.tensor(unique_voxel_coords, dtype=torch.int32)
-
-    return voxel_features, voxel_coords
 

@@ -5,8 +5,6 @@ import numpy as np
 import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
-from pointcloud.new_models.loss_funcs import GradNormLoss
-from pointcloud.util import load_backbone_weights2
 from config_utils import EulerEstimation
 
 class Trainer():

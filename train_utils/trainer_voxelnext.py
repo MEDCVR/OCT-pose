@@ -5,8 +5,8 @@ import numpy as np
 import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
-from pointcloud.new_models.loss_funcs import GradNormLoss
-from pointcloud.util import load_backbone_weights2
+from train_utils.loss_funcs import GradNormLoss
+
 
 class Trainer():
 
@@ -26,8 +26,6 @@ class Trainer():
 
         #size_vox_np = np.array(config.voxel_volume_shape)
         #size_mm_np = np.array(config.physical_volume_shape)
-        self.mm_per_vox = mm_per_vox
-
         self.val_criterion = nn.SmoothL1Loss(beta=0.05)
 
     def __fit(self, dataloader, data):

@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.utils.checkpoint as checkpoint
 
-from pointcloud.new_models.mednextv1.blocks import *
+from models.dense_models.mednextv1.blocks import *
 
 class MedNeXt(nn.Module):
 
@@ -379,54 +379,85 @@ class MedNeXt(nn.Module):
             return [x, x_ds_1, x_ds_2, x_ds_3, x_ds_4]
         else: 
             return x
+        
+
+def create_mednextv1_small(num_input_channels, num_classes, kernel_size=3, ds=False):
+
+    return MedNeXt(
+        in_channels = num_input_channels, 
+        n_channels = 32,
+        n_classes = num_classes, 
+        exp_r=2,                         
+        kernel_size=kernel_size,         
+        deep_supervision=ds,             
+        do_res=True,                     
+        do_res_up_down = True,
+        block_counts = [2,2,2,2,2,2,2,2,2]
+    )
 
 
-if __name__ == "__main__":
+def create_mednextv1_base(num_input_channels, num_classes, kernel_size=3, ds=False):
 
-    network = MedNeXt(
-            in_channels = 1, 
-            n_channels = 32,
-            n_classes = 13,
-            exp_r=[2,3,4,4,4,4,4,3,2],         # Expansion ratio as in Swin Transformers
-            # exp_r = 2,
-            kernel_size=3,                     # Can test kernel_size
-            deep_supervision=True,             # Can be used to test deep supervision
-            do_res=True,                      # Can be used to individually test residual connection
-            do_res_up_down = True,
-            # block_counts = [2,2,2,2,2,2,2,2,2],
-            block_counts = [3,4,8,8,8,8,8,4,3],
-            checkpoint_style = None,
-            dim = '2d',
-            grn=True
-            
-        ).cuda()
+    return MedNeXt(
+        in_channels = num_input_channels, 
+        n_channels = 32,
+        n_classes = num_classes, 
+        exp_r=[2,3,4,4,4,4,4,3,2],       
+        kernel_size=kernel_size,         
+        deep_supervision=ds,             
+        do_res=True,                     
+        do_res_up_down = True,
+        block_counts = [2,2,2,2,2,2,2,2,2]
+    )
+
+
+def create_mednextv1_medium(num_input_channels, num_classes, kernel_size=3, ds=False):
+
+    return MedNeXt(
+        in_channels = num_input_channels, 
+        n_channels = 32,
+        n_classes = num_classes, 
+        exp_r=[2,3,4,4,4,4,4,3,2],       
+        kernel_size=kernel_size,         
+        deep_supervision=ds,             
+        do_res=True,                     
+        do_res_up_down = True,
+        block_counts = [3,4,4,4,4,4,4,4,3],
+        checkpoint_style = 'outside_block'
+    )
+
+
+def create_mednextv1_large(num_input_channels, num_classes, kernel_size=3, ds=False):
+
+    return MedNeXt(
+        in_channels = num_input_channels, 
+        n_channels = 32,
+        n_classes = num_classes, 
+        exp_r=[3,4,8,8,8,8,8,4,3],                          
+        kernel_size=kernel_size,                     
+        deep_supervision=ds,             
+        do_res=True,                     
+        do_res_up_down = True,
+        block_counts = [3,4,8,8,8,8,8,4,3],
+        checkpoint_style = 'outside_block'
+    )
+
+
+def create_mednext_v1(**kwargs):
+
+    num_input_channels = kwargs['in_channels'] 
+    num_classes = kwargs['out_channels']
+    model_id = kwargs['model_id'] 
+    kernel_size = kwargs['kernel_size']
+    deep_supervision= kwargs['deep_supervision']
+
+    model_dict = {
+        'S': create_mednextv1_small,
+        'B': create_mednextv1_base,
+        'M': create_mednextv1_medium,
+        'L': create_mednextv1_large,
+        }
     
-    # network = MedNeXt_RegularUpDown(
-    #         in_channels = 1, 
-    #         n_channels = 32,
-    #         n_classes = 13, 
-    #         exp_r=[2,3,4,4,4,4,4,3,2],         # Expansion ratio as in Swin Transformers
-    #         kernel_size=3,                     # Can test kernel_size
-    #         deep_supervision=True,             # Can be used to test deep supervision
-    #         do_res=True,                      # Can be used to individually test residual connection
-    #         block_counts = [2,2,2,2,2,2,2,2,2],
-    #         
-    #     ).cuda()
-
-    def count_parameters(model):
-        return sum(p.numel() for p in model.parameters() if p.requires_grad)
-
-    print(count_parameters(network))
-
-    from fvcore.nn import FlopCountAnalysis
-    from fvcore.nn import parameter_count_table
-
-    # model = ResTranUnet(img_size=128, in_channels=1, num_classes=14, dummy=False).cuda()
-    x = torch.zeros((1,1,64,64,64), requires_grad=False).cuda()
-    flops = FlopCountAnalysis(network, x)
-    print(flops.total())
-    
-    with torch.no_grad():
-        print(network)
-        x = torch.zeros((1, 1, 128, 128, 128)).cuda()
-        print(network(x)[0].shape)
+    return model_dict[model_id](
+        num_input_channels, num_classes, kernel_size, deep_supervision
+        )

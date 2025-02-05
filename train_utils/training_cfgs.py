@@ -1,6 +1,6 @@
 from models.dense_models.inception3d import Inception3D, InceptionConfig
 from models.dense_models.resnext3d import ResNeXt3D, ResNeXtConfig
-from models.dense_models.mednext import create_mednext_v1
+from models.dense_models.mednextv1.MedNeXtV1 import create_mednext_v1
 from models.dense_models.v2v import V2VModel
 import models.dense_models.resnet as dense_resnet
 from models.mip.efficientnetB0 import EfficientNetB0Regression
@@ -11,7 +11,6 @@ import lib.data_transforms as trans
 import torch
 import model_configs as net_cfg
 from lib.data_transforms_MIP import transform_StandardMIP
-import lib.data_transforms_sparse as trans_sparse
 from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
@@ -49,7 +48,7 @@ __resnext_cfg = {
 
 
 __mednext_cfg = {
-    'model' : ResNeXt3D,
+    'model' : create_mednext_v1,
     'model_type' : ModelType.Dense,
     'kwargs' : {'in_channels' : 1, 
                 'out_channels': cfg.num_keypoints,
@@ -114,6 +113,8 @@ __adapted_voxelnext_cfg = {}
 # Add if statement so that MinkowskiEngine or spconv doesn't need to be installed for dense models
 if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from models.sparse_models import sparse_resnet
+    import lib.data_transforms_sparse as trans_sparse
+    
     __sparse_resnet_cfg = {
         'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
         'model_type' : ModelType.Sparse,

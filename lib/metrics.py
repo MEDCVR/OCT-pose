@@ -9,7 +9,7 @@ from math import acos, degrees
 #from utils.labels_util import convert_box_params_to_mm
 #from lib.data_transforms import pose_from_6Dangle_reg2
 from config_utils import EulerEstimation
-from utils import sparse_util as sp_util
+from utils import vox_util as vox_util
 import utils.util as util
 from math import degrees as deg
 
@@ -548,7 +548,7 @@ def calc_error_from_heatmap(output, metrics_dict, config):
     ry_err = 0
     rz_err = 0
     for b in range(batch_size):
-        keypoints_est_vox = sp_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=sigma)
+        keypoints_est_vox = vox_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=sigma)
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
         pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[b, :, :])
         # add to running total
@@ -586,7 +586,7 @@ def calc_error_from_pcheatmap_kps(outputs, coordinates, metrics_dict):
     for b in range(batch_size):
         cur_coordinates = coordinates[coordinates[:, 0] == b][:, 1:]
         cur_output = outputs[coordinates[:, 0] == b]
-        keypoints_est = pc_util.get_keypoints_from_pcheatmap(cur_coordinates, cur_output, num_keypoints=6, M=50, r=50)
+        keypoints_est = vox_util.get_keypoints_from_pcheatmap(cur_coordinates, cur_output, num_keypoints=6, M=50, r=50)
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est, metrics_dict)
         keypoints_gt_mm = metrics_dict["keypoints"][b]
         pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm)
@@ -613,7 +613,7 @@ def calc_error_from_regr_6D(output, metrics_dict):
     for b in range(batch_size):
         pose_est = output[b, :]
         pose_gt_mm = metrics_dict["pose_gt_mm"][b, :]
-        pose_est_mm = sp_util.pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
+        pose_est_mm = util.pose_from_6Dangle_reg2(pose_est, metrics_dict["vox2mm_ratio"][b], 
                                              metrics_dict["trans_pad"][b], metrics_dict["final_vol_shape"][b])
         pos_err += np.linalg.norm(pose_gt_mm[:3] - pose_est_mm[:3])
         rx_err += abs(pose_gt_mm[3] - pose_est_mm[3])

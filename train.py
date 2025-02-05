@@ -117,6 +117,7 @@ if __name__ == '__main__':
 
     #######################################################################################
     # Model, criterion and optimizer
+    print('================ Training ', model_name, '=================')
     print('==> Constructing model ..')
 
     #coordinate_adjuster = CoordinateAdjuster(dataset.get_input_size(), config.coordinate_adjuster_scale_factor)
