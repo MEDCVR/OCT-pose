@@ -288,7 +288,7 @@ def ensure_euler_keypoints_within_OCT_vol(kp1, kpx, kpy, vol_shape, stepsize=0.5
         kpx = translate_keypoint_into_vol(kpx, kp1, out_of_view_axes, vol_shape, stepsize)
     out_of_view_axes = check_if_kp_within_multi_axes_bounds(kpy, (0, 1, 2), vol_shape, exhaustive_check=True)
     if len(out_of_view_axes) > 0:
-        kpx = translate_keypoint_into_vol(kpy, kp1, out_of_view_axes, vol_shape, stepsize)
+        kpy = translate_keypoint_into_vol(kpy, kp1, out_of_view_axes, vol_shape, stepsize)
 
     return kpx, kpy    
 
@@ -298,8 +298,8 @@ def get_euler_keypoints(keypoints, boxes, distance):
     kp2 = keypoints[2, :]
     bbox1 = boxes['bbox1']
     if distance is None:
-        w = bbox1['w']
-        h = bbox1['h']
+        w = bbox1['w'] / 2
+        h = bbox1['h'] / 2
     else:
         w = distance
         h = distance
@@ -307,8 +307,8 @@ def get_euler_keypoints(keypoints, boxes, distance):
     R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
-    keypoints_extra[0, :] = kp2 + e_x*(w/2)
-    keypoints_extra[1, :] = kp2 + e_y*(h/2)
+    keypoints_extra[0, :] = kp2 + e_x*(w)
+    keypoints_extra[1, :] = kp2 + e_y*(h)
 
     return keypoints_extra
 

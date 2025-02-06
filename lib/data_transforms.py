@@ -25,11 +25,8 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        if config.euler_kp_dist is not None:
-            euler_kp_dist = config.euler_kp_dist / config.size_mm * vol_shape_orig
-        else:
-            euler_kp_dist = None 
-        euler_kps = get_euler_keypoints(keypoints, labels, euler_kp_dist)
+
+        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])

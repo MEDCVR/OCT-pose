@@ -28,9 +28,9 @@ class MainConfig():
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.DenseResNet
+    model = ModelZoo.V2VPoseNet
     estimate_euler_angles = True # Set true if you want to estimate euler angles
-    euler_kp_dist = 7 # in mm. Set to None if helper keypoints should be at link edges
+    euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
@@ -47,7 +47,7 @@ class MainConfig():
     is_data_real = True
     size_mm = np.array([17.42624, 10.8288, 26.136])
     loader_num_workers = 0
-    downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
+    downsample_factor = [0, 10, 17] # Choose as desired [0, 4, 6] is for sparse resnet
     slices28 = True
     sigma = 4
 
