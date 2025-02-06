@@ -431,13 +431,13 @@ def get_orien_kps(Rs, ts):
 def normalize(vector):
     return vector / np.linalg.norm(vector)
 
-def gram_schmidt(e_x, e_y, e_z):
+def gram_schmidt(e_x, e_y, e_z, eps=1e-6):
     """ Orthogonalize the vectors to ensure a right-handed coordinate system """
-    e_x = e_x / np.linalg.norm(e_x)
+    e_x = e_x / np.linalg.norm(e_x+eps)
     e_y = e_y - np.dot(e_y, e_x) * e_x
-    e_y = e_y / np.linalg.norm(e_y)
+    e_y = e_y / np.linalg.norm(e_y+eps)
     e_z = np.cross(e_x, e_y)
-    e_z = e_z / np.linalg.norm(e_z)
+    e_z = e_z / np.linalg.norm(e_z+eps)
     return e_x, e_y, e_z
 
 def gram_schmidt_process2(e_y, e_z):
