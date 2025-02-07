@@ -14,7 +14,9 @@ class MainConfig():
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models' 
+    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    # Set directory to save graphs and results in below
+    output_dir: str = 'E:\\saved_models\\output_dir' 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None
     ### Testing filepaths
