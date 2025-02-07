@@ -130,9 +130,9 @@ class ResNetBase(nn.Module):
 
         x = self.conv5(x)
         x = self.glob_pool(x)
-        self.final(x)
+        x = self.final(x)
 
-        return x
+        return x.F
 
 
 class ResNet14(ResNetBase):

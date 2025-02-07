@@ -1,24 +1,40 @@
 import utils.sparse_util as sp_util
-from utils.util import ensure_keypoints_within_OCT_vol
+from utils.util import ensure_keypoints_within_OCT_vol, get_euler_keypoints, ensure_euler_keypoints_within_OCT_vol
 import torch
 import numpy as np
 
-def transform_mink_keypoints(volume, keypoints, volume_path, config, augmentations):
+def transform_sparse_regression(volume, labels, volume_path, config, augmentations):
     """Data transform for minkFCNN"""
 
-    old_vol_shape = volume.shape
-    # If some keypoints are outside of FoV of OCT vol, translate them into vol
-    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+    vol_shape_orig = volume.shape
 
-    if augmentations is not None:
-        for augmentation in augmentations:
-            volume, keypoints = augmentation(volume, keypoints)
+    # If we use additional keypoints to get the euler angles, calculate these here
+    if config.estimate_euler_angles:
+        keypoints = labels['keypoints']
+        vol_shape_label = labels['vol_shape_label']
+        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
+        euler_angles = np.array([rx, ry, rz])
+        ### Moves keypoints that are outside the field of view 
+        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+    else:
+        keypoints = labels
+        euler_angles = None # We won't need GT euler angles in this case
+        ### Moves keypoints that are outside the field of view 
+        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+
+    if config.slices28:
+        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
+    else:
+        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
 
     # Downsample volume
-    volume = volume[:, ::4, ::6]
     vol_shape_ds = volume.shape
-    keypoints_norm = keypoints * np.divide(np.ones(3), old_vol_shape)[None, :]
-    keypoints_vol = keypoints * np.divide(vol_shape_ds, old_vol_shape)[None, :]
+    keypoints_norm = keypoints * np.divide(np.ones(3), vol_shape_orig)[None, :]
+    keypoints_vol = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
     tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=0.55, sparseTensor=True)
@@ -29,15 +45,18 @@ def transform_mink_keypoints(volume, keypoints, volume_path, config, augmentatio
 
     return {
         "input": tensor_field,
-        "target": torch.tensor(keypoints_vol.flatten(), dtype=torch.float32).to(config.device),
+        "target": torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
         "metrics_dict": {
             "vox2mm_ratio": vox2mm_ratio,
             "keypoints_mm": keypoints_mm, 
             "keypoints_vol": keypoints_vol, 
             "voxel_coords": coords,
             "trans_pad": np.array([0, 0, 0]),
-            "volume": volume
+            "volume": volume,
+            "euler_angles" : euler_angles
         } }
+
+
 
 def transform_voxelnext_spconv(volume, keypoints, volume_path, config, augmentations=None):
     

@@ -10,7 +10,6 @@ import lib.metrics as metr
 import lib.data_transforms as trans
 import torch
 import model_configs as net_cfg
-from lib.data_transforms_MIP import transform_StandardMIP
 from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
@@ -93,18 +92,23 @@ __resnet_cfg = {
     'savename' : 'Dense ResNet'
 }
 
-__mip_cfg = {
-    'model' : EfficientNetB0Regression,
-    'model_type' : ModelType.MIP,
-    'kwargs' : {'in_channels' : 9,
-                'model_config' : net_cfg.MIPConfig},
-    'metrics_func' : metr.MetricsCalcRegressionMIP,
-    'transform_func' : transform_StandardMIP,
-    'criterion' : torch.nn.MSELoss(),
-    'collate_func' : None,
-    'trainer' : TrainerMIP,
-    'savename' : 'MIP'
-}
+__mip_cfg = {}
+
+if cfg.model == ModelZoo.MIP:
+    from lib.data_transforms_MIP import transform_StandardMIP
+
+    __mip_cfg = {
+        'model' : EfficientNetB0Regression,
+        'model_type' : ModelType.MIP,
+        'kwargs' : {'in_channels' : 9,
+                    'model_config' : net_cfg.MIPConfig},
+        'metrics_func' : metr.MetricsCalcRegressionMIP,
+        'transform_func' : transform_StandardMIP,
+        'criterion' : torch.nn.MSELoss(),
+        'collate_func' : None,
+        'trainer' : TrainerMIP,
+        'savename' : 'MIP'
+    }
 
 __multi_view_mip_cfg = {}
 
@@ -114,6 +118,7 @@ __adapted_voxelnext_cfg = {}
 if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from models.sparse_models import sparse_resnet
     import lib.data_transforms_sparse as trans_sparse
+    from lib.collate_funcs import mink_collate_fn
     
     __sparse_resnet_cfg = {
         'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
@@ -121,9 +126,9 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'kwargs' : {'in_channels': 1,
                     'out_channels': cfg.num_keypoints*3},
         'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : trans_sparse.transform_mink_keypoints,
+        'transform_func' : trans_sparse.transform_sparse_regression,
         'criterion' : torch.nn.SmoothL1Loss(beta=0.05),
-        'collate_func' : None,
+        'collate_func' : mink_collate_fn,
         'trainer' : Trainer,
         'savename' : 'Sparse ResNet'
     }

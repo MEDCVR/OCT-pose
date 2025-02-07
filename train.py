@@ -11,7 +11,6 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from config import main_cfg as config
 import wandb
-import utils.vis_util as vis
 from dataclasses import asdict
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
@@ -93,6 +92,7 @@ if __name__ == '__main__':
     # Visualize an example as sanity check
     sample = train_set[2]
     if config.visualize:
+        import utils.vis_util as vis
         if model_cfg['model_type'] == ModelType.Dense:
             volume = sample['input'].detach().cpu().numpy().squeeze()
             scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), (28, 64, 64)))

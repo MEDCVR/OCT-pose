@@ -111,11 +111,12 @@ class Trainer():
         else:
             epoch_start = 0
 
-        model_save_dir = os.path.join(self.config.checkpoint_dir, savename)
-        save_dir = os.path.join(self.config.checkpoint_dir, savename, self.config.date_time)
-        if not os.path.exists(model_save_dir):
-            os.mkdir(model_save_dir)
-        os.mkdir(save_dir)
+        if self.config.save_checkpoint:
+            model_save_dir = os.path.join(self.config.checkpoint_dir, savename)
+            save_dir = os.path.join(self.config.checkpoint_dir, savename, self.config.date_time)
+            if not os.path.exists(model_save_dir):
+                os.mkdir(model_save_dir)
+            os.mkdir(save_dir)
 
         train_loss = []
         val_loss = []
@@ -191,7 +192,7 @@ class Trainer():
                 self.scheduler.step()
                 print('Learning rate:', self.optimizer.param_groups[0]['lr'])
 
-            if epoch % self.config.checkpoint_interval == 0:
+            if epoch % self.config.checkpoint_interval == 0 and self.config.save_checkpoint:
                 torch.save({
                             'epoch': epoch,
                             'model_state_dict': self.model.state_dict(),

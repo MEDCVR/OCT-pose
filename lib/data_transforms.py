@@ -5,7 +5,6 @@ from datasets.util import farthest_point_sample, pc_normalize
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints, get_euler_keypoints
-from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 import utils.vox_util as vox_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
@@ -81,11 +80,7 @@ def transform_dense_regression(volume, labels, volume_path, config, augmentation
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        if config.euler_kp_dist is not None:
-            euler_kp_dist = config.euler_kp_dist / config.size_mm * vol_shape_orig
-        else:
-            euler_kp_dist = None 
-        euler_kps = get_euler_keypoints(keypoints, labels, euler_kp_dist)
+        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
