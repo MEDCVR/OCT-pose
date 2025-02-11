@@ -25,6 +25,10 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
         ### Moves keypoints that are outside the field of view 
         keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
+    if augmentations is not None:
+        for augmentation in augmentations:
+            volume, keypoints = augmentation(volume, keypoints)
+
 
     if config.slices28:
         volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
