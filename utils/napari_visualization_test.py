@@ -3,7 +3,7 @@ import zarr
 import dask.array as da
 import numpy as np
 import json
-from pointcloud.config import BaseConfig
+from config import main_cfg as config
 from dataclasses import dataclass
 
 def adjust_black_white_levels_dask(image: da.Array, black_threshold: int, white_threshold: int) -> da.Array:
@@ -97,13 +97,10 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
     napari.run()
 
 
-# Example usage:
-@dataclass(frozen=True)
-class Config(BaseConfig):
-    pass
+# Example usage
 if __name__ == "__main__":
     import lib.data_transforms as trans
-    config = Config()
+
     data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\ISMR\\bot_1\\set4_2_artprev.npy'
     label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\ISMR\\bot_1\\set4_2.json'
 
@@ -129,7 +126,7 @@ if __name__ == "__main__":
     #vol_dict = trans.transform_keypoints(data, keypoints, volume_path='', config=config, augmentations=[])
     #keypoints = vol_dict[2]["keypoints"]
     #data = vol_dict[0].detach().cpu().numpy().squeeze()
-    vol_dict = trans.transform_MedNet_modified(data, keypoints, '', config=config, augmentations=None, cube=False)
+    vol_dict = trans.transform_dense_heatmap(data, keypoints, '', config=config, augmentations=None, cube=False)
     keypoints = vol_dict['keypoints']
     data = vol_dict['input'].detach().cpu().numpy().squeeze()
 

@@ -1,6 +1,5 @@
 import numpy as np
 import matplotlib
-matplotlib.use('TkAgg')
 import matplotlib.pyplot as plt
 
 def visualize_channels(npy_file_path, num_channels_to_show=24):
@@ -47,5 +46,5 @@ def visualize_channels(npy_file_path, num_channels_to_show=24):
     plt.show(block=True)
 
 # Test with your file
-visualize_channels('/home/medcvr/nirmal/data-mip/July 3/other_object+mirror/1_preview.npy')
-visualize_channels('/home/medcvr/nirmal/data-mip/July 3/other_object+mirror/2_preview.npy')
+#visualize_channels('/home/medcvr/nirmal/data-mip/July 3/other_object+mirror/1_preview.npy')
+#visualize_channels('/home/medcvr/nirmal/data-mip/July 3/other_object+mirror/2_preview.npy')

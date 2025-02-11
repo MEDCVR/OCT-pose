@@ -92,7 +92,7 @@ class Trainer():
 
         valid_loss = valid_running_loss/counter
         if self.check_outputs:
-            if self.config.estimate_euler_angles:
+            if not self.config.estimate_euler_angles:
                 return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter 
             else:
                 return valid_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter

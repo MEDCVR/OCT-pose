@@ -1,7 +1,7 @@
 import torch
 from config import main_cfg as config
 import MinkowskiEngine as ME
-import spconv.pytorch as spconv
+#import spconv.pytorch as spconv
 
 
 def mink_collate_fn(batch):

@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.utils.checkpoint as checkpoint
 
-from pointcloud.new_models.mednextv1.blocks import *
+from models.dense_models.mednextv1.blocks import *
 
 class MedNeXt(nn.Module):
 

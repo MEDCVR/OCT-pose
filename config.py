@@ -9,12 +9,14 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data' 
-    label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\labels_all' 
+    data_root = '/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
+    label_root = 'E:\\pose-estimation\\labels_all'
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models' 
+    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    # Set directory to save graphs and results in below
+    output_dir: str = 'E:\\saved_models\\output_dir' 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None
     ### Testing filepaths
@@ -28,9 +30,9 @@ class MainConfig():
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.DenseResNet
-    estimate_euler_angles = False # Set true if you want to estimate euler angles
-    euler_kp_dist = 7 # in mm. Set to None if helper keypoints should be at link edges
+    model = ModelZoo.SparseResNet
+    estimate_euler_angles = True # Set true if you want to estimate euler angles
+    euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
@@ -47,9 +49,10 @@ class MainConfig():
     is_data_real = True
     size_mm = np.array([17.42624, 10.8288, 26.136])
     loader_num_workers = 0
-    downsample_factor = [0, 4, 6]
+    downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
     slices28 = True
     sigma = 4
+    sparse_threshold = 0.55
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False
