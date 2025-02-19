@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 import numpy as np
+import models.loss_funcs as lf
+import torch.nn as nn
 
 @dataclass(frozen=True)
 class InceptionConfig:
@@ -52,3 +54,21 @@ class DenseResNetConfig:
 class SparseResNetConfig:
     # Choose from ResNet14, 18, 34, 50, 101. Spelling must follow format: ResNetXX
     resnet_type = 'ResNet50'
+
+@dataclass(frozen=True)
+class VoxelNeXtOCTConfig:
+    hm_layers = 2
+    reg_layers = 2
+    k = 30
+    gaussian_radius = 20
+    use_kp_as_hm_center = True
+    use_bev = False 
+    # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)
+    dropout = None
+    # Loss params
+    hm_loss = lf.KLDivLoss() # Alternatively, set to lf.FocalMSELoss()
+    reg_loss = nn.SmoothL1Loss(beta=0.01)
+    hm_weight = 2
+    reg_weight = 1
+
+        

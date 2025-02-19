@@ -5,17 +5,16 @@ import numpy as np
 import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
-from train_utils.loss_funcs import GradNormLoss
-
+from pointcloud.new_models.loss_funcs import GradNormLoss
+from pointcloud.util import load_backbone_weights2
 
 class Trainer():
 
-    def __init__(self, config, model, optimizer, criterion, scheduler=None, metrics_func=None, wandb_run=None):
+    def __init__(self, config, model, optimizer, criterion, mm_per_vox, scheduler=None, metrics_func=None, wandb_run=None):
         self.config = config
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
-        self.grad_norm = GradNormLoss(num_losses=2, alpha=3)
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run
@@ -24,9 +23,6 @@ class Trainer():
         else:
             self.check_outputs = False
 
-        #size_vox_np = np.array(config.voxel_volume_shape)
-        #size_mm_np = np.array(config.physical_volume_shape)
-        self.val_criterion = nn.SmoothL1Loss(beta=0.05)
 
     def __fit(self, dataloader, data):
         print('Training')
@@ -48,21 +44,19 @@ class Trainer():
                 #target = data['gt_boxes']
 
                 self.optimizer.zero_grad()
-                with torch.amp.autocast(enabled=True, device_type='cuda'):
+                with torch.amp.autocast(enabled=False, device_type='cuda'):
                     input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
                     loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
                 
                 train_running_loss += loss.detach().item()
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
-                
-                gradnorm_loss = self.grad_norm([hm_loss, reg_loss], i)
-                
+                                
                 #loss.backward()
                 #self.optimizer.step()
-                scaler.scale(gradnorm_loss).backward()
+                scaler.scale(loss).backward()
                 scaler.unscale_(self.optimizer)
-                clip_grad_norm_(self.model.parameters(), 10)
+                clip_grad_norm_(self.model.parameters(), 36)
                 scaler.step(self.optimizer)
                 scaler.update()
 
@@ -99,8 +93,6 @@ class Trainer():
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
 
-                #cl_vox_err_tot += cl_vox_err.detach().item()
-
                 if self.check_outputs:
                     d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
                     distances += d_err
@@ -116,24 +108,26 @@ class Trainer():
         if self.check_outputs:
             return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss_tot, reg_loss_tot
         else:
-            return valid_loss, cl_vox_err_tot/counter
+            return valid_loss
 
 
     def train(self, train_loader, train_data, valid_loader, valid_data, savename):
         print('Initializing training...')
         if self.config.load_checkpoint is not None:
-            self.model = load_backbone_weights2(self.model, self.config.load_checkpoint)
-            #checkpoint = torch.load(self.config.load_checkpoint )
-            #self.model.load_state_dict(checkpoint['model_state_dict'])
-            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = 0 #checkpoint['epoch']
-            #self.criterion = checkpoint['loss']
+            checkpoint = torch.load(self.config.load_checkpoint)
+            self.model.load_state_dict(checkpoint['model_state_dict'])
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = checkpoint['epoch']
+            self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
 
-        save_dir = os.path.join(os.path.join(self.config.checkpoint_dir, savename, self.config.date_time))
-        if not os.path.exists(save_dir):
-           os.mkdir(save_dir)
+        if self.config.save_checkpoint:
+            model_save_dir = os.path.join(self.config.checkpoint_dir, savename)
+            save_dir = os.path.join(self.config.checkpoint_dir, savename, self.config.date_time)
+            if not os.path.exists(model_save_dir):
+                os.mkdir(model_save_dir)
+            os.mkdir(save_dir)
 
         train_loss = []
         val_loss = []
@@ -166,8 +160,8 @@ class Trainer():
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
             print(f"Train Loss: {train_epoch_loss:.12f}")
-            #print(f"HM Loss: {hm_loss_train:.12f}")
-            #print(f"Reg Loss: {reg_loss_train:.12f}")
+            print(f"HM Loss Valid: {hm_loss_val:.12f}")
+            print(f"Reg Loss Valid: {reg_loss_val:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
             if self.check_outputs:
                 if self.wandb_run is not None:

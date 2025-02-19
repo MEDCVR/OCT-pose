@@ -9,7 +9,7 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    data_root = '/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
+    data_root = 'E:\\pose-estimation\\data' 
     label_root = 'E:\\pose-estimation\\labels_all'
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
@@ -25,13 +25,13 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = True # Set true if you want to use wandb
+    wandb = False # Set true if you want to use wandb
     project_name = 'OCT Pose Estimation'
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.SparseResNet
-    estimate_euler_angles = True # Set true if you want to estimate euler angles
+    model = ModelZoo.AdaptedVoxelNeXt
+    estimate_euler_angles = False # Set true if you want to estimate euler angles
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
