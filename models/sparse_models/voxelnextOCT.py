@@ -301,10 +301,11 @@ class VoxelResBackBone8xVoxelNeXt(nn.Module):
     
 
 class SeparateHead(nn.Module):
-    def __init__(self, input_channels, sep_head_dict, kernel_size, init_bias=-2.19, use_bias=False, dropout=None):
+    def __init__(self, input_channels, sep_head_dict, kernel_size, init_bias=-2.19, use_bias=False, dropout=None, is3D=True):
         super().__init__()
         self.sep_head_dict = sep_head_dict
 
+        conv_layer = spconv.SubMConv3d if is3D else spconv.SubMConv2d
         for cur_name in self.sep_head_dict:
             output_channels = self.sep_head_dict[cur_name]['out_channels']
             num_conv = self.sep_head_dict[cur_name]['num_conv']
@@ -312,19 +313,19 @@ class SeparateHead(nn.Module):
             fc_list = []
             for k in range(num_conv - 1): # Set back to SubMConv2D after!!
                 fc_list.append(spconv.SparseSequential(
-                    spconv.SubMConv2d(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key=cur_name),
+                    conv_layer(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key=cur_name),
                     nn.BatchNorm1d(input_channels),
                     nn.ReLU(),
                 ))
                 if dropout is not None:
                     fc_list.append(nn.Dropout(dropout))
-            fc_list.append(spconv.SubMConv2d(input_channels, output_channels, 1, bias=True, indice_key=cur_name+'out'))
+            fc_list.append(conv_layer(input_channels, output_channels, 1, bias=True, indice_key=cur_name+'out'))
             fc = nn.Sequential(*fc_list).cuda()
             if 'hm' in cur_name:
                 fc[-1].bias.data.fill_(init_bias)
             else:
                 for m in fc.modules():
-                    if isinstance(m, spconv.SubMConv2d):
+                    if isinstance(m, conv_layer):
                         kaiming_normal_(m.weight.data)
                         if hasattr(m, "bias") and m.bias is not None:
                             nn.init.constant_(m.bias, 0)
@@ -354,15 +355,15 @@ class VoxelNeXtHead(nn.Module):
         else:
             sep_head_dict = {
                 'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
-                'reg': {'out_channels': 2*num_keypoints, 'num_conv': cfg.hm_layers},
+                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.hm_layers},
             }
 
-        self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout)
+        self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
 
         self.num_keypoints = num_keypoints
         self.k = cfg.k
         self.use_bev = cfg.use_bev
-        self.config = cfg
+        self.cfg = cfg
 
 
     def assign_targets(self, pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig):
@@ -377,8 +378,8 @@ class VoxelNeXtHead(nn.Module):
         kp_pred = []
         kp_target = []
         for _, batch in enumerate(batches):
-            
-            current_batch_idx = torch.where(indices[:, 0] == batch).indices
+            vol_shape_orig_current = vol_shape_orig[batch]
+            current_batch_idx = torch.where(indices[:, 0] == batch)[0]
             indices_current = indices[current_batch_idx]
             heatmap_current = heatmap_all[current_batch_idx]
             reg_current = reg_all[current_batch_idx]
@@ -388,11 +389,11 @@ class VoxelNeXtHead(nn.Module):
                 depth_current = depth_all[current_batch_idx]
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current, 'depth': depth_current}
                 pred_hm_curr, pred_kp_curr, tar_hm_curr, tar_kp_curr = self.assign_targets_single_batch_bev(pred_dict_current, gt_keypoints_current, indices_current,
-                                                                                                            spatial_shape, vol_shape_orig)
+                                                                                                            spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
                 pred_hm_curr, pred_kp_curr, tar_hm_curr, tar_kp_curr = self.assign_targets_single_batch(pred_dict_current, gt_keypoints_current, indices_current,
-                                                                                                        spatial_shape, vol_shape_orig)
+                                                                                                        spatial_shape, vol_shape_orig_current)
             
             # Add stuff to output lists
             heatmaps_pred.append(pred_hm_curr)
@@ -509,22 +510,22 @@ class VoxelNeXtHead(nn.Module):
         keypoints_out = []
         for _, batch in enumerate(batches):
             
-            current_batch_idx = torch.where(indices[:, 0] == batch).indices
+            current_batch_idx = torch.where(indices[:, 0] == batch)[0]
             indices_current = indices[current_batch_idx]
             heatmap_current = heatmap_all[current_batch_idx]
             reg_current = reg_all[current_batch_idx]
-
+            vol_shape_orig_current = vol_shape_orig[batch]
             if self.use_bev:
                 depth_current = depth_all[current_batch_idx]
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current, 'depth': depth_current}
                 keypoints_current = self.generate_pred_keypoints_single_batch_bev(pred_dict_current, indices_current, self.k)
                 # Convert keypoints to mm space
-                keypoints_current = self.convert_keypoints_to_orig_space(spatial_shape, vol_shape_orig)
+                keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
                 keypoints_current = self.generate_pred_keypoints_single_batch(pred_dict_current, indices_current, self.k)
                 # Convert keypoints to mm space
-                keypoints_current = self.convert_keypoints_to_orig_space(spatial_shape, vol_shape_orig)
+                keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
             
             # Add stuff to output lists
             keypoints_out.append(keypoints_current.unsqueeze(0))
@@ -609,9 +610,11 @@ class VoxelNeXtHead(nn.Module):
             
         else:
             keypoints = self.generate_pred_keypoints(pred_dict, indices, spatial_shape, vol_shape_orig)
-            pred_hm, pred_reg, target_hm, target_reg = self.assign_targets(pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig)
-
-            return keypoints, pred_hm, pred_reg, target_hm, target_reg
+            if gt_keypoints is not None:
+                pred_hm, pred_reg, target_hm, target_reg = self.assign_targets(pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig)
+                return keypoints, pred_hm, pred_reg, target_hm, target_reg
+            else:
+                return keypoints
 
 
 class VoxelNeXtOCT(nn.Module):

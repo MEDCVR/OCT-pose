@@ -61,7 +61,6 @@ if __name__ == '__main__':
         dataset = STLKeypointsDatasetMinimal(config.data_root)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
-    # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
@@ -138,7 +137,6 @@ if __name__ == '__main__':
 
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
-    #criterion = pc_util.pcheatmap_loss
     criterion = model_cfg['criterion']
     if not config.model == ModelZoo.AdaptedVoxelNeXt:
         print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))

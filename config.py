@@ -9,14 +9,14 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    data_root = 'E:\\pose-estimation\\data' 
-    label_root = 'E:\\pose-estimation\\labels_all'
+    data_root = '/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
+    label_root = '/workspaces/pose/Data/pose-estimation/labels-all' #'E:\\pose-estimation\\labels_all'
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    checkpoint_dir: str = '/workspaces/pose/checkpoints/'
     # Set directory to save graphs and results in below
-    output_dir: str = 'E:\\saved_models\\output_dir' 
+    output_dir: str = '/workspaces/pose/checkpoints/' 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None
     ### Testing filepaths
@@ -37,7 +37,7 @@ class MainConfig():
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size = 1
+    batch_size = 4
     epochs_num = 201
     weight_decay = 0
     use_scheduler = True
