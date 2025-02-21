@@ -25,9 +25,9 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = False # Set true if you want to use wandb
-    project_name = 'OCT Pose Estimation'
-    wandb_tags = [] # Add tags here
+    wandb = True # Set true if you want to use wandb
+    project_name = 'Minkowski-Pose-Estimation'
+    wandb_tags = ["Higher batch size", "Focal Loss Multi Class", "K=20", "Binary HM targets"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt
@@ -36,13 +36,13 @@ class MainConfig():
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
-    learning_rate = 5e-5
-    batch_size = 4
+    learning_rate = 1e-5
+    batch_size = 8
     epochs_num = 201
     weight_decay = 0
-    use_scheduler = True
-    scheduler_milstones = [130]
-    scheduler_gamma = 0.2
+    use_scheduler = False
+    scheduler_milstones = [80]
+    scheduler_gamma = 0.5
 
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
@@ -52,7 +52,7 @@ class MainConfig():
     downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
     slices28 = True
     sigma = 4
-    sparse_threshold = 0.55
+    sparse_threshold = 0.5
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False

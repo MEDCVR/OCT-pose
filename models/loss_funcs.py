@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 
+
 class VoxelNeXtLoss(nn.Module):
     
     def __init__(self, hm_loss_func, reg_loss_func, weights = (1, 1)):
@@ -23,30 +24,20 @@ class VoxelNeXtLoss(nn.Module):
 
 class KLDivLoss(nn.Module):
 
-    def __init__(self, eps=1e-4, keypoint_center=False):
+    def __init__(self, eps=1e-4):
         super().__init__()
-        self.keypoint_center = keypoint_center
         self.eps = eps
 
     def forward(self, pred, target):
 
-        if self.keypoint_center:
-
-            pred = torch.clamp(pred.sigmoid(), min=self.eps, max=1-self.eps)
-            pred = pred / pred.sum()
-            pred = torch.log(pred)
-            target = torch.clamp(target, min=self.eps, max=1-self.eps)
-            target = target / target.sum()
-            target = torch.log(target)
-        else:
-            pred = torch.log_softmax(pred, dim=0)
-            target = torch.log_softmax(target, dim=0)
+        pred = torch.log_softmax(pred, dim=0)
+        target = torch.log_softmax(target, dim=0)
 
         return torch.functional.F.kl_div(pred, target, log_target=True)
 
 
 class FocalMSELoss(nn.Module):
-    def __init__(self, gamma=1.0, reduction='mean'):
+    def __init__(self, gamma=10, reduction='mean'):
         """
         Focal MSE Loss function.
 
@@ -79,3 +70,51 @@ class FocalMSELoss(nn.Module):
             return loss.sum()
         else:  # 'none'
             return loss
+        
+
+def neg_loss_sparse(pred, gt, gamma=2):
+    """
+    Refer to https://github.com/tianweiy/CenterPoint.
+    Modified focal loss. Exactly the same as CornerNet. Runs faster and costs a little bit more memory
+    Args:
+        pred: (batch x c x n)
+        gt: (batch x c x n)
+    Returns:
+    """
+    pos_inds = gt.eq(1).float()
+    neg_inds = gt.lt(1).float()
+
+    neg_weights = torch.pow(1 - gt, 4)
+
+    loss = 0
+
+    pos_loss = torch.log(pred) * torch.pow(1 - pred, gamma) * pos_inds
+    neg_loss = torch.log(1 - pred) * torch.pow(pred, gamma) * neg_weights * neg_inds
+
+    num_pos = pos_inds.float().sum()
+
+    pos_loss = pos_loss.sum()
+    neg_loss = neg_loss.sum()
+
+    if num_pos == 0:
+        loss = loss - neg_loss
+    else:
+        loss = loss - (pos_loss + neg_loss) / num_pos
+    return loss
+
+class FocalLossSparse(nn.Module):
+    """
+    Refer to https://github.com/tianweiy/CenterPoint
+    """
+    def __init__(self, gamma = 2):
+        super(FocalLossSparse, self).__init__()
+        self.neg_loss = neg_loss_sparse
+        self.gamma = gamma
+
+    def __sigmoid(self, x):
+        return torch.clamp(x.sigmoid(), min=1e-4, max=1 - 1e-4)
+
+    def forward(self, out, target):
+        out = self.__sigmoid(out)
+        return self.neg_loss(out, target, self.gamma)
+    

@@ -117,14 +117,14 @@ __sparse_resnet_cfg = {}
 __adapted_voxelnext_cfg = {}
 # Add if statement so that MinkowskiEngine or spconv doesn't need to be installed for dense models
 if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
-    #from models.sparse_models import sparse_resnet
+    from models.sparse_models import sparse_resnet
     import lib.data_transforms_sparse as trans_sparse
     from lib.collate_funcs import mink_collate_fn, spconv_collate_fn
     from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
     from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
     __sparse_resnet_cfg = {
-        'model' : VoxelNeXtOCT, #getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
+        'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
         'model_type' : ModelType.Sparse,
         'kwargs' : {'in_channels': 1,
                     'out_channels': cfg.num_keypoints*3},
