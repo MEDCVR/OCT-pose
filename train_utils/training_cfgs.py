@@ -13,6 +13,7 @@ import model_configs as net_cfg
 from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
+import models.loss_funcs as lf
 
 
 __inception3d_cfg = {
@@ -118,7 +119,9 @@ __adapted_voxelnext_cfg = {}
 if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from models.sparse_models import sparse_resnet
     import lib.data_transforms_sparse as trans_sparse
-    from lib.collate_funcs import mink_collate_fn
+    from lib.collate_funcs import mink_collate_fn, spconv_collate_fn
+    from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
+    from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
     __sparse_resnet_cfg = {
         'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
@@ -133,19 +136,17 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'savename' : 'Sparse ResNet'
     }
     __adapted_voxelnext_cfg = {
-        'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
+        'model' : VoxelNeXtOCT,
         'model_type' : ModelType.Sparse,
         'kwargs' : {'input_channels' : 1, 
                     'num_keypoints' : cfg.num_keypoints, 
-                    'sep_head_dict' : None, 
-                    'k' : 1, 
-                    'assign_all_kps_to_target' : False},
+                    'model_config' : net_cfg.VoxelNeXtOCTConfig},
         'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : trans_sparse.transform_voxelnext_spconv,
-        'criterion' : torch.nn.SmoothL1Loss(beta=0.05),
-        'collate_func' : None,
-        'trainer' : Trainer,
-        'savename' : 'VoxelNeXt Adapted'
+        'criterion' : lf.VoxelNeXtLoss(net_cfg.VoxelNeXtOCTConfig.hm_loss, net_cfg.VoxelNeXtOCTConfig.reg_loss, (net_cfg.VoxelNeXtOCTConfig.hm_weight, net_cfg.VoxelNeXtOCTConfig.reg_weight)),
+        'collate_func' : spconv_collate_fn,
+        'trainer' : TrainerVoxelNeXt,
+        'savename' : 'VoxelNeXt OCT'
     }
 
 '''

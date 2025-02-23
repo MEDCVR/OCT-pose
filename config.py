@@ -10,13 +10,13 @@ import numpy as np
 class MainConfig():
     #######------- File Paths---------######## 
     data_root = '/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
-    label_root = 'E:\\pose-estimation\\labels_all'
+    label_root = '/workspaces/pose/Data/pose-estimation/labels-all' #'E:\\pose-estimation\\labels_all'
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = 'E:\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    checkpoint_dir: str = '/workspaces/pose/checkpoints/'
     # Set directory to save graphs and results in below
-    output_dir: str = 'E:\\saved_models\\output_dir' 
+    output_dir: str = '/workspaces/pose/checkpoints/' 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None
     ### Testing filepaths
@@ -26,23 +26,23 @@ class MainConfig():
 
     ######-------- Wandb Config -------######  
     wandb = True # Set true if you want to use wandb
-    project_name = 'OCT Pose Estimation'
-    wandb_tags = [] # Add tags here
+    project_name = 'Minkowski-Pose-Estimation'
+    wandb_tags = ["Higher batch size", "Focal Loss Multi Class", "K=20", "Binary HM targets"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.SparseResNet
-    estimate_euler_angles = True # Set true if you want to estimate euler angles
+    model = ModelZoo.AdaptedVoxelNeXt
+    estimate_euler_angles = False # Set true if you want to estimate euler angles
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
-    learning_rate = 5e-5
-    batch_size = 1
+    learning_rate = 1e-5
+    batch_size = 8
     epochs_num = 201
     weight_decay = 0
-    use_scheduler = True
-    scheduler_milstones = [130]
-    scheduler_gamma = 0.2
+    use_scheduler = False
+    scheduler_milstones = [80]
+    scheduler_gamma = 0.5
 
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
@@ -52,7 +52,7 @@ class MainConfig():
     downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
     slices28 = True
     sigma = 4
-    sparse_threshold = 0.55
+    sparse_threshold = 0.5
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False

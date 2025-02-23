@@ -5,7 +5,6 @@ import numpy as np
 import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
-from train_utils.loss_funcs import GradNormLoss
 
 
 class Trainer():
@@ -15,7 +14,6 @@ class Trainer():
         self.model = model
         self.optimizer = optimizer
         self.criterion = criterion
-        self.grad_norm = GradNormLoss(num_losses=2, alpha=3)
         self.scheduler = scheduler
         self.metrics_func = metrics_func
         self.wandb_run = wandb_run
@@ -24,9 +22,6 @@ class Trainer():
         else:
             self.check_outputs = False
 
-        #size_vox_np = np.array(config.voxel_volume_shape)
-        #size_mm_np = np.array(config.physical_volume_shape)
-        self.val_criterion = nn.SmoothL1Loss(beta=0.05)
 
     def __fit(self, dataloader, data):
         print('Training')
@@ -44,25 +39,19 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target, vol_shape = data['input'], data['target_keypoints'].to(self.config.device, non_blocking=True), data['vol_shape']
-                #target = data['gt_boxes']
+                input, target, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), data['vol_shape']
 
                 self.optimizer.zero_grad()
-                with torch.amp.autocast(enabled=True, device_type='cuda'):
-                    input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
-                    loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
+                input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
+                loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
                 
                 train_running_loss += loss.detach().item()
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
-                
-                gradnorm_loss = self.grad_norm([hm_loss, reg_loss], i)
-                
-                #loss.backward()
-                #self.optimizer.step()
-                scaler.scale(gradnorm_loss).backward()
+                                
+                scaler.scale(loss).backward()
                 scaler.unscale_(self.optimizer)
-                clip_grad_norm_(self.model.parameters(), 10)
+                clip_grad_norm_(self.model.parameters(), 36)
                 scaler.step(self.optimizer)
                 scaler.update()
 
@@ -86,7 +75,6 @@ class Trainer():
         reg_loss_tot = 0.0
         # calculate the number of batches
         num_batches = int(len(dataset)/dataloader.batch_size)
-        cl_vox_err_tot = 0.0
         with torch.no_grad():
             for i, data in tqdm(enumerate(dataloader), total=num_batches):
                 counter += 1
@@ -99,41 +87,50 @@ class Trainer():
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
 
-                #cl_vox_err_tot += cl_vox_err.detach().item()
-
                 if self.check_outputs:
-                    d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict)
-                    distances += d_err
-                    #rx += rx_err
-                    #ry += ry_err
-                    #rz += rz_err
-                    wrist_angles += theta1_err
-                    finger_angles += theta2_err
+                    if not self.config.estimate_euler_angles:
+                        d_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict, self.config)
+                        distances += d_err
+                        wrist_angles += theta1_err
+                        finger_angles += theta2_err
+                    else:
+                        d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict, self.config)
+                        distances += d_err
+                        rx += rx_err
+                        ry += ry_err
+                        rz += rz_err
+                        wrist_angles += theta1_err
+                        finger_angles += theta2_err
 
         valid_loss = valid_running_loss/counter
-        hm_loss_tot = hm_loss_tot/counter
-        reg_loss_tot = reg_loss_tot/counter
+        valid_hm_loss = hm_loss_tot/counter
+        valid_reg_loss = reg_loss_tot/counter
         if self.check_outputs:
-            return valid_loss, distances/counter, wrist_angles/counter, finger_angles/counter, hm_loss_tot, reg_loss_tot
+            if self.config.estimate_euler_angles:
+                return valid_loss, valid_hm_loss, valid_reg_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter
+            else:
+                return valid_loss, valid_hm_loss, valid_reg_loss, distances/counter, wrist_angles/counter, finger_angles/counter 
         else:
-            return valid_loss, cl_vox_err_tot/counter
+            return valid_loss
 
 
     def train(self, train_loader, train_data, valid_loader, valid_data, savename):
         print('Initializing training...')
         if self.config.load_checkpoint is not None:
-            self.model = load_backbone_weights2(self.model, self.config.load_checkpoint)
-            #checkpoint = torch.load(self.config.load_checkpoint )
-            #self.model.load_state_dict(checkpoint['model_state_dict'])
-            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            epoch_start = 0 #checkpoint['epoch']
-            #self.criterion = checkpoint['loss']
+            checkpoint = torch.load(self.config.load_checkpoint)
+            self.model.load_state_dict(checkpoint['model_state_dict'])
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = checkpoint['epoch']
+            self.criterion = checkpoint['loss']
         else:
             epoch_start = 0
 
-        save_dir = os.path.join(os.path.join(self.config.checkpoint_dir, savename, self.config.date_time))
-        if not os.path.exists(save_dir):
-           os.mkdir(save_dir)
+        if self.config.save_checkpoint:
+            model_save_dir = os.path.join(self.config.checkpoint_dir, savename)
+            save_dir = os.path.join(self.config.checkpoint_dir, savename, self.config.date_time)
+            if not os.path.exists(model_save_dir):
+                os.mkdir(model_save_dir)
+            os.mkdir(save_dir)
 
         train_loss = []
         val_loss = []
@@ -151,58 +148,77 @@ class Trainer():
             
             train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
             if self.check_outputs:
-                val_epoch_loss, d_err, a1_err, a2_err, hm_loss_val, reg_loss_val = self.__validate(valid_loader, valid_data)
-                distances.append(d_err)
-                #rx.append(rx_err)
-                #ry.append(ry_err)
-                #rz.append(rz_err)
-                wrist_angles.append(a1_err)
-                finger_angles.append(a2_err)
-                hm_losses.append(hm_loss_train)
-                reg_losses.append(reg_loss_train)
+                if not self.config.estimate_euler_angles:
+                    val_epoch_loss, val_hm_loss, val_reg_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                    distances.append(d_err)
+                    wrist_angles.append(a1_err)
+                    finger_angles.append(a2_err)
+                else:
+                    val_epoch_loss, val_hm_loss, val_reg_loss, d_err, rx_err, ry_err, rz_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
+                    distances.append(d_err)
+                    rx.append(rx_err)
+                    ry.append(ry_err)
+                    rz.append(rz_err)
+                    wrist_angles.append(a1_err)
+                    finger_angles.append(a2_err)
             else:
-                val_epoch_loss, clvox_err = self.__validate(valid_loader, valid_data)
+                val_epoch_loss = self.__validate(valid_loader, valid_data)
             
             train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
             print(f"Train Loss: {train_epoch_loss:.12f}")
-            #print(f"HM Loss: {hm_loss_train:.12f}")
-            #print(f"Reg Loss: {reg_loss_train:.12f}")
+            print(f"HM Loss Valid: {val_hm_loss:.12f}")
+            print(f"Reg Loss Valid: {val_reg_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
+
             if self.check_outputs:
-                if self.wandb_run is not None:
-                    self.wandb_run.log({
-                        f"train/loss": train_epoch_loss,
-                        f"train/hm_loss" : hm_loss_train,
-                        f"train/reg_loss" : reg_loss_train,
-                        f"val/loss": val_epoch_loss,
-                        f"val/pos_error_mm": d_err,
-                        f"val/theta1_avg_error": a1_err,
-                        f"val/theta2_avg_error": a2_err,
-                        f"val/hm_loss": hm_loss_val,
-                        f"val/reg_loss": reg_loss_val
-                    })
-                print('Keypoint Distance Error:', d_err, 'mm')
-                #print('Rx Error:', rx_err, 'degrees')
-                #print('Ry Error:', ry_err, 'degrees')
-                #rint('Rz Error:', rz_err, 'degrees')
+                print('Keypoint Distance Error:', d_err, 'mm') 
                 print('Theta1 Error:', a1_err, 'degrees')
                 print('Theta2 Error:', a2_err, 'degrees')
+                if self.config.estimate_euler_angles:
+                    print('Rx Error:', rx_err, 'degrees')
+                    print('Ry Error:', ry_err, 'degrees')
+                    print('Rz Error:', rz_err, 'degrees')
+                    if self.wandb_run is not None:
+                        self.wandb_run.log({
+                            f"train/loss": train_epoch_loss,
+                            f"train/hm_loss" : hm_loss_train,
+                            f"train/reg_loss" : reg_loss_train,
+                            f"val/loss": val_epoch_loss,
+                            f"val/pos_error_mm": d_err,
+                            f"val/theta1_avg_error": a1_err,
+                            f"val/theta2_avg_error": a2_err,
+                            f"val/hm_loss": val_hm_loss,
+                            f"val/reg_loss": val_reg_loss,
+                            f"val/rx_err_": rx_err,
+                            f"val/ry_err_": ry_err,
+                            f"val/rz_err_": rz_err
+                        })
+                elif not self.config.estimate_euler_angles and self.wandb_run is not None:
+                    self.wandb_run.log({
+                            f"train/loss": train_epoch_loss,
+                            f"train/hm_loss" : hm_loss_train,
+                            f"train/reg_loss" : reg_loss_train,
+                            f"val/loss": val_epoch_loss,
+                            f"val/pos_error_mm": d_err,
+                            f"val/theta1_avg_error": a1_err,
+                            f"val/theta2_avg_error": a2_err,
+                            f"val/hm_loss": val_hm_loss,
+                            f"val/reg_loss": val_reg_loss,
+                        })       
             else:
                 if self.wandb_run is not None:
                     self.wandb_run.log({
                         f"train/loss": train_epoch_loss,
                         f"val/loss": val_epoch_loss,
-                        f"val/est query voxel distance to kp (vox)": clvox_err
                     })
-                print('Closest Vox Distance Error:', clvox_err, 'vox')
 
 
             if self.scheduler is not None:
                 self.scheduler.step()
                 print('Learning rate:', self.optimizer.param_groups[0]['lr'])
 
-            if epoch % self.config.checkpoint_interval == 0:
+            if epoch % self.config.checkpoint_interval == 0 and self.config.save_checkpoint:
                 torch.save({
                             'epoch': epoch,
                             'model_state_dict': self.model.state_dict(),

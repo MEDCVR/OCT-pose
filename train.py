@@ -1,4 +1,4 @@
-from config_utils import ModelType, EulerEstimation
+from config_utils import ModelType, ModelZoo
 import numpy as np
 from datasets.real_dataset import RealDataset
 from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetMinimal
@@ -34,6 +34,7 @@ if __name__ == '__main__':
     collate_func = model_cfg['collate_func']
     model = model_cfg['model'](**model_cfg['kwargs'])
     model_name = model_cfg['savename']
+    model_type = model_cfg['model_type']
 
     ###### ------ wandb setup ------###
     if config.wandb:
@@ -53,16 +54,13 @@ if __name__ == '__main__':
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
-    return_boxes = True
-    if config.estimate_euler_angles == EulerEstimation.Off:
-        return_boxes = False
+    
     if config.is_data_real:
-        dataset = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
+        dataset = RealDataset(config.data_root, config.label_root, return_boxes=config.estimate_euler_angles)
     else:
         dataset = STLKeypointsDatasetMinimal(config.data_root)
     
     train_set, val_set = uniform_split(dataset, config.val_split, {})
-    # train_set, val_set = random_split(dataset, [1 - config.val_split, config.val_split])
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
@@ -93,15 +91,15 @@ if __name__ == '__main__':
     sample = train_set[2]
     if config.visualize:
         import utils.vis_util as vis
-        if model_cfg['model_type'] == ModelType.Dense:
+        if model_type == ModelType.Dense:
             volume = sample['input'].detach().cpu().numpy().squeeze()
             scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), (28, 64, 64)))
             visualize_in_napari(volume_data=volume, keypoints=sample['metrics_dict']['keypoints'], scale_factors=scale_factor)
-        elif model_cfg['model_type'] == ModelType.Sparse:
+        elif model_type == ModelType.Sparse:
             points = sample['metrics_dict']['coords'].detach().cpu().numpy()
             keypoints = sample['metrics_dict']['keypoints_vol']
             vis.visualize_point_cloud(points, keypoints)
-        elif model_cfg['model_type'] == ModelType.MIP:
+        elif model_type == ModelType.MIP:
             path = sample[2]['volume_path']
             visualize_channels(path, num_channels_to_show=24)
 
@@ -133,14 +131,15 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    print('Volume shape:', sample['input'].shape)
+    vol_shape = sample['input'].spatial_shape if model_type == ModelType.Sparse else sample['input'].shape
+    print('Volume shape:', vol_shape)
     
 
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
-    #criterion = pc_util.pcheatmap_loss
     criterion = model_cfg['criterion']
-    print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
+    if not config.model == ModelZoo.AdaptedVoxelNeXt:
+        print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     if config.use_scheduler:
         scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, config.scheduler_milstones, gamma=config.scheduler_gamma)
     else:

@@ -36,7 +36,7 @@ class Trainer():
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1
             with torch.cuda.device(self.config.device):
-                input, target = data['input'], data['target'].to(self.config.device, non_blocking=True)
+                input, target = data['input'], data['target'].to(self.config.device)
 
                 self.optimizer.zero_grad()
 

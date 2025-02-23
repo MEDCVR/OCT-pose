@@ -62,17 +62,33 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
 
 
 
-def transform_voxelnext_spconv(volume, keypoints, volume_path, config, augmentations=None):
+def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentations=None):
+
+    vol_shape_orig = np.array(volume.shape)
+
+    # If we use additional keypoints to get the euler angles, calculate these here
+    if config.estimate_euler_angles:
+        keypoints = labels['keypoints']
+        vol_shape_label = labels['vol_shape_label']
+        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
+        euler_angles = np.array([rx, ry, rz])
+        ### Moves keypoints that are outside the field of view 
+        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+    else:
+        keypoints = labels
+        euler_angles = None # We won't need GT euler angles in this case
+        ### Moves keypoints that are outside the field of view 
+        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
     
-    # If some keypoints are outside of FoV of OCT vol, translate them into vol
-    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     # Convert volume shape 
-    vol_shape_orig = np.array(volume.shape)
     volume = volume[:, ::4, ::6]
     vol_shape_ds = np.array(volume.shape)
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)

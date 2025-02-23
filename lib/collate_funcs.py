@@ -1,7 +1,7 @@
 import torch
 from config import main_cfg as config
-import MinkowskiEngine as ME
-#import spconv.pytorch as spconv
+#import MinkowskiEngine as ME
+import spconv.pytorch as spconv
 
 
 def mink_collate_fn(batch):
@@ -67,11 +67,11 @@ def spconv_collate_fn(batch):
                 batch_idx = torch.ones((num_points, 1)).to(config.device) * int(cntr)
                 if cntr == 0:
                     coords = item[key].indices
-                    coords[:, 0] *= int(cntr)
+                    coords[:, 0] = batch_idx.squeeze()
                     features = item[key].features
                 else:
                     coords_i = item[key].indices
-                    coords_i[:, 0] *= int(cntr)
+                    coords_i[:, 0] = batch_idx.squeeze()
                     coords = torch.cat((coords, coords_i), dim=0)
                     features = torch.cat((features, item[key].features), dim=0).type(torch.float32)
 
