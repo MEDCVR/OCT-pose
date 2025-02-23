@@ -9,14 +9,14 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    data_root = '/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
-    label_root = '/workspaces/pose/Data/pose-estimation/labels-all' #'E:\\pose-estimation\\labels_all'
+    data_root = 'E:\\pose-estimation\\samples\\aug_train_data'  #'/workspaces/pose/Data/pose-estimation/data' #'E:\\pose-estimation\\data' 
+    label_root = 'E:\\pose-estimation\\sampless\\aug_train_labels'
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = '/workspaces/pose/checkpoints/'
+    checkpoint_dir: str = 'E:\\pose-estimation\\saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
-    output_dir: str = '/workspaces/pose/checkpoints/' 
+    output_dir: str = 'E:\\pose-estimation\\saved_models\\output_dir' 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None
     ### Testing filepaths
@@ -61,11 +61,11 @@ class MainConfig():
     date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
 
     #####---------- Data Augmentation ----------############
-    random_flip: bool = True
+    random_flip: bool = False # True
     random_shift: bool = False
     random_intensity: bool = False
-    random_contrast: bool = True
-    random_occlusion: bool = True
-    random_downsample_offset: bool = True
+    random_contrast: bool = False # True
+    random_occlusion: bool = False # True
+    random_downsample_offset: bool = False #True
 
 main_cfg = MainConfig()
