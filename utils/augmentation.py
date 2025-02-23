@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-
+import os 
 import numpy as np
 
 from datasets.real_dataset import RealDataset
@@ -18,11 +18,11 @@ class RandomFlip(Augmentation):
 
 
 class RandomShift(Augmentation):
-    def __init__(self, volume_size, out_of_view_tolerance_percentage=0.0, max_iterations=10_000):
+    def __init__(self, volume_size, out_of_view_tolerance_percentage=0.0, max_iterations=20_000):
         self.tolerance = out_of_view_tolerance_percentage
         self.max_iterations = max_iterations
 
-        self.noise = np.load("noise.npy")
+        self.noise = np.load(os.path.join(os.path.dirname(__file__), "noise.npy"))
         self.noise = np.tile(self.noise, (
             int(np.ceil(volume_size[0] / self.noise.shape[0])),
             int(np.ceil(volume_size[1] / self.noise.shape[1])),
@@ -32,24 +32,41 @@ class RandomShift(Augmentation):
 
     def __call__(self, volume, keypoints):
         volume_size = np.array(volume.shape)
-        min_allowed_coords = -volume_size * self.tolerance
-        max_allowed_coords = volume_size * (1 + self.tolerance)
+        min_allowed_coords = -volume_size * self.tolerance + 2
+        max_allowed_coords = volume_size * (1 + self.tolerance) - 10
+        #print("min and max coords: \n:", min_allowed_coords, max_allowed_coords)
+        #print("keypoints min and max: \n ", keypoints.min(axis=0), "\n", keypoints.max(axis=0))
+        #print(keypoints)
         min_x, min_y, min_z = keypoints.min(axis=0)
+        #print("min x, y, z: ", min_x, min_y, min_z)
         max_x, max_y, max_z = keypoints.max(axis=0)
+        #print("max x, y, z: ", max_x, max_y, max_z) 
+        shift_amt = None
         for i in range(self.max_iterations):
-            x = np.random.randint(-(min_x - min_allowed_coords[0]), max_allowed_coords[0] - max_x)
-            y = np.random.randint(-(min_y - min_allowed_coords[1]), max_allowed_coords[1] - max_y)
-            z = np.random.randint(-(min_z - min_allowed_coords[2]), max_allowed_coords[2] - max_z)
+            #print("random values: ", (min_allowed_coords[0], max_allowed_coords[0] - max_x))
+            x = np.random.randint(min_allowed_coords[0], max_allowed_coords[0])
+            y = np.random.randint(min_allowed_coords[1], max_allowed_coords[1])
+            z = np.random.randint(min_allowed_coords[2], max_allowed_coords[2])
 
             keypoints += np.array([x, y, z])  # apply the shift
 
-            if np.all(keypoints > min_allowed_coords) and np.all(keypoints < max_allowed_coords):
-                return self.shift_volume(volume, x, y, z), keypoints
+            # Check if two keypoints from same link are outside volume, if yes, undo last perturbation and return
+            if (np.any((keypoints[0] > max_allowed_coords) & (keypoints[1] > max_allowed_coords)) |
+                    np.any((keypoints[2] > max_allowed_coords) & (keypoints[3] > max_allowed_coords)) |
+                    np.any((keypoints[4] > max_allowed_coords) & (keypoints[5] > max_allowed_coords)) |
 
-            keypoints -= np.array([x, y, z])  # undo the shift
+                    np.any((keypoints[0] < min_allowed_coords) & (keypoints[1] < min_allowed_coords)) |
+                    np.any((keypoints[2] < min_allowed_coords) & (keypoints[3] < min_allowed_coords)) |
+                    np.any((keypoints[4] < min_allowed_coords) & (keypoints[5] < min_allowed_coords))):
 
-        print(f"[RandomShift] Reached max iterations {self.max_iterations}. Returning original volume and keypoints.")
-        return volume, keypoints
+                keypoints -= np.array([x, y, z])  # undo the shift
+            else:
+                print(f"[RandomShift] Shifted volume by {x, y, z}.")
+                shift_amt = (x, y, z)
+                return self.shift_volume(volume, x, y, z), keypoints, shift_amt
+
+        print(f"[NORandomShift] Reached max iterations {self.max_iterations}. Returning original volume and keypoints.")
+        return volume, keypoints, shift_amt
 
     def shift_volume(self, volume, x, y, z):
         total_shift = (x, y, z)
@@ -58,23 +75,23 @@ class RandomShift(Augmentation):
         # Fill the empty space with noise
         np.random.shuffle(self.noise)
         if x > 0:
-            volume[:x, :, :] = self.noise[:x, :, :]
+            volume[:x, :, :] = 0 #self.noise[:x, :, :]
         elif x < 0:
-            volume[x:, :, :] = self.noise[x:volume.shape[0], :, :]
+            volume[x:, :, :] = 0 #self.noise[x:volume.shape[0], :, :]
         if y > 0:
-            volume[:, :y, :] = self.noise[:, :y, :]
+            volume[:, :y, :] = 0 #self.noise[:, :y, :]
         elif y < 0:
-            volume[:, y:, :] = self.noise[:, y:volume.shape[1], :]
+            volume[:, y:, :] = 0 #self.noise[:, y:volume.shape[1], :]
         if z > 0:
-            volume[:, :, :z] = self.noise[:, :, :z]
+            volume[:, :, :z] = 0 #self.noise[:, :, :z]
         elif z < 0:
-            volume[:, :, z:] = self.noise[:, :, z:volume.shape[2]]
+            volume[:, :, z:] = 0 #self.noise[:, :, z:volume.shape[2]]
 
         return volume
 
 
 class RandomIntensity(Augmentation):
-    def __init__(self, intensity_factor_low=0.8, intensity_factor_high=1.2):
+    def __init__(self, intensity_factor_low=0.8, intensity_factor_high=1.0):
         self.intensity_factor_low = intensity_factor_low
         self.intensity_factor_high = intensity_factor_high
 
