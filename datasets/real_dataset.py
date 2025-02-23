@@ -5,6 +5,8 @@ import numpy as np
 from torch.utils.data import Dataset
 import tqdm
 from datasets.util import pc_normalize, farthest_point_sample
+from utils.napari_visualization_test import visualize_in_napari
+
 
 class RealDataset(Dataset):
     def __init__(self, data_root, labels_dir=None, transform=None, return_boxes=False):
@@ -22,7 +24,11 @@ class RealDataset(Dataset):
 
     def get_item(self, volume_path):
 
-        metadata_path = volume_path.replace("data-mip", "labels_all").replace("data", "labels_all").replace("_artprev", "").replace("_preview", "")
+        metadata_path = volume_path.replace("data-mip", "labels_all") \
+                                    .replace("data", "labels_all") \
+                                    .replace("_artprev", "") \
+                                    .replace("_preview", "")
+        # metadata_path = re.sub(r'aug_\d+_', '', metadata_path)
         metadata_path = metadata_path.replace(".npy", ".json")
 
         volume = np.load(volume_path, allow_pickle=True) / 255.0
@@ -405,10 +411,12 @@ if __name__ == '__main__':
     from utils.preprocessing import adjust_black_white_levels
     from utils.vis_util import visualize_volume
 
-    dataset = RealDataset(data_root='C:/Data/OCT/ISMR OCT Data - Downsampled', labels_dir='all')
+    dataset = RealDataset(data_root='E:\\pose-estimation\\samples\\aug_train_data', 
+                          labels_dir='E:\\pose-estimation\\samples\\aug_train_labels')
 
-    volume, keypoints = dataset[10]
-    print(volume.shape, keypoints.shape)
+    volume, keypoints = dataset[909]
+    print(volume.shape, keypoints.shape, "\n volume max, min:", volume.max(), volume.min())
 
-    volume = adjust_black_white_levels(volume * 255.0, 130, 160) / 255.0
-    visualize_volume(volume, keypoints, adjust_black_white=False)
+    #volume = adjust_black_white_levels(volume * 255.0, 130, 160) # / 255.0
+    visualize_in_napari(volume_data=volume * 255, keypoints=keypoints, scale_factors=(15.876 * 40, 9.375, 13.481), sphere_radius=200)
+    # visualize_volume(volume, keypoints, adjust_black_white=False)
