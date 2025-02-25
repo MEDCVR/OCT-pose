@@ -8,13 +8,22 @@ import matplotlib.pyplot as plt
 random_seed = 42
 random.seed(random_seed)
 
-# Define source and destination root directories
-src_root = r"E:\pose-estimation\datasets\data"
-train_root = r"E:\pose-estimation\datasets\train_data"
-test_root = r"E:\pose-estimation\datasets\test_data"
+# Define source and destination root directories for volumes
+src_root = r"E:\pose-estimation\samples\data"
+train_root = r"E:\pose-estimation\samples\train_data"
+val_root = r"E:\pose-estimation\samples\val_data"  # New validation directory
+test_root = r"E:\pose-estimation\samples\test_data"
 
-# Split ratio
-train_ratio = 0.85
+# Define source and destination root directories for labels
+labels_root = r"E:\pose-estimation\samples\labels_all"
+train_labels_root = r"E:\pose-estimation\samples\train_labels"
+val_labels_root = r"E:\pose-estimation\samples\val_labels"  # New validation labels directory
+test_labels_root = r"E:\pose-estimation\samples\test_labels"
+
+# Split ratios
+train_ratio = 0.70  # Reduced to accommodate validation set
+val_ratio = 0.15    # New validation ratio
+test_ratio = 0.15   # Explicit test ratio (was implicitly 0.15 before)
 
 # Dictionary to hold the count of volumes per category
 category_counts = {}
@@ -39,41 +48,115 @@ for date_idx, date_folder in enumerate(date_folders, start=1):
         volume_files = [f for f in os.listdir(cat_path) if f.endswith(".npy")]
         # Shuffle files deterministically
         random.shuffle(volume_files)
-        # Calculate split index
-        split_idx = int(len(volume_files) * train_ratio)
-        train_files = volume_files[:split_idx]
-        test_files = volume_files[split_idx:]
         
-        # Define corresponding destination directories, preserving the structure
+        # Calculate split indices
+        train_split_idx = int(len(volume_files) * train_ratio)
+        val_split_idx = int(len(volume_files) * (train_ratio + val_ratio))
+        
+        # Split into three sets
+        train_files = volume_files[:train_split_idx]
+        val_files = volume_files[train_split_idx:val_split_idx]
+        test_files = volume_files[val_split_idx:]
+        
+        # Define corresponding destination directories for volumes, preserving the structure
         train_dest_dir = os.path.join(train_root, date_folder, category_folder)
+        val_dest_dir = os.path.join(val_root, date_folder, category_folder)
         test_dest_dir = os.path.join(test_root, date_folder, category_folder)
         
         os.makedirs(train_dest_dir, exist_ok=True)
+        os.makedirs(val_dest_dir, exist_ok=True)
         os.makedirs(test_dest_dir, exist_ok=True)
         
-        # Copy train files
+        # Define corresponding destination directories for labels
+        train_label_dest_dir = os.path.join(train_labels_root, date_folder, category_folder)
+        val_label_dest_dir = os.path.join(val_labels_root, date_folder, category_folder)
+        test_label_dest_dir = os.path.join(test_labels_root, date_folder, category_folder)
+        
+        os.makedirs(train_label_dest_dir, exist_ok=True)
+        os.makedirs(val_label_dest_dir, exist_ok=True)
+        os.makedirs(test_label_dest_dir, exist_ok=True)
+        
+        # Copy train files and their corresponding labels
         for file in train_files:
+            # Copy volume (.npy file)
             src_file = os.path.join(cat_path, file)
             dst_file = os.path.join(train_dest_dir, file)
             shutil.copy2(src_file, dst_file)
+            
+            # Derive label filename (.json) and copy label file
+            label_name = os.path.splitext(file)[0]
+            for suffix in ["_preview", "_artprev"]:
+                if label_name.endswith(suffix):
+                    label_name = label_name[:-len(suffix)]
+            label_file = label_name + ".json"
+            src_label = os.path.join(labels_root, date_folder, category_folder, label_file)
+            dst_label = os.path.join(train_label_dest_dir, label_file)
+            if os.path.exists(src_label):
+                shutil.copy2(src_label, dst_label)
+            else:
+                print(f"Warning: Label file {src_label} does not exist.")
         
-        # Copy test files
+        # Copy validation files and their corresponding labels
+        for file in val_files:
+            # Copy volume (.npy file)
+            src_file = os.path.join(cat_path, file)
+            dst_file = os.path.join(val_dest_dir, file)
+            shutil.copy2(src_file, dst_file)
+            
+            # Derive label filename (.json) and copy label file
+            label_name = os.path.splitext(file)[0]
+            for suffix in ["_preview", "_artprev"]:
+                if label_name.endswith(suffix):
+                    label_name = label_name[:-len(suffix)]
+            label_file = label_name + ".json"
+            src_label = os.path.join(labels_root, date_folder, category_folder, label_file)
+            dst_label = os.path.join(val_label_dest_dir, label_file)
+            if os.path.exists(src_label):
+                shutil.copy2(src_label, dst_label)
+            else:
+                print(f"Warning: Label file {src_label} does not exist.")
+        
+        # Copy test files and their corresponding labels
         for file in test_files:
+            # Copy volume (.npy file)
             src_file = os.path.join(cat_path, file)
             dst_file = os.path.join(test_dest_dir, file)
             shutil.copy2(src_file, dst_file)
+            
+            # Derive label filename (.json) and copy label file
+            label_name = os.path.splitext(file)[0]
+            for suffix in ["_preview", "_artprev"]:
+                if label_name.endswith(suffix):
+                    label_name = label_name[:-len(suffix)]
+            label_file = label_name + ".json"
+            src_label = os.path.join(labels_root, date_folder, category_folder, label_file)
+            dst_label = os.path.join(test_label_dest_dir, label_file)
+            if os.path.exists(src_label):
+                shutil.copy2(src_label, dst_label)
+            else:
+                print(f"Warning: Label file {src_label} does not exist.")
         
         # Count .npy files (assuming each volume is saved as a .npy file)
         count = len(volume_files)
         category_counts[category_folder] = category_counts.get(category_folder, 0) + count
         
-        print(f"   [{cat_idx}/{total_categories}] Processed category: {category_folder} with {count} volumes")
+        print(f"   [{cat_idx}/{total_categories}] Processed category: {category_folder} with {count} volumes " +
+              f"(Train: {len(train_files)}, Val: {len(val_files)}, Test: {len(test_files)})")
     print()  # Blank line for readability between date folders
 
 print("Data splitting complete.")
 
-# First plot: individual categories
+# Plot: individual categories (optional)
 categories = list(category_counts.keys())
 counts = list(category_counts.values())
 total_count = sum(counts)
 print("Total volumes count:", total_count)
+
+plt.figure(figsize=(10, 6))
+plt.bar(categories, counts, color='skyblue')
+plt.xlabel("Category")
+plt.ylabel("Number of Volumes")
+plt.title("Volumes per Category")
+plt.xticks(rotation=45)
+plt.tight_layout()
+plt.show()
