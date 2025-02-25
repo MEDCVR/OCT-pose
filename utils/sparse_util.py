@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-#import MinkowskiEngine as ME
+import MinkowskiEngine as ME
 import spconv.pytorch as spconv
 
 def voxel_to_minkowksi(volume, device, threshold=0.5, add_batch_dim=False):

@@ -41,24 +41,25 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     keypoints_vol = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, sparseTensor=True)
+    tensor_field, _ = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, sparseTensor=True)
 
-    vox2mm_ratio = np.divide(vol_shape_ds, config.size_mm)
-    keypoints_mm = keypoints_vol * vox2mm_ratio[None, :]
+    vox2mm_ratio = config.size_mm
+    keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
 
+    metrics_dict = {
+            "vox2mm_ratio": vox2mm_ratio,
+            "keypoints_mm": keypoints_mm, 
+            "keypoints_vol": keypoints_vol, 
+            "trans_pad": np.array([0, 0, 0]),
+        }
+    if euler_angles is not None:
+        metrics_dict.update({'euler_angles' : euler_angles})
 
     return {
         "input": tensor_field,
         "target": torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
-        "metrics_dict": {
-            "vox2mm_ratio": vox2mm_ratio,
-            "keypoints_mm": keypoints_mm, 
-            "keypoints_vol": keypoints_vol, 
-            "voxel_coords": coords,
-            "trans_pad": np.array([0, 0, 0]),
-            "volume": volume,
-            "euler_angles" : euler_angles
-        } }
+        "metrics_dict" : metrics_dict
+         }
 
 
 

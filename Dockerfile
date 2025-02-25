@@ -62,7 +62,7 @@ RUN apt-get install -y git ninja-build cmake build-essential libopenblas-dev \
 
 RUN apt-get clean
 RUN rm -rf /var/lib/apt/lists/*
-RUN pip install torch==1.7.0
+RUN pip install torch==2.0.0 torchvision==0.15.1 torchaudio==2.0.1 --index-url https://download.pytorch.org/whl/cu118
 ENV MAX_JOBS=2
 RUN git clone --recursive "https://github.com/NVIDIA/MinkowskiEngine"
 RUN cd MinkowskiEngine; python setup.py install --force_cuda --blas=openblas

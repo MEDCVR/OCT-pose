@@ -5,7 +5,10 @@ import numpy as np
 import os
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
-
+try:
+    from torch.amp import GradScaler  # Newer versions (2.1+)
+except ImportError:
+    from torch.cuda.amp import GradScaler  # Older versions (≤2.0)
 
 class Trainer():
 
@@ -22,6 +25,7 @@ class Trainer():
         else:
             self.check_outputs = False
 
+        
 
     def __fit(self, dataloader, data):
         print('Training')
@@ -34,7 +38,7 @@ class Trainer():
         counter = 0
         # calculate the number of batches
         num_batches = int(len(data)/dataloader.batch_size)
-        scaler = torch.amp.GradScaler()
+        scaler = GradScaler()
 
         for i, data in tqdm(enumerate(dataloader), total=num_batches):
             counter += 1

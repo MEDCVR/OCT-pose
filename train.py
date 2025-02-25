@@ -131,7 +131,12 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    vol_shape = sample['input'].spatial_shape if model_type == ModelType.Sparse else sample['input'].shape
+    if config.model == ModelZoo.SparseResNet:
+        vol_shape = sample['input'].C.max(dim=0).values
+    elif config.model == ModelZoo.AdaptedVoxelNeXt:
+        vol_shape = sample['input'].spatial_shape 
+    else:
+        vol_shape = sample['input'].shape
     print('Volume shape:', vol_shape)
     
 
