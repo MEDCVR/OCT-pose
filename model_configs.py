@@ -61,7 +61,7 @@ class VoxelNeXtOCTConfig:
     reg_layers = 2
     k = 20
     gaussian_radius = 20
-    use_kp_as_hm_center = False
+    use_kp_as_hm_center = True
     use_bev = False 
     # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)
     dropout = None

@@ -26,7 +26,7 @@ class MainConfig():
 
     ######-------- Wandb Config -------######  
     wandb = False # Set true if you want to use wandb
-    project_name = 'Minkowski-Pose-Estimation'
+    project_name = 'OCT Pose Estimation'
     wandb_tags = ["Higher batch size", "Focal Loss Multi Class", "K=20", "Binary HM targets"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
