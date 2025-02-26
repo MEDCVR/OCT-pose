@@ -10,9 +10,9 @@ import numpy as np
 class MainConfig():
     #######------- File Paths---------######## 
     train_root = 'E:\\pose-estimation\\samples\\aug_train_data' #'/workspaces/pose/Data/pose-estimation/data' 
-    val_root = ''
+    val_root = 'E:\\pose-estimation\\samples\\val_data'
     train_label_path = 'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
-    val_label_path = ''
+    val_label_path = 'E:\\pose-estimation\\samples\\val_labels'
     
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
@@ -28,26 +28,28 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = True # Set true if you want to use wandb
+    wandb = False # Set true if you want to use wandb
     project_name = 'OCT Pose Estimation'
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.MedNeXt
+    model = ModelZoo.MIP
     estimate_euler_angles = True # Set true if you want to estimate euler angles
-    model = ModelZoo.Inception3D
-    estimate_euler_angles = False # Set true if you want to estimate euler angles
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 8 if estimate_euler_angles else 6
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size = 1
-    epochs_num = 201
+    batch_size = 4
+    epochs_num = 151
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
     scheduler_gamma = 0.2
+
+    # For MIP ONLY
+    lr_initial = 1e-4
+    lr_finetune = 1e-5
 
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
@@ -56,8 +58,9 @@ class MainConfig():
     loader_num_workers = 0
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
-    downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-
+    #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
+    downsample_factor = [0, 5, 8] 
+    
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
     sparse_threshold = 0.5 # Sparse models only

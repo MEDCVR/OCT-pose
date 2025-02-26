@@ -15,7 +15,7 @@ from dataclasses import asdict
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
-from utils.visualize_mip import visualize_channels
+from utils.visualize_mip import visualize_channels, visualize_mip_views
 
 if __name__ == '__main__':
     
@@ -53,20 +53,20 @@ if __name__ == '__main__':
     # Data, transform, dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+    print(f"==> Creating Real Dataset. Data Root: {config.train_root}")
     
     
     train_set = RealDataset(config.train_root, config.train_label_path, return_boxes=config.estimate_euler_angles)
     val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
     
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
-    print(f"Train set indices: {train_set.indices}")
-    print(f"Val set indices: {val_set.indices}")
+    # print(f"Train set indices: {train_set.indices}")
+    # print(f"Val set indices: {val_set.indices}")
 
 
-    train_set.dataset.transform = partial(transform_func, config=config, 
+    train_set.transform = partial(transform_func, config=config, 
                                           augmentations=None)
-    val_set.dataset.transform = partial(transform_func, config=config, 
+    val_set.transform = partial(transform_func, config=config, 
                                           augmentations=None)
     
 
@@ -84,8 +84,8 @@ if __name__ == '__main__':
             keypoints = sample['metrics_dict']['keypoints_vol']
             vis.visualize_point_cloud(points, keypoints)
         elif model_type == ModelType.MIP:
-            path = sample[2]['volume_path']
-            visualize_channels(path, num_channels_to_show=24)
+            image_stack = sample['input']
+            visualize_mip_views(image_stack)
 
         print('Visualized volume path:', sample['vol_path'])
 
