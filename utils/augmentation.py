@@ -22,13 +22,13 @@ class RandomShift(Augmentation):
         self.tolerance = out_of_view_tolerance_percentage
         self.max_iterations = max_iterations
 
-        self.noise = np.load(os.path.join(os.path.dirname(__file__), "noise.npy"))
-        self.noise = np.tile(self.noise, (
-            int(np.ceil(volume_size[0] / self.noise.shape[0])),
-            int(np.ceil(volume_size[1] / self.noise.shape[1])),
-            int(np.ceil(volume_size[2] / self.noise.shape[2]))
-        ))
-        self.noise = self.noise[:volume_size[0], :volume_size[1], :volume_size[2]]
+        # self.noise = np.load(os.path.join(os.path.dirname(__file__), "noise.npy"))
+        # self.noise = np.tile(self.noise, (
+        #     int(np.ceil(volume_size[0] / self.noise.shape[0])),
+        #     int(np.ceil(volume_size[1] / self.noise.shape[1])),
+        #     int(np.ceil(volume_size[2] / self.noise.shape[2]))
+        # ))
+        #self.noise = self.noise[:volume_size[0], :volume_size[1], :volume_size[2]]
 
     def __call__(self, volume, keypoints):
         volume_size = np.array(volume.shape)
@@ -73,7 +73,7 @@ class RandomShift(Augmentation):
         volume = np.roll(volume, total_shift, axis=(0, 1, 2))
 
         # Fill the empty space with noise
-        np.random.shuffle(self.noise)
+        #np.random.shuffle(self.noise)
         if x > 0:
             volume[:x, :, :] = 0 #self.noise[:x, :, :]
         elif x < 0:
