@@ -355,7 +355,8 @@ class VoxelNeXtHead(nn.Module):
         else:
             sep_head_dict = {
                 'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
-                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.hm_layers},
+                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers},
+                'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}
             }
 
         self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
@@ -463,9 +464,15 @@ class VoxelNeXtHead(nn.Module):
         pred_kps = []
         target_hms = []
         gt_keypoints = gt_keypoints.squeeze()
+
+        #### Temporary (for now), potentially delete after
+        rot_gt = gt_keypoints[6, :]
+        gt_keypoints = gt_keypoints[:6, :]
+        ###
         
         head_regression = pred_dicts['reg']
         head_heatmap = pred_dicts['hm']
+        head_rot = pred_dicts['rot'] #temp
 
         k = self.k 
         for i in range(self.num_keypoints):
@@ -498,6 +505,9 @@ class VoxelNeXtHead(nn.Module):
             predictions = mask * predictions
             target_kps.append(target_kp)
             pred_kps.append(predictions)
+
+            if i == 2:
+                target_rot = gt_keypoints.new_ones((m, 3)) * rot_gt
             
         return pred_dicts['hm'], torch.cat(pred_kps, dim=0), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=0)
 
@@ -598,6 +608,7 @@ class VoxelNeXtHead(nn.Module):
 
     def forward(self, x, vol_shape_orig, spatial_shape, gt_keypoints=None):
         
+
         pred_dict = self.head(x)
 
         indices = x.indices
