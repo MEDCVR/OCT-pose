@@ -101,14 +101,18 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
 
     #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
     vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
-    return {'input': sp,
-            'vol_shape': torch.tensor(vol_shape_ds, dtype=torch.int32).to(config.device),
-            'target_keypoints' : torch.tensor(keypoints, dtype=torch.float32).to(config.device),
-            'metrics_dict': {
+    metrics_dict = {
                 'num_points': sp.indices.shape[0],
                 'keypoints_mm' : keypoints * vox2mm_ratio[None, :],
                 'vol_path' : volume_path,
                 "trans_pad" : np.array([0, 0, 0]),
                 "vox2mm_ratio" : vox2mm_ratio,
             }
+    if euler_angles is not None:
+        metrics_dict.update({'euler_angles' : euler_angles})
+        
+    return {'input': sp,
+            'vol_shape': torch.tensor(vol_shape_ds, dtype=torch.int32).to(config.device),
+            'target_keypoints' : torch.tensor(keypoints, dtype=torch.float32).to(config.device),
+            'metrics_dict': metrics_dict
         }

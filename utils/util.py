@@ -301,8 +301,8 @@ def get_euler_keypoints(keypoints, boxes, distance):
         w = bbox1['w'] / 2
         h = bbox1['h'] / 2
     else:
-        w = distance
-        h = distance
+        w = bbox1['w']/2 + distance
+        h = bbox1['h']/2 + distance
     keypoints_extra = np.zeros((2, 3))
     R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])

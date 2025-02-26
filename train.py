@@ -55,33 +55,17 @@ if __name__ == '__main__':
 
     print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
     
-    if config.is_data_real:
-        dataset = RealDataset(config.data_root, config.label_root, return_boxes=config.estimate_euler_angles)
-    else:
-        dataset = STLKeypointsDatasetMinimal(config.data_root)
     
-    train_set, val_set = uniform_split(dataset, config.val_split, {})
+    train_set = RealDataset(config.train_root, config.train_label_path, return_boxes=config.estimate_euler_angles)
+    val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
+    
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
     print(f"Train set indices: {train_set.indices}")
     print(f"Val set indices: {val_set.indices}")
 
-    
-    augmentations = []
-    if config.random_flip:
-        augmentations.append(RandomFlip())
-    if config.random_shift:
-        augmentations.append(RandomShift(dataset.get_input_size()))
-    if config.random_intensity:
-        augmentations.append(RandomIntensity())
-    if config.random_contrast:
-        augmentations.append(RandomContrast())
-    if config.random_occlusion:
-        augmentations.append(RandomOcclusion())
-    
-    assert(transform_func is not None, "No transform found, please adjust model choice!")
 
     train_set.dataset.transform = partial(transform_func, config=config, 
-                                          augmentations=augmentations)
+                                          augmentations=None)
     val_set.dataset.transform = partial(transform_func, config=config, 
                                           augmentations=None)
     
