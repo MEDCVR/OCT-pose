@@ -12,17 +12,13 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
+        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        #euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
-
-        R = euler_to_rotation_matrix(rx, ry, rz)
-        rot = R[1, :]
-        keypoints = np.concatenate((keypoints, rot), axis=0) / vol_shape_label * vol_shape_orig
-
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        #keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
@@ -75,13 +71,17 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
-        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
+        #euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+
+        R = euler_to_rotation_matrix(rx, ry, rz)
+        rot = R[1, :]
+        keypoints = np.concatenate((keypoints, rot), axis=0) / vol_shape_label * vol_shape_orig
+
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        #keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
