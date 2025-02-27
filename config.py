@@ -33,7 +33,7 @@ class MainConfig():
     wandb_tags = [] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
-    model = ModelZoo.ResNeXt3D
+    model: ModelZoo = ModelZoo.ResNeXt3D
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = True # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges

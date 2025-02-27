@@ -16,7 +16,10 @@ from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 from utils.visualize_mip import visualize_channels, visualize_mip_views
-
+import argparse
+from dataclasses import replace
+from config import main_cfg as config
+from config_utils import ModelZoo
 
 def config_to_dict(config):
     """Convert config to a dictionary that wandb can handle"""
@@ -53,6 +56,20 @@ if __name__ == '__main__':
 
     # Data
     print('==> Preparing data ..')
+    
+    # Option to select model from command line
+    parser = argparse.ArgumentParser(description="Train model with optional ModelZoo override")
+    parser.add_argument("--model", type=str, default=None,
+                        help="Optional: ModelZoo model name (e.g., DenseResNet, ResNeXt3D, V2VPoseNet, MedNeXt, AdaptedVoxelNeXt)")
+    args = parser.parse_args()
+
+    if args.model:
+        try:
+            model_value = getattr(ModelZoo, args.model)
+            config = replace(config, model=model_value)
+            print(f"Overriding config.model to: {model_value.name}")
+        except AttributeError:
+            raise ValueError(f"Invalid model name: {args.model}. Must be one of {[m.name for m in ModelZoo]}.")
 
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
