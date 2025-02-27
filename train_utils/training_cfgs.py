@@ -134,13 +134,14 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'collate_func' : mink_collate_fn,
         'trainer' : Trainer,
         'savename' : 'Sparse ResNet'
-    }
+    } 
     __adapted_voxelnext_cfg = {
         'model' : VoxelNeXtOCT,
         'model_type' : ModelType.Sparse,
         'kwargs' : {'input_channels' : 1, 
                     'num_keypoints' : cfg.num_keypoints, 
-                    'model_config' : net_cfg.VoxelNeXtOCTConfig},
+                    'model_config' : net_cfg.VoxelNeXtOCTConfig,
+                    'regress_rot' : cfg.regress_rot},
         'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : trans_sparse.transform_voxelnext_spconv,
         'criterion' : lf.VoxelNeXtLoss(net_cfg.VoxelNeXtOCTConfig.hm_loss, net_cfg.VoxelNeXtOCTConfig.reg_loss, (net_cfg.VoxelNeXtOCTConfig.hm_weight, net_cfg.VoxelNeXtOCTConfig.reg_weight)),

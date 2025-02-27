@@ -24,8 +24,7 @@ class Trainer():
             self.check_outputs = True
         else:
             self.check_outputs = False
-
-        
+            
 
     def __fit(self, dataloader, data):
         print('Training')

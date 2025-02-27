@@ -15,7 +15,34 @@ from dataclasses import asdict
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
-from utils.visualize_mip import visualize_channels
+from utils.visualize_mip import visualize_channels, visualize_mip_views
+
+
+def config_to_dict(config):
+    """Convert config to a dictionary that wandb can handle"""
+    config_dict = {}
+    
+    # Get all attributes from the config
+    for field in dir(config):
+        # Skip private attributes and methods
+        if field.startswith('_') or callable(getattr(config, field)):
+            continue
+            
+        value = getattr(config, field)
+        
+        # Handle special types
+        if isinstance(value, np.ndarray):
+            config_dict[field] = value.tolist()  # Convert numpy arrays to lists
+        elif isinstance(value, torch.device):
+            config_dict[field] = str(value)      # Convert torch devices to strings
+        elif field == 'dtype':
+            config_dict[field] = str(value)      # Convert dtype to string
+        elif field == 'model':
+            config_dict[field] = value.name      # Convert enum to string
+        else:
+            config_dict[field] = value
+            
+    return config_dict
 
 if __name__ == '__main__':
     
@@ -41,10 +68,20 @@ if __name__ == '__main__':
         run = wandb.init(
             project=config.project_name,
             name=f"{model_name} -- {config.date_time}",
-            config=asdict(config),
+            config=config_to_dict(config),  # Use our custom function
             tags=config.wandb_tags,
             mode="online",
         )
+        
+        # Additionally log model config
+        for key, value in model_cfg.items():
+            if key not in ['model', 'transform_func', 'metrics_func', 'collate_func', 'criterion', 'trainer']:
+                try:
+                    # Try to log directly first
+                    wandb.config.update({f"model_{key}": value})
+                except:
+                    # If that fails, convert to string
+                    wandb.config.update({f"model_{key}": str(value)})
     else: 
         run = None
 
@@ -53,24 +90,24 @@ if __name__ == '__main__':
     # Data, transform, dataset and loader
     print(f'==> Preparing dataloaders with {config.loader_num_workers} workers ..')
 
-    print(f"==> Creating Real Dataset. Data Root: {config.data_root}")
+    print(f"==> Creating Real Dataset. Data Root: {config.train_root}")
     
     
     train_set = RealDataset(config.train_root, config.train_label_path, return_boxes=config.estimate_euler_angles)
     val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
-    
+
+    # train_set, val_set = uniform_split(set, config.val_split, {})
+
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
-    print(f"Train set indices: {train_set.indices}")
-    print(f"Val set indices: {val_set.indices}")
 
-
-    train_set.dataset.transform = partial(transform_func, config=config, 
+    # train_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
+    # val_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
+    
+    train_set.transform = partial(transform_func, config=config, 
                                           augmentations=None)
-    val_set.dataset.transform = partial(transform_func, config=config, 
+    val_set.transform = partial(transform_func, config=config, 
                                           augmentations=None)
     
-
-
     # Visualize an example as sanity check
     sample = train_set[2]
     if config.visualize:
@@ -84,8 +121,8 @@ if __name__ == '__main__':
             keypoints = sample['metrics_dict']['keypoints_vol']
             vis.visualize_point_cloud(points, keypoints)
         elif model_type == ModelType.MIP:
-            path = sample[2]['volume_path']
-            visualize_channels(path, num_channels_to_show=24)
+            image_stack = sample['input']
+            visualize_mip_views(image_stack)
 
         print('Visualized volume path:', sample['vol_path'])
 

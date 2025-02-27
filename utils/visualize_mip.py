@@ -2,6 +2,36 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
 
+
+def visualize_mip_views(mip_stack):
+    # Optionally, display the resized and stacked images
+    plt.figure(figsize=(12, 4))
+
+    # Extract individual channels from mip_stack (assuming it is already (224, 224, 3))
+    # Convert torch tensor to numpy array on the CPU
+    mip_stack = mip_stack.cpu().numpy()
+    print(mip_stack.shape)
+    mip_top_view_resized = mip_stack[:, :, 0]
+    mip_side_view_resized = mip_stack[:, :, 1]
+    mip_front_view_resized = mip_stack[:, :, 2]
+
+    plt.subplot(1, 3, 1)
+    plt.imshow(mip_top_view_resized, cmap='gray')
+    plt.title('Top View (XY)')
+    plt.axis('off')
+
+    plt.subplot(1, 3, 2)
+    plt.imshow(mip_side_view_resized, cmap='gray')
+    plt.title('Side View (YZ)')
+    plt.axis('off')
+
+    plt.subplot(1, 3, 3)
+    plt.imshow(mip_front_view_resized, cmap='gray')
+    plt.title('Front View (XZ)')
+    plt.axis('off')
+
+    plt.show()
+
 def visualize_channels(npy_file_path, num_channels_to_show=24):
     # Load and inspect data
     data = np.load(npy_file_path)

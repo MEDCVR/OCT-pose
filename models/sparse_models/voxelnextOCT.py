@@ -343,10 +343,14 @@ class SeparateHead(nn.Module):
 
 class VoxelNeXtHead(nn.Module):
 
-    def __init__(self, num_keypoints, cfg):
+    def __init__(self, num_keypoints, cfg, regress_rot):
         super().__init__()
 
         if cfg.use_bev:
+            if regress_rot:
+                print("[NOTICE] Regressing 3D rotations not possible in BEV mode, using euler keypoints instead")
+                num_keypoints = num_keypoints + 2
+                regress_rot = False
             sep_head_dict = {
                 'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
                 'reg': {'out_channels': 2*num_keypoints, 'num_conv': cfg.reg_layers},
@@ -355,9 +359,11 @@ class VoxelNeXtHead(nn.Module):
         else:
             sep_head_dict = {
                 'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
-                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers},
-                'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}
+                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers}
             }
+            if regress_rot:
+                sep_head_dict.update({'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}})
+
 
         self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
 
@@ -365,6 +371,7 @@ class VoxelNeXtHead(nn.Module):
         self.k = cfg.k
         self.use_bev = cfg.use_bev
         self.cfg = cfg
+        self.regress_rot = regress_rot
 
 
     def assign_targets(self, pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig):
@@ -373,6 +380,8 @@ class VoxelNeXtHead(nn.Module):
         reg_all = pred_dict['reg']
         if self.use_bev:
             depth_all = pred_dict['depth']
+        if self.regress_rot:
+            rot_all = pred_dict['rot']
         batches = torch.unique(indices[:, 0])
         heatmaps_pred = []
         heatmaps_target = []
@@ -393,6 +402,9 @@ class VoxelNeXtHead(nn.Module):
                                                                                                             spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
+                if self.regress_rot:
+                    rot_current = rot_all[current_batch_idx]
+                    pred_dict_current.update({'rot' : rot_current})
                 pred_hm_curr, pred_kp_curr, tar_hm_curr, tar_kp_curr = self.assign_targets_single_batch(pred_dict_current, gt_keypoints_current, indices_current,
                                                                                                         spatial_shape, vol_shape_orig_current)
             
@@ -506,16 +518,27 @@ class VoxelNeXtHead(nn.Module):
             target_kps.append(target_kp)
             pred_kps.append(predictions)
 
-            if i == 2:
-                target_rot = gt_keypoints.new_ones((m, 3)) * rot_gt
+            if i == 2 and self.regress_rot:
+                # Add rotation regression for keypoint 2 only
+                rot_pred = pred_dicts['rot']
+                y_rotation = gt_keypoints[6, :] * torch.divide(spatial_shape, vol_shape_orig) # Transform to new feature dim space
+                y_rotation = y_rotation / torch.norm(y_rotation) # Re-normalize
+                rot_target = gt_keypoints.new_ones((m, 3)) * y_rotation[None, :]
+                rot_pred = mask * rot_pred
+                rot_target = mask * rot_target
+                target_kps.append(rot_target)
+                pred_kps.append(rot_pred)
             
-        return pred_dicts['hm'], torch.cat(pred_kps, dim=0), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=0)
+        return pred_dicts['hm'], torch.cat(pred_kps, dim=1), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=1)
+
 
     def generate_pred_keypoints(self, pred_dict, indices, spatial_shape, vol_shape_orig):
         heatmap_all = pred_dict['hm']
         reg_all = pred_dict['reg']
         if self.use_bev:
             depth_all = pred_dict['depth']
+        if self.regress_rot:
+            rot_all = pred_dict['rot']
         batches = torch.unique(indices[:, 0])
         keypoints_out = []
         for _, batch in enumerate(batches):
@@ -533,6 +556,9 @@ class VoxelNeXtHead(nn.Module):
                 keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
+                if self.regress_rot:
+                    rot_current = rot_all[current_batch_idx]
+                    pred_dict_current.update({'rot' : rot_current})   
                 keypoints_current = self.generate_pred_keypoints_single_batch(pred_dict_current, indices_current, self.k)
                 # Convert keypoints to mm space
                 keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
@@ -547,6 +573,8 @@ class VoxelNeXtHead(nn.Module):
         keypoints = []
         heatmap = pred_dicts['hm']
         regression = pred_dicts['reg']
+        if self.regress_rot:
+            rotation = pred_dicts['rot']
         for i in range(self.num_keypoints):
             hm = heatmap[:, i].squeeze()
             reg = regression[:, i*3:i*3+3]
@@ -566,6 +594,13 @@ class VoxelNeXtHead(nn.Module):
             # Compute the weighted average
             kp = torch.sum(topk_kp * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) # Add 1e-6 to avoid division by zero
             keypoints.append(kp.unsqueeze(0))
+
+            if i == 2 and self.regress_rot:
+                topk_rot = rotation[topk_indices]
+                rot = torch.sum(topk_rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0)    
+
+        if self.regress_rot:
+            keypoints.append(rot.unsqueeze(0))
 
         return torch.cat(keypoints)
     
@@ -630,11 +665,11 @@ class VoxelNeXtHead(nn.Module):
 
 class VoxelNeXtOCT(nn.Module):
 
-    def __init__(self, input_channels, num_keypoints, model_config):
+    def __init__(self, input_channels, num_keypoints, model_config, regress_rot=False):
         super().__init__()
 
         self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels, use_bev=model_config.use_bev)
-        self.head = VoxelNeXtHead(num_keypoints, model_config)
+        self.head = VoxelNeXtHead(num_keypoints, model_config, regress_rot)
 
     def forward(self, x, vol_shape, gt_keypoints=None):
         

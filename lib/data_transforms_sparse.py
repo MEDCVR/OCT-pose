@@ -79,9 +79,18 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
         keypoints = np.concatenate((keypoints, rot), axis=0) / vol_shape_label * vol_shape_orig
 
         euler_angles = np.array([rx, ry, rz])
-        ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        #keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        
+        if config.regress_rot:
+            R = euler_to_rotation_matrix(rx, ry, rz)
+            rot = R[:, 1] / np.linalg.norm(R[:, 1]) # Chose e_y for regression
+            keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_orig
+            ### Moves keypoints that are outside the field of view 
+            keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        else:
+            euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+            keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+            keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+            keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
@@ -114,6 +123,10 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
             }
     if euler_angles is not None:
         metrics_dict.update({'euler_angles' : euler_angles})
+    
+    if config.regress_rot:
+        # Re-normalize the rotation vector
+        keypoints[6, :] = keypoints[6, :] / np.linalg.norm(keypoints[6, :])
 
     return {'input': sp,
             'vol_shape': torch.tensor(vol_shape_ds, dtype=torch.int32).to(config.device),

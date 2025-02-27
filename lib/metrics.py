@@ -310,8 +310,9 @@ def write_results_csv(collector, filepath):
 
 #####--------------------- Utility functions --------------------------------------
 def angle_between_direction_vecs(vec1, vec2):
-
-    return degrees(np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2)))
+    cosine_sim = np.dot(vec1, vec2)/(np.linalg.norm(vec1)*np.linalg.norm(vec2))
+    cosine_sim = np.clip(cosine_sim, -1, 1)
+    return degrees(np.arccos(cosine_sim))
 
 #####--------------------- Regression metrics --------------------------------
 def calc_errs_regression(outputs, targets, size_mm):
@@ -456,6 +457,27 @@ def calc_euler_extra_kps(kp1, kp2, kp1x, kp1y):
 
     return rx, ry, rz
 
+def calc_euler_regr_rot(y_dir, z_dir):
+    
+    # Normalize direction vecs first
+    e_y = y_dir / np.linalg.norm(y_dir)
+    e_z = z_dir / np.linalg.norm(z_dir)
+
+    e_x, e_y, e_z = util.gram_schmidt_process2(e_y, e_z)
+    # Ensure a deterministic coordinate frame
+    if e_z[2] < 0:
+        e_x, e_y, e_z = -e_x, -e_y, -e_z
+
+    R = np.concatenate((np.expand_dims(e_x, axis=1), np.expand_dims(e_y, axis=1), np.expand_dims(e_z, axis=1)), axis=1)
+    rx, ry, rz = util.rotation_matrix_to_euler(R) # Returns euler angles in degrees
+    rx, ry, rz = util.normalize_euler(rx, ry, rz)
+
+    if np.linalg.det(R)< 0:
+        ry = ry-180
+
+    return rx, ry, rz
+
+
 def calc_euler_kp_inference(keypoints):
     ## Infers rx, ry, rz from "normal" keypoints
     e1 = (keypoints[3, :] - keypoints[2, :])/np.linalg.norm(keypoints[3, :] - keypoints[2, :])
@@ -521,8 +543,13 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
         theta2_err_total += theta2_err
 
         if config.estimate_euler_angles:
-            rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 7, :])
-            rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
+            if config.regress_rot:
+                #rx_gtc, ry_gtc, rz_gtc = calc_euler_regr_rot(keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 3, :] - keypoints_gt_mm[i, 2, :])
+                rx_est, ry_est, rz_est = calc_euler_regr_rot(keypoints_est_mm[6, :], keypoints_est_mm[3, :] - keypoints_est_mm[2, :])
+            else:
+                #rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 7, :])
+                rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
+            rx_gt, ry_gt, rz_gt = metrics_dict['euler_angles'][i]
             rx_err += abs(rx_gt - rx_est)
             ry_err += abs(ry_gt - ry_est)
             rz_err += abs(rz_gt - rz_est)
