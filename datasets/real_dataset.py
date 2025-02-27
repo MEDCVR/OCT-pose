@@ -5,7 +5,7 @@ import numpy as np
 from torch.utils.data import Dataset
 import tqdm
 from datasets.util import pc_normalize, farthest_point_sample
-from utils.napari_visualization_test import visualize_in_napari
+#from utils.napari_visualization_test import visualize_in_napari
 
 
 class RealDataset(Dataset):
