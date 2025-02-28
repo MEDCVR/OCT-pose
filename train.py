@@ -61,6 +61,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Train model with optional ModelZoo override")
     parser.add_argument("--model", type=str, default=None,
                         help="Optional: ModelZoo model name (e.g., DenseResNet, ResNeXt3D, V2VPoseNet, MedNeXt, AdaptedVoxelNeXt)")
+    parser.add_argument("--sparse_threshold", type=float, default=None,
+                        help="Optional: Override sparse_threshold parameter (default is 0.5)")
+    parser.add_argument("--downsample_factor", type=str, default=None,
+                        help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
     args = parser.parse_args()
 
     if args.model:
@@ -71,6 +75,22 @@ if __name__ == '__main__':
         except AttributeError:
             raise ValueError(f"Invalid model name: {args.model}. Must be one of {[m.name for m in ModelZoo]}.")
 
+    # Handle sparse_threshold override
+    if args.sparse_threshold is not None:  # Use is not None because 0.0 is a valid value
+        config = replace(config, sparse_threshold=args.sparse_threshold)
+        print(f"Overriding config.sparse_threshold to: {config.sparse_threshold}")
+
+    # Handle downsample_factor override
+    if args.downsample_factor:
+        try:
+            downsample_values = [int(x) for x in args.downsample_factor.split(',')]
+            if len(downsample_values) != 3:
+                raise ValueError(f"downsample_factor must be 3 integers, got {len(downsample_values)}")
+            config = replace(config, downsample_factor=np.array(downsample_values))
+            print(f"Overriding config.downsample_factor to: {config.downsample_factor}")
+        except Exception as e:
+            raise ValueError(f"Invalid downsample_factor: {args.downsample_factor}. Must be comma-separated integers. Error: {e}")
+        
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
     transform_func = model_cfg['transform_func']

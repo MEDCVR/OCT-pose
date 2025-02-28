@@ -1,6 +1,6 @@
 import models
 from easydict import EasyDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import torch
 import datetime
 from config_utils import ModelZoo, EulerEstimation
@@ -14,8 +14,8 @@ class MainConfig():
     train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = False # Set true to save model
-    checkpoint_interval: int = 10 # Save models after every ith epoch
+    save_checkpoint: bool = True # Set true to save model
+    checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
@@ -28,7 +28,7 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = True # Set true if you want to use wandb
+    wandb = False # Set true if you want to use wandb
     project_name = 'Cluster'
     wandb_tags = [] # Add tags here
 
@@ -60,11 +60,11 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor = [0, 5, 8] 
+    downsample_factor: list = field(default_factory=lambda: [0, 5, 8])
     
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
-    sparse_threshold = 0.5 # Sparse models only
+    sparse_threshold: float = 0.5 # Sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False
