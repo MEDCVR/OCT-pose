@@ -19,6 +19,7 @@ from utils.visualize_mip import visualize_channels, visualize_mip_views
 import argparse
 from dataclasses import replace
 from config import main_cfg as config
+from config import voxelnext_cfg
 from config_utils import ModelZoo
 
 def config_to_dict(config):
@@ -65,6 +66,8 @@ if __name__ == '__main__':
                         help="Optional: Override sparse_threshold parameter (default is 0.5)")
     parser.add_argument("--downsample_factor", type=str, default=None,
                         help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
+    parser.add_argument("--gaussian_radius", type=int, default=None,
+                        help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
     args = parser.parse_args()
 
     if args.model:
@@ -90,6 +93,16 @@ if __name__ == '__main__':
             print(f"Overriding config.downsample_factor to: {config.downsample_factor}")
         except Exception as e:
             raise ValueError(f"Invalid downsample_factor: {args.downsample_factor}. Must be comma-separated integers. Error: {e}")
+
+    # Handle gaussian_radius override for VoxelNeXt
+    if args.gaussian_radius is not None:
+        from config import voxelnext_cfg
+        # Create a new config with the updated value
+        new_voxelnext_cfg = replace(voxelnext_cfg, gaussian_radius=args.gaussian_radius)
+        # Update the global module variable
+        import config
+        config.voxelnext_cfg = new_voxelnext_cfg
+        print(f"Overriding voxelnext_cfg.gaussian_radius to: {args.gaussian_radius}")
         
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
