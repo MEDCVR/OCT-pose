@@ -83,7 +83,7 @@ __v2v_cfg = {
 }
 
 __resnet_cfg = {
-    'model' : getattr(dense_resnet, resnext_cfg.DenseResNetConfig.resnet_type),
+    'model' : getattr(dense_resnet, dense_cfg.resnet_type),
     'model_type' : ModelType.Dense,
     'kwargs' : {'in_channels': 1,
                 'out_channels': cfg.num_keypoints*3},
@@ -126,7 +126,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
     __sparse_resnet_cfg = {
-        'model' : getattr(sparse_resnet, sparse_cfg.SparseResNetConfig.resnet_type),
+        'model' : getattr(sparse_resnet, sparse_cfg.resnet_type),
         'model_type' : ModelType.Sparse,
         'kwargs' : {'in_channels': 1,
                     'out_channels': cfg.num_keypoints*3},
@@ -142,7 +142,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'model_type' : ModelType.Sparse,
         'kwargs' : {'input_channels' : 1, 
                     'num_keypoints' : cfg.num_keypoints, 
-                    'model_config' : voxelnext_cfg.VoxelNeXtOCTConfig,
+                    'model_config' : voxelnext_cfg,
                     'regress_rot' : cfg.regress_rot},
         'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : trans_sparse.transform_voxelnext_spconv,
