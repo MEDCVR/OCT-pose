@@ -63,6 +63,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Train model with optional ModelZoo override")
     parser.add_argument("--model", type=str, default=None,
                         help="Optional: ModelZoo model name (e.g., DenseResNet, ResNeXt3D, V2VPoseNet, MedNeXt, AdaptedVoxelNeXt)")
+    parser.add_argument("--batch_size", type=float, default=None,
+                        help="Optional: Override batch_size parameter (default is 4)")
     parser.add_argument("--sparse_threshold", type=float, default=None,
                         help="Optional: Override sparse_threshold parameter (default is 0.5)")
     parser.add_argument("--downsample_factor", type=str, default=None,
@@ -83,6 +85,10 @@ if __name__ == '__main__':
     if args.sparse_threshold is not None:  # Use is not None because 0.0 is a valid value
         config = replace(config, sparse_threshold=args.sparse_threshold)
         print(f"Overriding config.sparse_threshold to: {config.sparse_threshold}")
+
+    if args.batch_size is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, batch_size=args.batch_size)
+        print(f"Overriding config.batch_size to: {config.batch_size}")
 
     # Handle downsample_factor override
     if args.downsample_factor:
