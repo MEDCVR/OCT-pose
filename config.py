@@ -30,9 +30,9 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = False # Set true if you want to use wandb
+    wandb = True # Set true if you want to use wandb
     project_name = 'Cluster'
-    wandb_tags = [] # Add tags here
+    wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
     model: ModelZoo = ModelZoo.AdaptedVoxelNeXt

@@ -104,6 +104,18 @@ if __name__ == '__main__':
         config.voxelnext_cfg = new_voxelnext_cfg
         print(f"Overriding voxelnext_cfg.gaussian_radius to: {args.gaussian_radius}")
         
+        # Add gaussian_radius to wandb tags - safely handle the case
+        try:
+            current_tags = list(config.wandb_tags) if hasattr(config, 'wandb_tags') and config.wandb_tags is not None else []
+            radius_tag = f"radius_{args.gaussian_radius}"
+            if radius_tag not in current_tags:
+                current_tags.append(radius_tag)
+            # Create new config with updated tags
+            config = replace(config, wandb_tags=current_tags)
+            print(f"Added tag '{radius_tag}' to wandb_tags")
+        except Exception as e:
+            print(f"Warning: Could not add wandb tag: {e}")
+        
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
     transform_func = model_cfg['transform_func']
