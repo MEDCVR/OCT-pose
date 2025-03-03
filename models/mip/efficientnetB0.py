@@ -10,12 +10,15 @@ class EfficientNetB0Regression(nn.Module):  # Renamed class
         in_channels = kwargs['in_channels']
         dropout_rate = kwargs['model_config'].dropout_rate
 
-        # Channel attention module stays same
+       # Ensure intermediate channels is at least 1
+        intermediate_channels = max(1, in_channels // 4)
+        
+        # Channel attention module with fixed intermediate size
         self.channel_attention = nn.Sequential(
             nn.AdaptiveAvgPool2d(1),
-            nn.Conv2d(in_channels, in_channels // 4, kernel_size=1),
+            nn.Conv2d(in_channels, intermediate_channels, kernel_size=1),
             nn.ReLU(),
-            nn.Conv2d(in_channels // 4, in_channels, kernel_size=1),
+            nn.Conv2d(intermediate_channels, in_channels, kernel_size=1),
             nn.Sigmoid()
         )
         
@@ -41,7 +44,7 @@ class EfficientNetB0Regression(nn.Module):  # Renamed class
             nn.Linear(256, 128),
             nn.ReLU(),
             nn.Dropout(dropout_rate),
-            nn.Linear(128, 2)
+            nn.Linear(128, 24)
         )
 
     def unfreeze_stages(self, num_stages=0):

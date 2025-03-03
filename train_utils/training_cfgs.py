@@ -105,7 +105,7 @@ if cfg.model == ModelZoo.MIP:
         'model_type' : ModelType.MIP,
         'kwargs' : {'in_channels' : 3,
                     'model_config' : mip_cfg},
-        'metrics_func' : metr.MetricsCalcRegressionMIP,
+        'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : transform_StandardMIP,
         'criterion' : torch.nn.MSELoss(),
         'collate_func' : None,
