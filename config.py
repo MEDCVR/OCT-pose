@@ -11,12 +11,12 @@ import torch.nn as nn
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #'/workspaces/pose/Data/pose-estimation/data' 
-    val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
-    val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+    train_root = 'E:\\pose-estimation\\samples\\aug_train_data' #'/workspaces/pose/Data/pose-estimation/data' 
+    val_root = 'E:\\pose-estimation\\samples\\val_data'
+    train_label_path = 'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
+    val_label_path = 'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = True # Set true to save model
+    save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
@@ -35,7 +35,7 @@ class MainConfig():
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
+    model: ModelZoo = ModelZoo.MIP
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = True # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -141,7 +141,7 @@ class VoxelNeXtOCTConfig:
     hm_layers = 2
     reg_layers = 2
     k = 20
-    gaussian_radius = 20
+    gaussian_radius: int = 20
     use_kp_as_hm_center = True
     use_bev = False 
     # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)

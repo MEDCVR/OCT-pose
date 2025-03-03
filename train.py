@@ -9,17 +9,15 @@ from functools import partial
 import torch
 import torch.optim as optim
 from torch.utils.data import DataLoader
-from config import main_cfg as config
+from config import main_cfg
+from config import voxelnext_cfg as voxelnext_config
 import wandb
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 from utils.visualize_mip import visualize_channels, visualize_mip_views
 import argparse
-from dataclasses import replace
-from config import main_cfg as config
-from config import voxelnext_cfg
 from config_utils import ModelZoo
 
 def config_to_dict(config):
@@ -49,6 +47,9 @@ def config_to_dict(config):
     return config_dict
 
 if __name__ == '__main__':
+    # Create a working copy of the configs
+    config = main_cfg
+    voxelnext_cfg = voxelnext_config
     
     print(asdict(config))
     
@@ -96,12 +97,8 @@ if __name__ == '__main__':
 
     # Handle gaussian_radius override for VoxelNeXt
     if args.gaussian_radius is not None:
-        from config import voxelnext_cfg
         # Create a new config with the updated value
-        new_voxelnext_cfg = replace(voxelnext_cfg, gaussian_radius=args.gaussian_radius)
-        # Update the global module variable
-        import config
-        config.voxelnext_cfg = new_voxelnext_cfg
+        voxelnext_cfg = replace(voxelnext_cfg, gaussian_radius=args.gaussian_radius)
         print(f"Overriding voxelnext_cfg.gaussian_radius to: {args.gaussian_radius}")
         
         # Add gaussian_radius to wandb tags - safely handle the case
