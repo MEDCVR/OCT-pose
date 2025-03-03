@@ -103,8 +103,8 @@ if cfg.model == ModelZoo.MIP:
     __mip_cfg = {
         'model' : EfficientNetB0Regression,
         'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 9,
-                    'model_config' : mip_cfg.MIPConfig},
+        'kwargs' : {'in_channels' : 3,
+                    'model_config' : mip_cfg},
         'metrics_func' : metr.MetricsCalcRegressionMIP,
         'transform_func' : transform_StandardMIP,
         'criterion' : torch.nn.MSELoss(),
@@ -146,7 +146,8 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
                     'regress_rot' : cfg.regress_rot},
         'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : trans_sparse.transform_voxelnext_spconv,
-        'criterion' : lf.VoxelNeXtLoss(voxelnext_cfg.VoxelNeXtOCTConfig.hm_loss, voxelnext_cfg.VoxelNeXtOCTConfig.reg_loss, (net_cfg.VoxelNeXtOCTConfig.hm_weight, net_cfg.VoxelNeXtOCTConfig.reg_weight)),
+        'criterion' : lf.VoxelNeXtLoss(voxelnext_cfg.hm_loss, voxelnext_cfg.reg_loss, 
+                                       (voxelnext_cfg.hm_weight, voxelnext_cfg.reg_weight)),
         'collate_func' : spconv_collate_fn,
         'trainer' : TrainerVoxelNeXt,
         'savename' : 'VoxelNeXt OCT'
