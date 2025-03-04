@@ -63,7 +63,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Train model with optional ModelZoo override")
     parser.add_argument("--model", type=str, default=None,
                         help="Optional: ModelZoo model name (e.g., DenseResNet, ResNeXt3D, V2VPoseNet, MedNeXt, AdaptedVoxelNeXt)")
-    parser.add_argument("--batch_size", type=float, default=None,
+    parser.add_argument("--batch_size", type=int, default=None,
                         help="Optional: Override batch_size parameter (default is 4)")
     parser.add_argument("--sparse_threshold", type=float, default=None,
                         help="Optional: Override sparse_threshold parameter (default is 0.5)")
