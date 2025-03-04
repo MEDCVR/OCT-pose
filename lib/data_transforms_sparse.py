@@ -97,7 +97,11 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
     
 
     # Convert volume shape 
-    volume = volume[:, ::4, ::6]
+    if config.slices28:
+        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
+    else:
+        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
+        
     vol_shape_ds = np.array(volume.shape)
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
     sp = sp_util.voxel_to_spconv(volume, device=config.device, batch_size=config.batch_size, 
