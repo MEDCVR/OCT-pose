@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-
+import torch.nn.functional as F
 
 class VoxelNeXtLoss(nn.Module):
     
@@ -20,7 +20,97 @@ class VoxelNeXtLoss(nn.Module):
         total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss
 
         return total_loss, hm_loss, reg_loss
+    
 
+class VoxelNeXtLossRot(nn.Module):
+    
+    def __init__(self, hm_loss_func, reg_loss_func, weights = (1, 1)):
+        super().__init__()
+
+        self.hm_loss_func = hm_loss_func
+        self.reg_loss_func = reg_loss_func
+        self.rot_loss_func = cosine_sim_loss2
+
+        self.weights = weights
+
+    def forward(self, input_hm, input_reg, target_hm, target_reg):
+
+        target_rot = target_reg[:, 18:21]
+        input_rot = input_reg[:, 18:21]
+        target_reg = target_reg[:, :18]
+        input_reg = input_reg[:, :18]
+
+        hm_loss = self.hm_loss_func(input_hm, target_hm)
+        reg_loss = self.reg_loss_func(input_reg, target_reg)
+        rot_loss = self.rot_loss_func(input_rot, target_rot)
+
+        total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss + self.weights[1]*rot_loss
+
+        return total_loss, hm_loss, reg_loss
+    
+import torch
+import torch.nn.functional as F
+
+def masked_l1_loss(pred, target):
+    """
+    Skip rows for which the target is all zeros.
+    pred, target: (batch_size, 21)
+    """
+    # Create a mask for rows where target is non-zero
+    # Here, we define "non-zero" as "the sum of absolute values > 0"
+    mask = (target.abs().sum(dim=1) > 0)
+
+    # If all are zero, mask is all False, fallback to 0
+    if mask.any():
+        pred_masked = pred[mask]
+        target_masked = target[mask]
+        loss = F.smooth_l1_loss(pred_masked, target_masked, beta=0.01)
+    else:
+        # if every row is zero in 'target', define some fallback
+        loss = torch.tensor(0.0, device=pred.device, requires_grad=True)
+
+    return loss
+
+
+def cosine_sim_loss(pred, target, eps=1e-4):
+
+    m = pred.shape[0]
+    cosine_sim_loss = 0.0
+    cntr = 0
+    for i in range(m):
+        pred_current = pred[i, :]
+        target_current = target[i, :]
+
+        cosine_sim_curr = torch.dot(pred_current, target_current) / ((torch.norm(pred_current) * torch.norm(target_current)) + eps)
+        if not cosine_sim_curr==0:
+            cosine_sim_loss += 1 - cosine_sim_curr
+            cntr += 1
+
+    return cosine_sim_loss / cntr
+
+def cosine_sim_loss2(pred, target, eps=1e-4):
+    """
+    Computes the average (1 - cosine similarity) over all non-zero pairs.
+    pred, target: (batch_size, D) tensors
+    """
+
+    # 1) Compute cosine similarity for each pair in the batch at once
+    #    This returns shape (batch_size,).
+    cos_sim = F.cosine_similarity(pred, target, dim=1, eps=eps)
+
+    # 2) Optionally skip pairs that are effectively "invalid" 
+    #    (e.g., if either pred[i] or target[i] is all-zeros, cos_sim could be NaN or 0).
+    #    Here we skip if both norms are zero or if cos_sim is NaN.
+    #    Adjust condition depending on what you want to skip.
+    mask = ~torch.isnan(cos_sim) & (cos_sim != 0)
+
+    if mask.any():
+        loss = (1 - cos_sim[mask]).mean()
+    else:
+        # If everything is zero or invalid, define some fallback
+        loss = torch.tensor(0.0, device=pred.device, requires_grad=True)
+
+    return loss
 
 class KLDivLoss(nn.Module):
 

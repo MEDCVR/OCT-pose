@@ -533,6 +533,8 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     rx_err = 0
     ry_err = 0
     rz_err = 0
+
+    rot_err = 0
     for i in range(b):
         keypoints_est_vox = outputs[i].reshape((-1, 3))
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
@@ -544,6 +546,7 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
 
         if config.estimate_euler_angles:
             if config.regress_rot:
+                rot_err += angle_between_direction_vecs(keypoints_est_mm[6, :], keypoints_gt_mm[i, 6, :])
                 #rx_gtc, ry_gtc, rz_gtc = calc_euler_regr_rot(keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 3, :] - keypoints_gt_mm[i, 2, :])
                 rx_est, ry_est, rz_est = calc_euler_regr_rot(keypoints_est_mm[6, :], keypoints_est_mm[3, :] - keypoints_est_mm[2, :])
             else:
@@ -555,7 +558,7 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
             rz_err += abs(rz_gt - rz_est)
 
     if config.estimate_euler_angles:
-        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
+        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b, rot_err/b
     else:
         return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 

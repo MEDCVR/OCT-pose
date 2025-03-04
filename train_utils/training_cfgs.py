@@ -147,7 +147,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'criterion' : lf.VoxelNeXtLoss(net_cfg.VoxelNeXtOCTConfig.hm_loss, net_cfg.VoxelNeXtOCTConfig.reg_loss, (net_cfg.VoxelNeXtOCTConfig.hm_weight, net_cfg.VoxelNeXtOCTConfig.reg_weight)),
         'collate_func' : spconv_collate_fn,
         'trainer' : TrainerVoxelNeXt,
-        'savename' : 'VoxelNeXt OCT'
+        'savename' : 'VoxelNeXtOCT'
     }
 
 '''

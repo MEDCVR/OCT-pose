@@ -477,11 +477,6 @@ class VoxelNeXtHead(nn.Module):
         target_hms = []
         gt_keypoints = gt_keypoints.squeeze()
 
-        #### Temporary (for now), potentially delete after
-        rot_gt = gt_keypoints[6, :]
-        gt_keypoints = gt_keypoints[:6, :]
-        ###
-        
         head_regression = pred_dicts['reg']
         head_heatmap = pred_dicts['hm']
         head_rot = pred_dicts['rot'] #temp
@@ -520,14 +515,17 @@ class VoxelNeXtHead(nn.Module):
 
             if i == 2 and self.regress_rot:
                 # Add rotation regression for keypoint 2 only
+                topk_rot = torch.topk(hm_target, k, dim=0).indices
+                topk_rot = topk_rot.squeeze()
                 rot_pred = pred_dicts['rot']
                 y_rotation = gt_keypoints[6, :] * torch.divide(spatial_shape, vol_shape_orig) # Transform to new feature dim space
-                y_rotation = y_rotation / torch.norm(y_rotation) # Re-normalize
+                y_rotation = (y_rotation / torch.norm(y_rotation)) * 2 # Re-normalize
                 rot_target = gt_keypoints.new_ones((m, 3)) * y_rotation[None, :]
+                mask = create_mask(topk_rot, predictions.shape)
                 rot_pred = mask * rot_pred
                 rot_target = mask * rot_target
-                target_kps.append(rot_target)
-                pred_kps.append(rot_pred)
+        target_kps.append(rot_target)
+        pred_kps.append(rot_pred)
             
         return pred_dicts['hm'], torch.cat(pred_kps, dim=1), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=1)
 
@@ -596,8 +594,9 @@ class VoxelNeXtHead(nn.Module):
             keypoints.append(kp.unsqueeze(0))
 
             if i == 2 and self.regress_rot:
-                topk_rot = rotation[topk_indices]
-                rot = torch.sum(topk_rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0)    
+                max_idx = torch.argmax(hm, dim=0)
+                rot = rotation[max_idx]
+                #rot = torch.sum(topk_rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0)    
 
         if self.regress_rot:
             keypoints.append(rot.unsqueeze(0))

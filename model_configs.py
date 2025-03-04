@@ -59,7 +59,7 @@ class SparseResNetConfig:
 class VoxelNeXtOCTConfig:
     hm_layers = 2
     reg_layers = 2
-    k = 20
+    k = 1
     gaussian_radius = 20
     use_kp_as_hm_center = True
     use_bev = False 
@@ -71,7 +71,7 @@ class VoxelNeXtOCTConfig:
     # And FocalMSELoss.
     hm_loss = lf.KLDivLoss()
     # Use eihter L1, SmoothL1 or MSELoss for reg_loss. I've always used SmoothL1 (so do VoxelNeXt authors) 
-    reg_loss = nn.SmoothL1Loss(beta=0.01)
+    reg_loss = lf.masked_l1_loss
     hm_weight = 2
     reg_weight = 1
 
