@@ -1,10 +1,12 @@
 import models
 from easydict import EasyDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import torch
 import datetime
 from config_utils import ModelZoo, EulerEstimation
 import numpy as np
+import models.loss_funcs as lf
+import torch.nn as nn
 
 @dataclass(frozen=True)
 class MainConfig():
@@ -14,8 +16,8 @@ class MainConfig():
     train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = False # Set true to save model
-    checkpoint_interval: int = 10 # Save models after every ith epoch
+    save_checkpoint: bool = True # Set true to save model
+    checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
@@ -30,10 +32,10 @@ class MainConfig():
     ######-------- Wandb Config -------######  
     wandb = True # Set true if you want to use wandb
     project_name = 'Cluster'
-    wandb_tags = [] # Add tags here
+    wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.ResNeXt3D
+    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = True # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -41,7 +43,7 @@ class MainConfig():
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size = 4
+    batch_size: int = 4
     epochs_num = 151
     weight_decay = 0
     use_scheduler = True
@@ -60,11 +62,11 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor = [0, 5, 8] 
+    downsample_factor: list = field(default_factory=lambda: [0, 5, 8])
     
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
-    sparse_threshold = 0.5 # Sparse models only
+    sparse_threshold: float = 0.5 # Sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False
@@ -80,4 +82,87 @@ class MainConfig():
     random_occlusion: bool = False # True
     random_downsample_offset: bool = False #True
 
+
+
+@dataclass(frozen=True)
+class InceptionConfig:
+    # Number of normal inception blocks per module
+    num_inception_blocks: np.ndarray = np.array([3, 4])
+    # Parameters for the initial inception reduction block
+    inception_dims: np.ndarray = np.array([[30, 64, 64, 64, 64], [40, 86, 86, 86, 86]])
+    # Scale parameter for residual connection inside inception block
+    inception_block_scale: float = 0.8
+    # Scale parameter for long-range residual connection
+    module_scale: float = 0.5
+
+@dataclass(frozen=True)
+class ResNeXtConfig:
+    # Defines number of modules and blocks per module
+    ResNeXt3D_Size: np.ndarray = np.array([4, 5])
+    # Defines the stride that is used at the beginning of each module
+    ResNeXt3D_Stride: np.ndarray = np.array([2, 2])
+    # Defines the base number of feature maps
+    ResNeXt3D_FM: int = 64
+    # Defines the base number of feature maps for the bottleneck
+    ResNeXt3D_Red_FM: int = 12
+    # Cardinality, see paper for details
+    cardinality: int = 16
+    # Whether to use group convolutions
+    use_group_conv: bool = True
+
+@dataclass(frozen=True)
+class MedNeXtConfig:
+    model_size = 'M'
+    kernel_size = 3
+    deep_supervision = False
+
+@dataclass(frozen=True)
+class MIPConfig:
+    initial_freeze_epochs: int = 5
+    gradual_unfreeze_epochs: int = 3
+    stages_to_unfreeze: int = 3
+    dropout_rate: float = 0.5
+    weight_decay: float = 0.01
+    lr_initial: float = 1e-4
+    lr_finetune: float = 1e-5
+
+@dataclass(frozen=True)
+class DenseResNetConfig:
+    # Choose from ResNet14, 18, 34, 50, 101. Spelling must follow format: ResNetXX
+    resnet_type = 'ResNet50'
+
+@dataclass(frozen=True)
+class SparseResNetConfig:
+    # Choose from ResNet14, 18, 34, 50, 101. Spelling must follow format: ResNetXX
+    resnet_type = 'ResNet50'
+
+@dataclass(frozen=True)
+class VoxelNeXtOCTConfig:
+    hm_layers = 2
+    reg_layers = 2
+    k = 20
+    gaussian_radius: int = 20
+    use_kp_as_hm_center = True
+    use_bev = False 
+    # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)
+    dropout = None
+    ### ------ Loss params -------
+    # For HM Loss, chose between KLDivLoss, FocalMSELoss and FocalLossSparse. KLDivLoss works best, FocalLoss Sparse worst.
+    # For FocalLossSparse to work at all, use_kp_as_hm_center needs to be set to False. Gamma can be tuned for FocalLoss Sparse
+    # And FocalMSELoss.
+    hm_loss = lf.KLDivLoss()
+    # Use eihter L1, SmoothL1 or MSELoss for reg_loss. I've always used SmoothL1 (so do VoxelNeXt authors) 
+    reg_loss = nn.SmoothL1Loss(beta=0.01)
+    hm_weight = 2
+    reg_weight = 1
+
+        
 main_cfg = MainConfig()
+
+voxelnext_cfg = VoxelNeXtOCTConfig()
+sparse_cfg = SparseResNetConfig()
+dense_cfg = DenseResNetConfig()
+mip_cfg = MIPConfig()
+mednext_cfg = MedNeXtConfig()
+resnext_cfg = ResNeXtConfig()
+inception_cfg = InceptionConfig()

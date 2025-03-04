@@ -9,7 +9,9 @@ from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
 import lib.data_transforms as trans
 import torch
-import model_configs as net_cfg
+#import model_configs as net_cfg
+from config import voxelnext_cfg, sparse_cfg, dense_cfg, mip_cfg, mednext_cfg, resnext_cfg, inception_cfg
+
 from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
@@ -81,7 +83,7 @@ __v2v_cfg = {
 }
 
 __resnet_cfg = {
-    'model' : getattr(dense_resnet, net_cfg.DenseResNetConfig.resnet_type),
+    'model' : getattr(dense_resnet, dense_cfg.resnet_type),
     'model_type' : ModelType.Dense,
     'kwargs' : {'in_channels': 1,
                 'out_channels': cfg.num_keypoints*3},
@@ -101,9 +103,9 @@ if cfg.model == ModelZoo.MIP:
     __mip_cfg = {
         'model' : EfficientNetB0Regression,
         'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 9,
-                    'model_config' : net_cfg.MIPConfig},
-        'metrics_func' : metr.MetricsCalcRegressionMIP,
+        'kwargs' : {'in_channels' : 3,
+                    'model_config' : mip_cfg},
+        'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : transform_StandardMIP,
         'criterion' : torch.nn.MSELoss(),
         'collate_func' : None,
@@ -124,7 +126,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
     __sparse_resnet_cfg = {
-        'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
+        'model' : getattr(sparse_resnet, sparse_cfg.resnet_type),
         'model_type' : ModelType.Sparse,
         'kwargs' : {'in_channels': 1,
                     'out_channels': cfg.num_keypoints*3},
@@ -140,11 +142,12 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
         'model_type' : ModelType.Sparse,
         'kwargs' : {'input_channels' : 1, 
                     'num_keypoints' : cfg.num_keypoints, 
-                    'model_config' : net_cfg.VoxelNeXtOCTConfig,
+                    'model_config' : voxelnext_cfg,
                     'regress_rot' : cfg.regress_rot},
         'metrics_func' : metr.calc_errors_from_regr_kps,
         'transform_func' : trans_sparse.transform_voxelnext_spconv,
-        'criterion' : lf.VoxelNeXtLoss(net_cfg.VoxelNeXtOCTConfig.hm_loss, net_cfg.VoxelNeXtOCTConfig.reg_loss, (net_cfg.VoxelNeXtOCTConfig.hm_weight, net_cfg.VoxelNeXtOCTConfig.reg_weight)),
+        'criterion' : lf.VoxelNeXtLoss(voxelnext_cfg.hm_loss, voxelnext_cfg.reg_loss, 
+                                       (voxelnext_cfg.hm_weight, voxelnext_cfg.reg_weight)),
         'collate_func' : spconv_collate_fn,
         'trainer' : TrainerVoxelNeXt,
         'savename' : 'VoxelNeXt OCT'

@@ -9,16 +9,15 @@ from functools import partial
 import torch
 import torch.optim as optim
 from torch.utils.data import DataLoader
-from config import main_cfg as config
+from config import main_cfg
+from config import voxelnext_cfg as voxelnext_config
 import wandb
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 from utils.visualize_mip import visualize_channels, visualize_mip_views
 import argparse
-from dataclasses import replace
-from config import main_cfg as config
 from config_utils import ModelZoo
 
 def config_to_dict(config):
@@ -48,6 +47,9 @@ def config_to_dict(config):
     return config_dict
 
 if __name__ == '__main__':
+    # Create a working copy of the configs
+    config = main_cfg
+    voxelnext_cfg = voxelnext_config
     
     print(asdict(config))
     
@@ -61,6 +63,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Train model with optional ModelZoo override")
     parser.add_argument("--model", type=str, default=None,
                         help="Optional: ModelZoo model name (e.g., DenseResNet, ResNeXt3D, V2VPoseNet, MedNeXt, AdaptedVoxelNeXt)")
+    parser.add_argument("--batch_size", type=float, default=None,
+                        help="Optional: Override batch_size parameter (default is 4)")
+    parser.add_argument("--sparse_threshold", type=float, default=None,
+                        help="Optional: Override sparse_threshold parameter (default is 0.5)")
+    parser.add_argument("--downsample_factor", type=str, default=None,
+                        help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
+    parser.add_argument("--gaussian_radius", type=int, default=None,
+                        help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
     args = parser.parse_args()
 
     if args.model:
@@ -71,6 +81,44 @@ if __name__ == '__main__':
         except AttributeError:
             raise ValueError(f"Invalid model name: {args.model}. Must be one of {[m.name for m in ModelZoo]}.")
 
+    # Handle sparse_threshold override
+    if args.sparse_threshold is not None:  # Use is not None because 0.0 is a valid value
+        config = replace(config, sparse_threshold=args.sparse_threshold)
+        print(f"Overriding config.sparse_threshold to: {config.sparse_threshold}")
+
+    if args.batch_size is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, batch_size=args.batch_size)
+        print(f"Overriding config.batch_size to: {config.batch_size}")
+
+    # Handle downsample_factor override
+    if args.downsample_factor:
+        try:
+            downsample_values = [int(x) for x in args.downsample_factor.split(',')]
+            if len(downsample_values) != 3:
+                raise ValueError(f"downsample_factor must be 3 integers, got {len(downsample_values)}")
+            config = replace(config, downsample_factor=np.array(downsample_values))
+            print(f"Overriding config.downsample_factor to: {config.downsample_factor}")
+        except Exception as e:
+            raise ValueError(f"Invalid downsample_factor: {args.downsample_factor}. Must be comma-separated integers. Error: {e}")
+
+    # Handle gaussian_radius override for VoxelNeXt
+    if args.gaussian_radius is not None:
+        # Create a new config with the updated value
+        voxelnext_cfg = replace(voxelnext_cfg, gaussian_radius=args.gaussian_radius)
+        print(f"Overriding voxelnext_cfg.gaussian_radius to: {args.gaussian_radius}")
+        
+        # Add gaussian_radius to wandb tags - safely handle the case
+        try:
+            current_tags = list(config.wandb_tags) if hasattr(config, 'wandb_tags') and config.wandb_tags is not None else []
+            radius_tag = f"radius_{args.gaussian_radius}"
+            if radius_tag not in current_tags:
+                current_tags.append(radius_tag)
+            # Create new config with updated tags
+            config = replace(config, wandb_tags=current_tags)
+            print(f"Added tag '{radius_tag}' to wandb_tags")
+        except Exception as e:
+            print(f"Warning: Could not add wandb tag: {e}")
+        
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
     transform_func = model_cfg['transform_func']

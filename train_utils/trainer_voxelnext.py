@@ -131,9 +131,8 @@ class Trainer():
         if self.config.save_checkpoint:
             model_save_dir = os.path.join(self.config.checkpoint_dir, savename)
             save_dir = os.path.join(self.config.checkpoint_dir, savename, self.config.date_time)
-            if not os.path.exists(model_save_dir):
-                os.mkdir(model_save_dir)
-            os.mkdir(save_dir)
+            os.makedirs(model_save_dir, exist_ok=True)  # Changed from os.mkdir
+            os.makedirs(save_dir, exist_ok=True)  # Changed from os.mkdir
 
         train_loss = []
         val_loss = []
