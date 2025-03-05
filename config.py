@@ -21,16 +21,16 @@ class MainConfig():
     # Set directory to save graphs and results in below
     output_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/28-02-2025_23-51-15/VoxelNeXtOCT_150.pth'
+    load_checkpoint: str = '/workspaces/pose/checkpoints/VoxelNeXtOCT/04-03-2025_05-10-36/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
-    test_data_root = '' # Folder where test data is located
-    load_checkpoint_test = '' # File path model params for testing
+    test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
+    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/04-03-2025_05-10-36/VoxelNeXtOCT_140.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
     wandb = False # Set true if you want to use wandb
     project_name = 'Minkowski-Pose-Estimation'
-    wandb_tags = ["Regress rotation of link 1", "Convert coords to mm during preproc"] # Add tags here
+    wandb_tags = ["Regress rotation of link 1", "Scale coords during preproc"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt

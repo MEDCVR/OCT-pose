@@ -85,7 +85,8 @@ class Trainer():
                 counter += 1
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
-
+                if i == 4:
+                    ligma=0
                 outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
                 loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
                 valid_running_loss += loss.detach().item()
@@ -153,7 +154,7 @@ class Trainer():
         for epoch in range(epoch_start, self.config.epochs_num):
             print(f"Epoch {epoch+1} of {self.config.epochs_num}")
             
-            train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
+            #train_epoch_loss, hm_loss_train, reg_loss_train = self.__fit(train_loader, train_data)
             if self.check_outputs:
                 if not self.config.estimate_euler_angles:
                     val_epoch_loss, val_hm_loss, val_reg_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
@@ -171,9 +172,9 @@ class Trainer():
             else:
                 val_epoch_loss = self.__validate(valid_loader, valid_data)
             
-            train_loss.append(train_epoch_loss)
+            #train_loss.append(train_epoch_loss)
             val_loss.append(val_epoch_loss)
-            print(f"Train Loss: {train_epoch_loss:.12f}")
+            #print(f"Train Loss: {train_epoch_loss:.12f}")
             print(f"HM Loss Valid: {val_hm_loss:.12f}")
             print(f"Reg Loss Valid: {val_reg_loss:.12f}")
             print(f'Val Loss: {val_epoch_loss:.12f}')
