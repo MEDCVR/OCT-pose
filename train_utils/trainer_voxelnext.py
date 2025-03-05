@@ -3,6 +3,7 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import time
 import torch.nn as nn
 from torch.nn.utils import clip_grad_norm_
 try:
@@ -85,8 +86,7 @@ class Trainer():
                 counter += 1
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
-                if i == 4:
-                    ligma=0
+
                 outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
                 loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
                 valid_running_loss += loss.detach().item()

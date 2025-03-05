@@ -661,7 +661,7 @@ class VoxelNeXtHead(nn.Module):
             else:
                 return keypoints
 
-
+import time
 class VoxelNeXtOCT(nn.Module):
 
     def __init__(self, input_channels, num_keypoints, model_config, regress_rot=False):
@@ -671,9 +671,9 @@ class VoxelNeXtOCT(nn.Module):
         self.head = VoxelNeXtHead(num_keypoints, model_config, regress_rot)
 
     def forward(self, x, vol_shape, gt_keypoints=None):
-        
-        x, spatial_shape = self.backbone(x)
 
+        x, spatial_shape = self.backbone(x)
+        
         x = self.head(x, vol_shape, spatial_shape, gt_keypoints)
         
         return x

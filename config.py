@@ -41,7 +41,7 @@ class MainConfig():
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size = 8
+    batch_size = 1
     epochs_num = 151
     weight_decay = 0
     use_scheduler = True
