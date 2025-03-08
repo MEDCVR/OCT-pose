@@ -357,12 +357,18 @@ class VoxelNeXtHead(nn.Module):
                 'depth': {'out_channels': num_keypoints, 'num_conv': cfg.reg_layers}
             }
         else:
-            sep_head_dict = {
-                'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
-                'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers}
-            }
             if regress_rot:
-                sep_head_dict.update({'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}})
+                #num_keypoints += 1
+                sep_head_dict = {
+                    'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
+                    'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers},
+                    'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}
+                }
+            else:
+                sep_head_dict = {
+                    'hm': {'out_channels': num_keypoints, 'num_conv': cfg.hm_layers},
+                    'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers}
+                }
 
 
         self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
@@ -373,6 +379,7 @@ class VoxelNeXtHead(nn.Module):
         self.cfg = cfg
         self.regress_rot = regress_rot
 
+        self.rot_k = 50
 
     def assign_targets(self, pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig):
         
@@ -487,6 +494,10 @@ class VoxelNeXtHead(nn.Module):
             hm_target = gt_keypoints.new_zeros((m, 1))
 
             # Convert center (gt keypoint location) to voxel space
+            #if self.regress_rot and i==6:
+            #    kp_mid_link = gt_keypoints[3, :] - gt_keypoints[2, :]
+            #    center = kp_mid_link * torch.divide(spatial_shape, vol_shape_orig)
+            #else:
             center = gt_keypoint * torch.divide(spatial_shape, vol_shape_orig)
             distances = torch.norm(indices[:, 1:] - center, dim=1)
             # Generate the target heatmap
@@ -497,11 +508,18 @@ class VoxelNeXtHead(nn.Module):
                 hm_target = draw_gaussian_to_heatmap_voxels(hm_target, indices[:, 1:], indices[closest_vox_idx, 1:], self.cfg.gaussian_radius)
             target_hms.append(hm_target)
             
+            #if self.regress_rot and i==6:
+            #    topk_indices = torch.topk(hm_target, k, dim=0).indices
+            #    topk_indices = topk_indices.squeeze()
+            #    predictions = pred_dicts['rot']
+            #    y_rotation = gt_keypoints[6, :] * torch.divide(spatial_shape, vol_shape_orig) # Transform to new feature dim space
+            #    y_rotation = (y_rotation / torch.norm(y_rotation)) * 2 # Re-normalize
+            #    targets = gt_keypoints.new_ones((m, 3)) * y_rotation[None, :]
+            #else:
             # Generate the target regression (only select the closest voxel to the center)
             hm_pred_current = head_heatmap[:, i].squeeze()
             topk_indices = torch.topk(hm_pred_current, k, dim=0).indices
             topk_indices = topk_indices.squeeze()
-
             # Get full predictions and respective targets
             predictions = head_regression[:, i*3:i*3+3]
             targets = center - indices[:, 1:]
@@ -513,9 +531,10 @@ class VoxelNeXtHead(nn.Module):
             target_kps.append(target_kp)
             pred_kps.append(predictions)
 
+        
             if i == 2 and self.regress_rot:
                 # Add rotation regression for keypoint 2 only
-                topk_rot = torch.topk(hm_target, k, dim=0).indices
+                topk_rot = torch.topk(hm_target, self.rot_k, dim=0).indices
                 topk_rot = topk_rot.squeeze()
                 rot_pred = pred_dicts['rot']
                 y_rotation = gt_keypoints[6, :] * torch.divide(spatial_shape, vol_shape_orig) # Transform to new feature dim space
@@ -526,7 +545,8 @@ class VoxelNeXtHead(nn.Module):
                 rot_target = mask * rot_target
         target_kps.append(rot_target)
         pred_kps.append(rot_pred)
-            
+        
+
         return pred_dicts['hm'], torch.cat(pred_kps, dim=1), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=1)
 
 
@@ -575,6 +595,14 @@ class VoxelNeXtHead(nn.Module):
             rotation = pred_dicts['rot']
         for i in range(self.num_keypoints):
             hm = heatmap[:, i].squeeze()
+            #if i == 6:
+            #    topk_indices = torch.topk(hm, K, dim=0).indices
+            #    topk_hm = hm[topk_indices]
+            #    rot = rotation[topk_indices]
+            #    topk_hm = topk_hm.unsqueeze(1)
+            #    kp = torch.sum(rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0)
+            #    keypoints.append(kp.unsqueeze(0))
+            #else:
             reg = regression[:, i*3:i*3+3]
 
             # Get the top K voxels
@@ -594,9 +622,11 @@ class VoxelNeXtHead(nn.Module):
             keypoints.append(kp.unsqueeze(0))
 
             if i == 2 and self.regress_rot:
-                max_idx = torch.argmax(hm, dim=0)
-                rot = rotation[max_idx]
-                #rot = torch.sum(topk_rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0)    
+                topk_indices = torch.topk(hm, 1, dim=0).indices
+                topk_hm = hm[topk_indices]
+                topk_rot = rotation[topk_indices]
+                topk_hm = topk_hm.unsqueeze(1)
+                rot = torch.sum(topk_rot * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) 
 
         if self.regress_rot:
             keypoints.append(rot.unsqueeze(0))
@@ -672,8 +702,14 @@ class VoxelNeXtOCT(nn.Module):
 
     def forward(self, x, vol_shape, gt_keypoints=None):
 
+        #start_bbone = time.time()
         x, spatial_shape = self.backbone(x)
-        
+        #end_bbone = time.time()
+
+        #start_head = time.time()
         x = self.head(x, vol_shape, spatial_shape, gt_keypoints)
-        
+        #end_head = time.time()
+        #print('Backbone time:', end_bbone - start_bbone, 'seconds')
+        #print('Head time:', end_head - start_head, 'seconds')
+
         return x

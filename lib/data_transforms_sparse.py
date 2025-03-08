@@ -109,6 +109,8 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
     vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_ds[2])
     
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+    if volume_path == '/workspaces/pose/Data/pose-estimation/data/July 11/out_of_view/8_preview.npy' or volume_path=='/workspaces/pose/Data/pose-estimation/data/ISMR/bot_1/set3_2_artprev.npy':
+        n=1
 
     ratio_vol = np.divide(vol_shape_desired, vol_shape_ds)
     sp = sp_util.voxel_to_spconv(volume, device=config.device, batch_size=config.batch_size, 
@@ -134,6 +136,10 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
     if config.regress_rot:
         # Re-normalize the rotation vector
         keypoints[6, :] = keypoints[6, :] / np.linalg.norm(keypoints[6, :])
+
+
+    #if not ('ISMR' in volume_path):
+    #    n=1
 
     return {'input': sp,
             'vol_shape': torch.tensor(vol_shape_desired, dtype=torch.float32).to(config.device),

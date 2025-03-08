@@ -14,7 +14,7 @@ class MainConfig():
     train_label_path = '/workspaces/pose/Data/pose-estimation/labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = True # Set true to save model
+    save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 10 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
@@ -24,13 +24,13 @@ class MainConfig():
     load_checkpoint: str = '/workspaces/pose/checkpoints/VoxelNeXtOCT/04-03-2025_05-10-36/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
     test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
-    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/04-03-2025_05-10-36/VoxelNeXtOCT_140.pth' # File path model params for testing
+    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
     wandb = False # Set true if you want to use wandb
     project_name = 'Minkowski-Pose-Estimation'
-    wandb_tags = ["Regress rotation of link 1", "Scale coords during preproc"] # Add tags here
+    wandb_tags = ["Regress rot at KP2", "Scale coords during preproc", "k=20", "rot_k=50"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt

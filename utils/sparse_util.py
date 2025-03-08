@@ -78,7 +78,7 @@ def voxel_to_spconv(volume, device, sparse_shape, batch_size, threshold=0.5, coo
         occupied_indices = occupied_indices * coord_scale[None, :]
         occupied_indices = torch.round(occupied_indices, decimals=0)
         occupied_indices.to(torch.int64)
-        sparse_shape = torch.round(sparse_shape, decimals=0)
+        #sparse_shape = torch.round(sparse_shape, decimals=0)
         
     batch_indices = torch.zeros((occupied_indices.size(0), 1), dtype=torch.int32).to(device)  # Shape: (N, 1)\
     coordinates = torch.cat([batch_indices, occupied_indices.type(torch.int32)], dim=1)  # Shape: (N, 4)
