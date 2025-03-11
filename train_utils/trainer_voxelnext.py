@@ -46,8 +46,8 @@ class Trainer():
                 input, target, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), data['vol_shape']
 
                 self.optimizer.zero_grad()
-                input_hm, input_reg, target_hm, target_reg = self.model(input, vol_shape, target)               
-                loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg)
+                input_hm, input_reg, target_hm, target_reg, pred_rot, target_rot = self.model(input, vol_shape, target)               
+                loss, hm_loss, reg_loss = self.criterion(input_hm, input_reg, target_hm, target_reg, pred_rot, target_rot)
                 
                 train_running_loss += loss.detach().item()
                 hm_loss_tot += hm_loss.detach().item()
@@ -87,8 +87,8 @@ class Trainer():
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to(self.config.device), \
                                              data["metrics_dict"], data['vol_shape']
 
-                outputs, pred_hm, pred_reg, target_hm, target_reg = self.model(input, vol_shape, target)
-                loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg)
+                outputs, pred_hm, pred_reg, target_hm, target_reg, pred_rot, target_rot = self.model(input, vol_shape, target)
+                loss, hm_loss, reg_loss = self.criterion(pred_hm, pred_reg, target_hm, target_reg, pred_rot, target_rot)                
                 valid_running_loss += loss.detach().item()
                 hm_loss_tot += hm_loss.detach().item()
                 reg_loss_tot += reg_loss.detach().item()
@@ -127,8 +127,8 @@ class Trainer():
         if self.config.load_checkpoint is not None:
             checkpoint = torch.load(self.config.load_checkpoint)
             self.model.load_state_dict(checkpoint['model_state_dict'])
-            #self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-            #epoch_start = checkpoint['epoch']
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+            epoch_start = checkpoint['epoch']
             #self.criterion = checkpoint['loss']
             epoch_start = 0
         else:

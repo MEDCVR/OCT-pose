@@ -9,15 +9,16 @@ class VoxelNeXtLoss(nn.Module):
 
         self.hm_loss_func = hm_loss_func
         self.reg_loss_func = reg_loss_func
-
+        self.rot_loss_func = nn.SmoothL1Loss(beta=0.01)
         self.weights = weights
 
-    def forward(self, input_hm, input_reg, target_hm, target_reg):
+    def forward(self, input_hm, input_reg, target_hm, target_reg, input_rot, target_rot):
 
         hm_loss = self.hm_loss_func(input_hm, target_hm)
         reg_loss = self.reg_loss_func(input_reg, target_reg)
+        rot_loss = self.rot_loss_func(input_rot, target_rot)
 
-        total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss
+        total_loss = self.weights[0]*hm_loss + self.weights[1]*reg_loss + self.weights[1]*rot_loss
 
         return total_loss, hm_loss, reg_loss
     

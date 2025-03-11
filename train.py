@@ -93,7 +93,7 @@ if __name__ == '__main__':
     print(f"==> Creating Real Dataset. Data Root: {config.train_root}")
     
     
-    train_set = RealDataset(config.train_root, config.train_label_path, return_boxes=config.estimate_euler_angles)
+    train_set = RealDataset(config.train_root, config, return_boxes=config.estimate_euler_angles)
     #val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
 
     train_set, val_set = uniform_split(train_set, config.val_split, {})
