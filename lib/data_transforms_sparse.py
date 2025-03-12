@@ -1,5 +1,5 @@
 import utils.sparse_util as sp_util
-from utils.util import ensure_keypoints_within_OCT_vol, get_euler_keypoints, ensure_euler_keypoints_within_OCT_vol, euler_to_rotation_matrix
+import utils.util as util 
 import torch
 import numpy as np
 
@@ -12,18 +12,18 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     if augmentations is not None:
         for augmentation in augmentations:
@@ -77,21 +77,24 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
         euler_angles = np.array([rx, ry, rz])
         
         if config.regress_rot:
-            R = euler_to_rotation_matrix(rx, ry, rz)
+            R = util.euler_to_rotation_matrix(rx, ry, rz)
             rot = R[:, 1] / np.linalg.norm(R[:, 1]) # Chose e_y for regression
             ### Moves keypoints that are outside the field of view 
-            keypoints = ensure_keypoints_within_OCT_vol(keypoints, vol_shape_label, stepsize=1)
+            keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, vol_shape_label, stepsize=1)
             keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_ds
         else:
-            euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+            euler_kps = util.get_euler_keypoints2(keypoints, labels)
             keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_ds
-            keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=1)
-            keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_ds, stepsize=1)
+            keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=1)
+            #keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_ds, stepsize=1)
+            for i in range(6, keypoints.shape[0]):
+                within_bounds = util.check_if_kp_within_multi_axes_bounds(keypoints[i, :], (0, 1, 2), vol_shape_ds, exhaustive_check=False)
+                assert within_bounds, f"Key point {i} is out of bounds"
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     
     if augmentations is not None:
         for augmentation in augmentations:

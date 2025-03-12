@@ -14,30 +14,30 @@ class MainConfig():
     train_label_path = '/workspaces/pose/Data/pose-estimation/labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = True # Set true to save model
+    save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
     output_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
+    load_checkpoint: str = None # '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
     test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
     load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
-    wandb = True # Set true if you want to use wandb
+    wandb = False # Set true if you want to use wandb
     project_name = 'Minkowski-Pose-Estimation'
     wandb_tags = ["Finetune 07-03-2025_04-06-20 on new preproc order", "Scale coords during preproc", "k=20"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt
     estimate_euler_angles = True # Set true if you want to estimate euler angles
-    regress_rot = True # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
+    regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
-    num_keypoints = 8 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
+    num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
