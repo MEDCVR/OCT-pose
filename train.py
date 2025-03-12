@@ -158,20 +158,20 @@ if __name__ == '__main__':
     print(f"==> Creating Real Dataset. Data Root: {config.train_root}")
     
     
-    train_set = RealDataset(config.train_root, config.train_label_path, return_boxes=config.estimate_euler_angles)
-    val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
+    train_set = RealDataset(config.train_root, config, return_boxes=config.estimate_euler_angles)
+    #val_set = RealDataset(config.val_root, config.val_label_path, return_boxes=config.estimate_euler_angles)
 
-    # train_set, val_set = uniform_split(set, config.val_split, {})
+    train_set, val_set = uniform_split(train_set, config.val_split, {})
 
     print(f"Train set size: {len(train_set)}, Val set size: {len(val_set)}")
 
-    # train_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
-    # val_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
+    train_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
+    val_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
     
-    train_set.transform = partial(transform_func, config=config, 
-                                          augmentations=None)
-    val_set.transform = partial(transform_func, config=config, 
-                                          augmentations=None)
+    #train_set.transform = partial(transform_func, config=config, 
+    #                                      augmentations=None)
+    #val_set.transform = partial(transform_func, config=config, 
+    #                                      augmentations=None)
     
     # Visualize an example as sanity check
     sample = train_set[2]
@@ -193,7 +193,7 @@ if __name__ == '__main__':
 
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers, 
-                              collate_fn=collate_func) 
+                              collate_fn=collate_func, drop_last=True) 
     
     val_loader = DataLoader(val_set, batch_size=config.batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 

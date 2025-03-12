@@ -11,9 +11,9 @@ import torch.nn as nn
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #'/workspaces/pose/Data/pose-estimation/data' 
+    train_root = '/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #
     val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' #'/workspaces/pose/Data/pose-estimation/labels_all' 
+    train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
     save_checkpoint: bool = True # Set true to save model
@@ -21,12 +21,12 @@ class MainConfig():
     # Set directory to save model in below
     checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
-    output_dir: str = '/mnt/saved_models/output_dir' # 
+    output_dir: str = #'/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = None
+    load_checkpoint: str = None # '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
-    test_data_root = '' # Folder where test data is located
-    load_checkpoint_test = '' # File path model params for testing
+    test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
+    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
@@ -39,7 +39,7 @@ class MainConfig():
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = True # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
-    num_keypoints = 8 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
+    num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
@@ -62,11 +62,11 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor: list = field(default_factory=lambda: [0, 5, 8])
-    
+    downsample_factor = [0, 9, 9] #[0, 5, 8] 
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
-    sparse_threshold: float = 0.5 # Sparse models only
+    sparse_threshold = 0.55 # Sparse models only
+    scale_coords = True # For sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False

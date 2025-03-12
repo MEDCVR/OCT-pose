@@ -9,11 +9,12 @@ from datasets.util import pc_normalize, farthest_point_sample
 
 
 class RealDataset(Dataset):
-    def __init__(self, data_root, labels_dir=None, transform=None, return_boxes=False):
+    def __init__(self, data_root, config, transform=None, return_boxes=False):
         self.data_root = data_root
-        self.labels_dir = labels_dir
+
         self.transform = transform
         self.return_boxes = return_boxes
+        self.config = config
 
         self.data = []
         self._load_data()
@@ -31,15 +32,22 @@ class RealDataset(Dataset):
         # metadata_path = re.sub(r'aug_\d+_', '', metadata_path)
         metadata_path = metadata_path.replace(".npy", ".json")
 
-        volume = np.load(volume_path, allow_pickle=True) / 255.0
+        volume = np.load(volume_path, allow_pickle=True)
+
         if len(volume.shape) > 3:
             volume = volume.squeeze()
+
+        if self.config.slices28:
+            volume = volume[:, ::self.config.downsample_factor[2], ::self.config.downsample_factor[1]]
+        else:
+            volume = volume[::self.config.downsample_factor[0], ::self.config.downsample_factor[2], ::self.config.downsample_factor[1]]
+        
         #volume = np.transpose(volume, (2, 0, 1))  # height, depth, width -> width, height, depth
         # volume = np.transpose(volume[0], (0, 2, 1))  # for full-size volumes
         volume = np.transpose(volume, (0, 2, 1))
         volume = np.flip(volume, axis=1)
 
-        
+        volume = volume / 255
         with open(metadata_path, "r") as f:
             data_json = json.load(f)
             if self.return_boxes:

@@ -125,6 +125,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
     from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
+    
     __sparse_resnet_cfg = {
         'model' : getattr(sparse_resnet, sparse_cfg.resnet_type),
         'model_type' : ModelType.Sparse,
@@ -150,7 +151,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
                                        (voxelnext_cfg.hm_weight, voxelnext_cfg.reg_weight)),
         'collate_func' : spconv_collate_fn,
         'trainer' : TrainerVoxelNeXt,
-        'savename' : 'VoxelNeXt OCT'
+        'savename' : 'VoxelNeXtOCT'
     }
 
 '''

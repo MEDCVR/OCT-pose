@@ -14,7 +14,7 @@ from tvtk.pyface.scene_editor import SceneEditor
 from annotation.util import load_npy
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
-from v2v_pose_net.demo import predict
+#from v2v_pose_net.demo import predict
 
 
 def spinner(value, label, low, high):
@@ -309,9 +309,9 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "E:\\OCT Full size\\July 5\\other_object+occlusion+ofv\\"
+    dir_path = "C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\May 22 - Microrobot\\other_object+mirror"
     data_path = os.path.join(dir_path, "1.npy")
-    label_path = 'E:\\pose-estimation\\labels_all\\July 5\\other_object+occlusion+ofv\\1.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    label_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\labels_all\\May 22\\other_object+mirror\\1.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 

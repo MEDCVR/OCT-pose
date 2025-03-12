@@ -87,11 +87,11 @@ if __name__ == '__main__':
     if config.estimate_euler_angles == EulerEstimation.Off:
         return_boxes = False
     if config.is_data_real:
-        test_set = RealDataset(config.data_root, config.label_root, return_boxes=return_boxes)
+        test_set = RealDataset(config.test_data_root, '', return_boxes=True)
     else:
         test_set = STLKeypointsDatasetMinimal(config.data_root)
 
-    test_set.dataset.transform = partial(transform_func, config=config, augmentations=None)
+    test_set.transform = partial(transform_func, config=config, augmentations=None)
 
     assert config.load_checkpoint_test is not None, "Please specify a path for model weights in config file"
     saved_model = torch.load(config.load_checkpoint_test)
@@ -99,7 +99,7 @@ if __name__ == '__main__':
     model.eval()
     model.to(config.device)
 
-    outputs, time_taken = test(model, test_set, criterion)
+    outputs, time_taken = test(model, test_set, criterion, metrics_func)
 
     show_average_and_stdev(outputs)
     print('Average time taken per sample:', time_taken, 'seconds')

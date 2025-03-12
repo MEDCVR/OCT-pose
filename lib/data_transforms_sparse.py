@@ -1,5 +1,5 @@
 import utils.sparse_util as sp_util
-from utils.util import ensure_keypoints_within_OCT_vol, get_euler_keypoints, ensure_euler_keypoints_within_OCT_vol, euler_to_rotation_matrix
+import utils.util as util 
 import torch
 import numpy as np
 
@@ -12,36 +12,37 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
 
-
-    if config.slices28:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
+    if config.scale_coords:
+        ratio_big = vol_shape_ds * np.array([15.876, 9.375, 13.381]) 
+        vol_shape_desired = ratio_big / (ratio_big[2] / vol_shape_ds[2])
+        vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_ds[2])
+        ratio_vol = torch.tensor(np.divide(vol_shape_desired, vol_shape_ds), dtype=torch.float32).to(config.device)
     else:
-        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
+        ratio_vol = None
 
     # Downsample volume
     vol_shape_ds = volume.shape
     keypoints_norm = keypoints * np.divide(np.ones(3), vol_shape_orig)[None, :]
-    keypoints_vol = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field, _ = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, sparseTensor=True)
+    tensor_field, _ = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, sparseTensor=True, coord_scale=ratio_vol)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
@@ -49,7 +50,7 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     metrics_dict = {
             "vox2mm_ratio": vox2mm_ratio,
             "keypoints_mm": keypoints_mm, 
-            "keypoints_vol": keypoints_vol, 
+            "keypoints_vol": keypoints, 
             "trans_pad": np.array([0, 0, 0]),
         }
     if euler_angles is not None:
@@ -65,53 +66,64 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
 
 def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentations=None):
 
-    vol_shape_orig = np.array(volume.shape)
+    vol_shape_ds = np.array(volume.shape)
 
     # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
+        #euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
         euler_angles = np.array([rx, ry, rz])
         
         if config.regress_rot:
-            R = euler_to_rotation_matrix(rx, ry, rz)
+            R = util.euler_to_rotation_matrix(rx, ry, rz)
             rot = R[:, 1] / np.linalg.norm(R[:, 1]) # Chose e_y for regression
-            keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_orig
             ### Moves keypoints that are outside the field of view 
-            keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+            keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, vol_shape_label, stepsize=1)
+            keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_ds
         else:
-            euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
-            keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-            keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-            keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+            euler_kps = util.get_euler_keypoints2(keypoints, labels)
+            keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_ds
+            keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=1)
+            #keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_ds, stepsize=1)
+            for i in range(6, keypoints.shape[0]):
+                within_bounds = util.check_if_kp_within_multi_axes_bounds(keypoints[i, :], (0, 1, 2), vol_shape_ds, exhaustive_check=False)
+                #assert within_bounds, f"Key point {i} is out of bounds"
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
     
-
-    # Convert volume shape 
-    if config.slices28:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
+    if config.scale_coords:
+        ratio_big = vol_shape_ds * np.array([15.876, 9.375, 13.381]) 
+        vol_shape_desired = ratio_big / (ratio_big[2] / vol_shape_ds[2])
+        vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_ds[2])
+        ratio_vol = torch.tensor(np.divide(vol_shape_desired, vol_shape_ds), dtype=torch.float32).to(config.device)
+        vol_shape_desired = torch.tensor(vol_shape_desired, dtype=torch.float32).to(config.device)
+        vol_shape_desired_int = torch.round(vol_shape_desired, decimals=0).to(torch.int32)
     else:
-        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
-        
-    vol_shape_ds = np.array(volume.shape)
+        vol_shape_desired = torch.tensor(vol_shape_ds, dtype=torch.float32).to(config.device)
+        vol_shape_desired_int = torch.round(vol_shape_desired, decimals=0).to(torch.int32)
+        ratio_vol = None
+    
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
+
     sp = sp_util.voxel_to_spconv(volume, device=config.device, batch_size=config.batch_size, 
-                                 sparse_shape=vol_shape_ds, threshold=config.sparse_threshold)
+                                 sparse_shape=vol_shape_desired_int.to(config.device), 
+                                 threshold=config.sparse_threshold, 
+                                 coord_scale=ratio_vol)
     
     keypoints.reshape((-1, 3))
-    keypoints = keypoints * np.divide(vol_shape_ds, vol_shape_orig)[None, :]
+    keypoints = keypoints * np.divide(vol_shape_desired.detach().cpu().numpy(), vol_shape_ds)[None, :]
 
     #keypoints_est = pc_util.get_keypoints_from_pcheatmap(coordinates, heatmap, num_keypoints=6, M=50, r=50)
-    vox2mm_ratio = np.divide(config.size_mm, vol_shape_ds)
+    vox2mm_ratio = np.divide(config.size_mm, vol_shape_desired.detach().cpu().numpy())
     metrics_dict = {
                 'num_points': sp.indices.shape[0],
                 'keypoints_mm' : keypoints * vox2mm_ratio[None, :],
@@ -127,7 +139,7 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
         keypoints[6, :] = keypoints[6, :] / np.linalg.norm(keypoints[6, :])
 
     return {'input': sp,
-            'vol_shape': torch.tensor(vol_shape_ds, dtype=torch.int32).to(config.device),
+            'vol_shape': vol_shape_desired_int,
             'target_keypoints' : torch.tensor(keypoints, dtype=torch.float32).to(config.device),
             'metrics_dict': metrics_dict
         }
