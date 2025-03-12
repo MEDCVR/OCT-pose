@@ -59,7 +59,7 @@ class SparseResNetConfig:
 class VoxelNeXtOCTConfig:
     hm_layers = 2
     reg_layers = 2
-    k = 1
+    k = 20
     gaussian_radius = 20
     use_kp_as_hm_center = True
     use_bev = False 

@@ -388,7 +388,8 @@ class VoxelNeXtHead(nn.Module):
                 'reg': {'out_channels': 3*num_keypoints, 'num_conv': cfg.reg_layers}
             }
             if regress_rot:
-                self.rot_head = GlobalHead(256, num_conv=2, kernel_size=3, dropout=cfg.dropout, is3D=True)
+                sep_head_dict.update({'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}})
+            #    self.rot_head = GlobalHead(256, num_conv=2, kernel_size=3, dropout=cfg.dropout, is3D=True)
 
 
         self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
@@ -407,8 +408,8 @@ class VoxelNeXtHead(nn.Module):
         reg_all = pred_dict['reg']
         if self.use_bev:
             depth_all = pred_dict['depth']
-        #if self.regress_rot:
-        #    rot_all = pred_dict['rot']
+        if self.regress_rot:
+           rot_all = pred_dict['rot']
         batches = torch.unique(indices[:, 0])
         heatmaps_pred = []
         heatmaps_target = []
@@ -429,9 +430,9 @@ class VoxelNeXtHead(nn.Module):
                                                                                                             spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
-                #if self.regress_rot:
-                #    rot_current = rot_all[current_batch_idx]
-                #    pred_dict_current.update({'rot' : rot_current})
+                if self.regress_rot:
+                    rot_current = rot_all[current_batch_idx]
+                    pred_dict_current.update({'rot' : rot_current})
                 pred_hm_curr, pred_kp_curr, tar_hm_curr, tar_kp_curr = self.assign_targets_single_batch(pred_dict_current, gt_keypoints_current, indices_current,
                                                                                                         spatial_shape, vol_shape_orig_current)
             
@@ -551,7 +552,6 @@ class VoxelNeXtHead(nn.Module):
             target_kps.append(target_kp)
             pred_kps.append(predictions)
 
-            '''
             if i == 2 and self.regress_rot:
                 # Add rotation regression for keypoint 2 only
                 topk_rot = torch.topk(hm_target, self.rot_k, dim=0).indices
@@ -565,8 +565,7 @@ class VoxelNeXtHead(nn.Module):
                 rot_target = mask * rot_target
         target_kps.append(rot_target)
         pred_kps.append(rot_pred)
-        '''
-
+        
         return pred_dicts['hm'], torch.cat(pred_kps, dim=1), torch.cat(target_hms, dim=1), torch.cat(target_kps, dim=1)
 
 
@@ -575,8 +574,8 @@ class VoxelNeXtHead(nn.Module):
         reg_all = pred_dict['reg']
         if self.use_bev:
             depth_all = pred_dict['depth']
-        #if self.regress_rot:
-        #    rot_all = pred_dict['rot']
+        if self.regress_rot:
+           rot_all = pred_dict['rot']
         batches = torch.unique(indices[:, 0])
         keypoints_out = []
         for _, batch in enumerate(batches):
@@ -594,9 +593,9 @@ class VoxelNeXtHead(nn.Module):
                 keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
             else:
                 pred_dict_current = {'hm': heatmap_current, 'reg': reg_current}
-                #if self.regress_rot:
-                #    rot_current = rot_all[current_batch_idx]
-                #    pred_dict_current.update({'rot' : rot_current})   
+                if self.regress_rot:
+                   rot_current = rot_all[current_batch_idx]
+                   pred_dict_current.update({'rot' : rot_current})   
                 keypoints_current = self.generate_pred_keypoints_single_batch(pred_dict_current, indices_current, self.k)
                 # Convert keypoints to mm space
                 keypoints_current = self.convert_keypoints_to_orig_space(keypoints_current, spatial_shape, vol_shape_orig_current)
@@ -611,8 +610,8 @@ class VoxelNeXtHead(nn.Module):
         keypoints = []
         heatmap = pred_dicts['hm']
         regression = pred_dicts['reg']
-        #if self.regress_rot:
-        #    rotation = pred_dicts['rot']
+        if self.regress_rot:
+            rotation = pred_dicts['rot']
         for i in range(self.num_keypoints):
             hm = heatmap[:, i].squeeze()
             #if i == 6:
@@ -641,7 +640,7 @@ class VoxelNeXtHead(nn.Module):
             kp = torch.sum(topk_kp * topk_hm, dim=0) / torch.sum(topk_hm + 1e-6, dim=0) # Add 1e-6 to avoid division by zero
             keypoints.append(kp.unsqueeze(0))
 
-        '''
+        
             if i == 2 and self.regress_rot:
                 topk_indices = torch.topk(hm, 1, dim=0).indices
                 topk_hm = hm[topk_indices]
@@ -651,7 +650,7 @@ class VoxelNeXtHead(nn.Module):
         
         if self.regress_rot:
             keypoints.append(rot.unsqueeze(0))
-        '''
+        
 
         return torch.cat(keypoints)
     
@@ -696,9 +695,9 @@ class VoxelNeXtHead(nn.Module):
 
         pred_dict = self.head(x)
 
-        if self.regress_rot:
-            rot_pred = self.rot_head(x)
-            rot_target = gt_keypoints[:, 6, :]
+        # if self.regress_rot:
+        #     rot_pred = self.rot_head(x)
+        #     rot_target = gt_keypoints[:, 6, :]
 
         indices = x.indices
         spatial_shape = torch.tensor(spatial_shape, dtype=torch.int32).to(x.features.device)  
@@ -706,15 +705,15 @@ class VoxelNeXtHead(nn.Module):
             assert gt_keypoints is not None, "Ground truth keypoints must be provided for training" 
             pred_hm, pred_reg, target_hm, target_reg = self.assign_targets(pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig)
 
-            return pred_hm, pred_reg, target_hm, target_reg, rot_pred, rot_target
+            return pred_hm, pred_reg, target_hm, target_reg
             
         else:
             keypoints = self.generate_pred_keypoints(pred_dict, indices, spatial_shape, vol_shape_orig)
-            if self.regress_rot:
-                keypoints = torch.cat([keypoints, rot_pred.unsqueeze(dim=1)], dim=1)
+            # if self.regress_rot:
+            #     keypoints = torch.cat([keypoints, rot_pred.unsqueeze(dim=1)], dim=1)
             if gt_keypoints is not None:
                 pred_hm, pred_reg, target_hm, target_reg = self.assign_targets(pred_dict, gt_keypoints, indices, spatial_shape, vol_shape_orig)
-                return keypoints, pred_hm, pred_reg, target_hm, target_reg, rot_pred, rot_target
+                return keypoints, pred_hm, pred_reg, target_hm, target_reg
             else:
                 return keypoints
 

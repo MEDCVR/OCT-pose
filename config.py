@@ -14,14 +14,14 @@ class MainConfig():
     train_label_path = '/workspaces/pose/Data/pose-estimation/labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = False # Set true to save model
-    checkpoint_interval: int = 10 # Save models after every ith epoch
+    save_checkpoint: bool = True # Set true to save model
+    checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
     output_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/04-03-2025_05-10-36/VoxelNeXtOCT_140.pth'
+    load_checkpoint: str = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
     test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
     load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth' # File path model params for testing
@@ -30,7 +30,7 @@ class MainConfig():
     ######-------- Wandb Config -------######  
     wandb = True # Set true if you want to use wandb
     project_name = 'Minkowski-Pose-Estimation'
-    wandb_tags = ["Regress rot globally", "Scale coords during preproc", "k=20"] # Add tags here
+    wandb_tags = ["Finetune 07-03-2025_04-06-20 on new preproc order", "Scale coords during preproc", "k=20"] # Add tags here
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt
@@ -60,10 +60,10 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor = [0, 7, 7] #[0, 5, 8] 
+    downsample_factor = [0, 9, 9] #[0, 5, 8] 
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
-    sparse_threshold = 0.5 # Sparse models only
+    sparse_threshold = 0.55 # Sparse models only
     scale_coords = True # For sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
