@@ -123,6 +123,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
     from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
     
+    
     __sparse_resnet_cfg = {
         'model' : getattr(sparse_resnet, net_cfg.SparseResNetConfig.resnet_type),
         'model_type' : ModelType.Sparse,

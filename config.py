@@ -9,7 +9,7 @@ import numpy as np
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/workspaces/pose/Data/pose-estimation/data'  #'/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #
+    train_root = 'E:\\pose-estimation\\data' #'/workspaces/pose/Data/pose-estimation/data'  #'/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #
     val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
     train_label_path = '/workspaces/pose/Data/pose-estimation/labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
@@ -17,9 +17,9 @@ class MainConfig():
     save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    checkpoint_dir: str = 'E:\\saved_models' #'/workspaces/pose/checkpoints/' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
-    output_dir: str = '/workspaces/pose/checkpoints/' #'/mnt/saved_models/output_dir' # 
+    output_dir: str = 'E:\\saved_models' #'/workspaces/pose/checkpoints/' #'/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None # '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
@@ -34,7 +34,7 @@ class MainConfig():
 
     ########------ Pose Estimation Configs -----##########
     model = ModelZoo.AdaptedVoxelNeXt
-    estimate_euler_angles = True # Set true if you want to estimate euler angles
+    estimate_euler_angles = False # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6

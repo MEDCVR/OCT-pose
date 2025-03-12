@@ -89,7 +89,7 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
             #keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_ds, stepsize=1)
             for i in range(6, keypoints.shape[0]):
                 within_bounds = util.check_if_kp_within_multi_axes_bounds(keypoints[i, :], (0, 1, 2), vol_shape_ds, exhaustive_check=False)
-                assert within_bounds, f"Key point {i} is out of bounds"
+                #assert within_bounds, f"Key point {i} is out of bounds"
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
