@@ -2,8 +2,7 @@ import numpy as np
 
 from utils.preprocessing import rescale_oct_to_norm, adjust_black_white_levels
 
-
-def load_npy(data_path, downsample=False):
+def load_npy(data_path, downsample=False, is_28_slices=False):
     vol_np = np.load(data_path)
     # Note: sometimes scans come out with an extra dimension. Squeeze if that's the case. //Erik
     
@@ -23,7 +22,7 @@ def load_npy(data_path, downsample=False):
     vol_np = np.flip(vol_np, axis=1)
 
     vol_np = vol_np / 255.0
-    vol_np = rescale_oct_to_norm(vol_np, target_depth_resolution=300)
+    vol_np = rescale_oct_to_norm(vol_np, target_depth_resolution=300, is_28_slices=is_28_slices)
     vol_np = (vol_np * 255.0).astype(np.uint8)
 
     vol_np = adjust_black_white_levels(vol_np, 130, 160)

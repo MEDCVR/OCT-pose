@@ -70,7 +70,7 @@ def rescale_norm_to_oct(volume, target_depth_resolution=277):
 
     return volume
 
-def rescale_oct_to_norm(volume, target_depth_resolution=300):
+def rescale_oct_to_norm(volume, target_depth_resolution=300, is_28_slices=False):
     """
     Rescale the volume from OCT (real/distorted) voxel spacing to Normalized voxel spacing (every voxel has an equal
     spacing). I.e. rescale the volume to remove distortions caused by unequal voxel spacing in the real OCT volume.
@@ -80,17 +80,22 @@ def rescale_oct_to_norm(volume, target_depth_resolution=300):
     Note 1: the input volume is expected to be in range [0, 1]
     Note 2: keypoints can be re-scaled with rescale_keypoints(keypoints, np.array((0, 0, 0)), old_shape, new_shape)
     """
-    VOXEL_WIDTH = 15.876
+    VOXEL_DEPTH = 15.876
+
+    if is_28_slices:
+        VOXEL_DEPTH = 15.876 * 39.142857142857146 / 7
+
     VOXEL_HEIGHT = 9.375
-    VOXEL_DEPTH = 13.481
+    VOXEL_WIDTH = 13.481
 
     old_shape = np.array(volume.shape)
-    new_shape = old_shape * np.array([VOXEL_WIDTH, VOXEL_HEIGHT, VOXEL_DEPTH])
+    new_shape = old_shape * np.array([VOXEL_DEPTH, VOXEL_HEIGHT, VOXEL_WIDTH])
 
     # new_shape now has the proper voxel spacing (voxel dimensions). We only need to upscale it to the
     # desired resolution which is determined by the target_depth_resolution.
     new_shape /= new_shape[2] / target_depth_resolution
 
+    print(old_shape, new_shape)
     assert old_shape[0] < old_shape[1] < old_shape[2]
     assert new_shape[1] < new_shape[0] < new_shape[2]
 

@@ -14,7 +14,7 @@ from tvtk.pyface.scene_editor import SceneEditor
 from annotation.util import load_npy
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.util import rotate_3d_points
-from v2v_pose_net.demo import predict
+# from v2v_pose_net.demo import predict
 
 
 def spinner(value, label, low, high):
@@ -59,7 +59,7 @@ class Visualization(HasTraits):
     saveBtn = Button('Save')
     loadBtn = Button('Re-Load Metadata')
 
-    def __init__(self, data_path, label_path, model_path=None, downsample=False):
+    def __init__(self, data_path, label_path, model_path=None, downsample=False, is_28_slices=True):
         HasTraits.__init__(self)
 
         #self.commit_hash = git.Repo(search_parent_directories=True).head.object.hexsha
@@ -67,7 +67,8 @@ class Visualization(HasTraits):
         self.label_path = label_path
         assert self.data_path.endswith(".npy")
 
-        volume = load_npy(self.data_path, downsample=downsample)
+        volume = load_npy(self.data_path, downsample=downsample, is_28_slices=is_28_slices)
+        print("VOLUME SHAPE AFTER PREPROCESSING: ", volume.shape)
         os.makedirs(os.path.dirname(self.label_path), exist_ok=True)
 
         self.volume_shape = volume.shape
@@ -248,7 +249,7 @@ class Visualization(HasTraits):
             "keypoints": self.get_keypoints().tolist(),
             "path": self.data_path,
             "volume_size": self.volume_shape,
-            "commit_hash": self.commit_hash,
+            #"commit_hash": self.commit_hash,
         }
         with open(self.label_path, "w") as f:
             json.dump(data, f)
@@ -256,9 +257,6 @@ class Visualization(HasTraits):
 
     @on_trait_change('loadBtn')
     def _load_metadata(self):
-        if not self._is_annotated():
-            return
-
         def load_bbox_data(bbox, old_volume_size, new_volume_size):
             x, y, z, w, h, d, rx, ry, rz = bbox["x"], bbox["y"], bbox["z"], bbox["w"], bbox["h"], bbox["d"], \
                 bbox["rx"], bbox["ry"], bbox["rz"]
@@ -272,24 +270,46 @@ class Visualization(HasTraits):
 
             return coords[0], coords[1], coords[2], w, h, d, rx, ry, rz
 
-        with open(self.label_path) as f:
-            data = json.load(f)
+        def open_file(label_file_path):
+            with open(label_file_path) as f:
+                data = json.load(f)
 
-            bbox0 = data["bbox0"]
-            bbox1 = data["bbox1"]
-            bbox2 = data["bbox2"]
+                bbox0 = data["bbox0"]
+                bbox1 = data["bbox1"]
+                bbox2 = data["bbox2"]
 
-            volume_size = data["volume_size"]
+                volume_size = data["volume_size"]
 
-            self.x0, self.y0, self.z0, self.w0, self.h0, self.d0, self.rx0, self.ry0, self.rz0 = \
-                load_bbox_data(bbox0, volume_size, self.volume_shape)
-            self.x1, self.y1, self.z1, self.w1, self.h1, self.d1, self.rx1, self.ry1, self.rz1 = \
-                load_bbox_data(bbox1, volume_size, self.volume_shape)
-            self.x2, self.y2, self.z2, self.w2, self.h2, self.d2, self.rx2, self.ry2, self.rz2 = \
-                load_bbox_data(bbox2, volume_size, self.volume_shape)
+                self.x0, self.y0, self.z0, self.w0, self.h0, self.d0, self.rx0, self.ry0, self.rz0 = \
+                    load_bbox_data(bbox0, volume_size, self.volume_shape)
+                self.x1, self.y1, self.z1, self.w1, self.h1, self.d1, self.rx1, self.ry1, self.rz1 = \
+                    load_bbox_data(bbox1, volume_size, self.volume_shape)
+                self.x2, self.y2, self.z2, self.w2, self.h2, self.d2, self.rx2, self.ry2, self.rz2 = \
+                    load_bbox_data(bbox2, volume_size, self.volume_shape)
+                
+        if self._is_annotated():
+            # Extract number from the path and decrement it
+            path_without_ext, ext = os.path.splitext(self.label_path)
+            match = re.search(r'(\d+)', path_without_ext)
+            if match:
+                num = int(match.group(1))
+                new_num = num - 1
+                new_path = re.sub(r'(\d+)', str(new_num), path_without_ext) + ext
+                if os.path.exists(new_path):
+                    open_file(new_path)
+                    print(f"Using previous metadata: {new_path}")
+
+                else:
+                    print(f"No previous metadata found: {new_path} does not exist")
+            else:
+                print("No number found in path to decrement")
+                open_file(self.label_path)
+                return
+
 
     def _is_annotated(self):
-        return os.path.exists(self.label_path)
+        # return os.path.exists(self.label_path)
+        return True
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
@@ -306,16 +326,17 @@ class Visualization(HasTraits):
 
 if __name__ == "__main__":
     import time
+    import re
 
     start = time.time()
 
-    dir_path = "E:\\OCT Full size\\July 5\\other_object+occlusion+ofv\\"
-    data_path = os.path.join(dir_path, "1.npy")
-    label_path = 'E:\\pose-estimation\\labels_all\\July 5\\other_object+occlusion+ofv\\1.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    dir_path = "/mnt/data/jaw_movement"
+    data_path = os.path.join(dir_path, "samples_jaw_preview_85.npy")
+    label_path = '/mnt/data/data_85.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 
-                                  model_path=model_path, downsample=True)
+                                  model_path=model_path, downsample=True, is_28_slices=True)
     visualization.configure_traits()
 
     end = time.time()
