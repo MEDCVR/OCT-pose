@@ -253,6 +253,7 @@ def visualize_volume_with_bounding_boxes(vol_np_original: np.ndarray,
 
 def visualize_point_cloud(points: np.ndarray, keypoint_coordinates: np.ndarray = None, intensities : np.ndarray = None):
     mlab.figure(bgcolor=(1, 1, 1), size=(800, 600))
+    points = points.T
     x, y, z = points
     if intensities is not None:
         mlab.points3d(x, y, z, intensities, mode='point', scale_factor=0.1)

@@ -41,11 +41,6 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
-
-    if config.slices28:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
-    else:
-        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
     
     div_factor = 16 if config.model == ModelZoo.MedNeXt else 8
     vol_shape_pre_pad = volume.shape
@@ -99,11 +94,6 @@ def transform_dense_regression(volume, labels, volume_path, config, augmentation
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
-
-    if config.slices28:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
-    else:
-        volume = volume[::config.downsample_factor[0], ::config.downsample_factor[1], ::config.downsample_factor[2]]
     
     volume, pad_width = pad_volume_until_divisible_by(volume, 8)
     final_vol_shape = volume.shape
