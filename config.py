@@ -25,18 +25,18 @@ class MainConfig():
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None # '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
     ### Testing filepaths
-    test_data_root = '/workspaces/pose/Data/MiniTest' # Folder where test data is located
-    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth' # File path model params for testing
+    test_data_root = '' # Folder where test data is located
+    load_checkpoint_test = '' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
     wandb = True # Set true if you want to use wandb
-    project_name = 'Cluster'
+    project_name = 'VoxelNext-with-Motion'
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
     model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
-    estimate_euler_angles = False # Set true if you want to estimate euler angles
+    estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
@@ -44,7 +44,7 @@ class MainConfig():
     #######------- Training Params -----##########
     learning_rate = 5e-5
     batch_size: int = 4
-    epochs_num = 151
+    epochs_num = 201
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
@@ -62,10 +62,10 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor = [0, 9, 9] #[0, 5, 8] 
+    downsample_factor: list = field(default_factory=lambda: [0, 9, 9]) #[0, 5, 8] 
     slices28 = True
     sigma = 4 # MedNeXt and V2V only!! 
-    sparse_threshold = 0.55 # Sparse models only
+    sparse_threshold: float = 0.55 # Sparse models only
     scale_coords = True # For sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
