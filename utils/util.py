@@ -280,6 +280,27 @@ def ensure_keypoints_within_OCT_vol(keypoints, vol_shape, stepsize=0.5):
 
     return keypoints
 
+def ensure_euler_keypoints_within_OCT_vol2(kp2, extra_keypoints, vol_shape, stepsize=0.5):
+    
+        for i in range(extra_keypoints.shape[0]):
+            keypoint = extra_keypoints[i, :]
+    
+            out_of_view_axes = check_if_kp_within_multi_axes_bounds(keypoint, (0, 1, 2), vol_shape, exhaustive_check=True)
+            if len(out_of_view_axes) > 0:
+                if i == 0:
+                    kp_link = extra_keypoints[1, :]
+                elif i == 1:
+                    kp_link = extra_keypoints[0, :]
+                elif i == 2:
+                    kp_link = extra_keypoints[3, :]
+                elif i == 3:
+                    kp_link = extra_keypoints[2, :]
+                else:
+                    kp_link = kp2
+                extra_keypoints[i, :] = translate_keypoint_into_vol(keypoint, kp_link, out_of_view_axes, vol_shape, stepsize)
+    
+        return extra_keypoints
+
 
 def ensure_euler_keypoints_within_OCT_vol(kp1, kpx, kpy, vol_shape, stepsize=0.5):
 
@@ -323,7 +344,7 @@ def get_euler_keypoints2(keypoints, boxes):
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
     e_z = R[:, 2] / np.linalg.norm(R[:, 2])
-    distance_z = np.linalg.norm(kp3 - kp2) / 2
+    distance_z = np.linalg.norm(kp3 - kp2) * 0.5
     w = bbox1['w'] / 2
     h = bbox1['h'] / 2
 

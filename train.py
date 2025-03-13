@@ -174,17 +174,19 @@ if __name__ == '__main__':
     #                                      augmentations=None)
     
     # Visualize an example as sanity check
-    sample = train_set[2]
+    sample = train_set[550]
     if config.visualize:
         import utils.vis_util as vis
         if model_type == ModelType.Dense:
             volume = sample['input'].detach().cpu().numpy().squeeze()
-            scale_factor = np.multiply(np.array([15.876, 13.481, 9.375]), np.divide(np.array([1096, 1152, 1936]), (28, 64, 64)))
+            scale_factor = np.multiply(np.array([15.876, 9.375, 13.481]), np.divide(np.array([1096, 1152, 1936]), (28, 64, 64)))
             visualize_in_napari(volume_data=volume, keypoints=sample['metrics_dict']['keypoints'], scale_factors=scale_factor)
         elif model_type == ModelType.Sparse:
-            points = sample['metrics_dict']['coords'].detach().cpu().numpy()
+            volume = sample['metrics_dict']['vol_dense']
             keypoints = sample['metrics_dict']['keypoints_vol']
-            vis.visualize_point_cloud(points, keypoints)
+            scale_factor = np.multiply(np.array([15.876 * 39, 13.481, 9.375]), volume.shape)
+            #vis.visualize_volume(volume.detach().cpu().numpy(), keypoints)
+            visualize_in_napari(volume_data=volume*255, keypoints=keypoints, scale_factors=scale_factor)
         elif model_type == ModelType.MIP:
             image_stack = sample['input']
             visualize_mip_views(image_stack)

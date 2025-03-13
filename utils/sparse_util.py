@@ -92,4 +92,4 @@ def voxel_to_spconv(volume, device, sparse_shape, batch_size, threshold=0.5, coo
             indices=coordinates.int(),
             spatial_shape=sparse_shape.int(),
             batch_size=batch_size
-        )
+        ), occupied_indices
