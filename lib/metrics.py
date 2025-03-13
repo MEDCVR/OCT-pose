@@ -477,6 +477,60 @@ def calc_euler_regr_rot(y_dir, z_dir):
 
     return rx, ry, rz
 
+def calc_euler_extra_kps2(kp2, kp3, extra_kps):
+    '''Calculates euler angles using new keypoint setup'''
+    r1 = (kp3 - kp2) / np.linalg.norm(kp3 - kp2)
+    r11 = (extra_kps[3, :] - extra_kps[0, :]) / np.linalg.norm(extra_kps[3, :] - extra_kps[0, :])
+    r12 = (extra_kps[2, :] - extra_kps[1, :]) / np.linalg.norm(extra_kps[2, :] - extra_kps[1, :])
+    ref_kp = extra_kps[4, :]
+    ref_distance = np.linalg.norm(ref_kp - kp2)
+    
+    ry_1 = np.cross(r1, r11)
+    p = kp2 + ry_1 * ref_distance * 2
+    if np.linalg.norm(p - ref_kp) > np.linalg.norm(p - kp2):
+        ry_1 = -ry_1 
+    ry_2 = np.cross(r1, r12)
+    p = kp2 + ry_2 * ref_distance * 2
+    if np.linalg.norm(p - ref_kp) > np.linalg.norm(p - kp2):
+        ry_2 = -ry_2 
+    ry_3 = np.cross(r11, r12)
+    p = kp2 + ry_3 * ref_distance * 2
+    if np.linalg.norm(p - ref_kp) > np.linalg.norm(p - kp2):
+        ry_3 = -ry_3
+
+    r_y = (ry_1 + ry_2 + ry_3) / 3
+    e_y = r_y / np.linalg.norm(r_y)
+    e_z = r1
+
+    e_x, e_y, e_z = util.gram_schmidt_process2(e_y, e_z)
+    # Ensure a deterministic coordinate frame
+    if e_z[2] < 0:
+        e_x, e_y, e_z = -e_x, -e_y, -e_z
+
+    R = np.concatenate((np.expand_dims(e_x, axis=1), np.expand_dims(e_y, axis=1), np.expand_dims(e_z, axis=1)), axis=1)
+    if np.linalg.det(R)< 0:
+        e_x = -e_x
+        e_y = -e_y
+        e_z = -e_z
+
+    R = np.concatenate((np.expand_dims(e_x, axis=1), np.expand_dims(e_y, axis=1), np.expand_dims(e_z, axis=1)), axis=1)
+    if np.linalg.det(R)< 0:
+        print("Not right handed")
+        
+    '''
+    rx, ry, rz = util.rotation_matrix_to_euler(R) # Returns euler angles in degrees
+    rx, ry, rz = util.normalize_euler(rx, ry, rz)
+
+    if np.linalg.det(R)< 0:
+        ry = ry-180
+    
+    # Convert to rotation matrix (again) and back to avoid ambiguities
+    R = util.euler_to_rotation_matrix(rx, ry, rz)
+    rx, ry, rz = util.rotation_matrix_to_euler(R) # Returns euler angles in degrees
+    '''
+
+    return e_x, e_y, e_z
+
 
 def calc_euler_kp_inference(keypoints):
     ## Infers rx, ry, rz from "normal" keypoints
@@ -533,6 +587,8 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     rx_err = 0
     ry_err = 0
     rz_err = 0
+
+    rot_err = 0
     for i in range(b):
         keypoints_est_vox = outputs[i].reshape((-1, 3))
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
@@ -544,18 +600,26 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
 
         if config.estimate_euler_angles:
             if config.regress_rot:
+                rot_err += angle_between_direction_vecs(keypoints_est_mm[6, :], keypoints_gt_mm[i, 6, :])
                 #rx_gtc, ry_gtc, rz_gtc = calc_euler_regr_rot(keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 3, :] - keypoints_gt_mm[i, 2, :])
                 rx_est, ry_est, rz_est = calc_euler_regr_rot(keypoints_est_mm[6, :], keypoints_est_mm[3, :] - keypoints_est_mm[2, :])
-            else:
-                #rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 7, :])
-                rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
+            else: #calc_euler_extra_kps2(kp2, kp3, extra_kps)
+                #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
+                #ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
+                # For debugging purposes
+                keypoints_exp = keypoints_gt_mm[i, :, :] + 0.7 * np.random.randn(11, 3)
+                ex_exp, ey_exp, ez_exp = calc_euler_extra_kps2(keypoints_exp[2, :], keypoints_exp[3, :], keypoints_exp[6:, :])
             rx_gt, ry_gt, rz_gt = metrics_dict['euler_angles'][i]
-            rx_err += abs(rx_gt - rx_est)
-            ry_err += abs(ry_gt - ry_est)
-            rz_err += abs(rz_gt - rz_est)
+            R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
+            ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
+            rx_err += angle_between_direction_vecs(ex_gt, ex_exp) # Debugging
+            if round(angle_between_direction_vecs(ex_gt, ex_exp), 0) > 0:
+                n=1
+            ry_err += angle_between_direction_vecs(ey_gt, ey_exp) # Debugging
+            rz_err += angle_between_direction_vecs(ez_gt, ez_exp) # Debugging
 
     if config.estimate_euler_angles:
-        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
+        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b, rot_err/b
     else:
         return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 

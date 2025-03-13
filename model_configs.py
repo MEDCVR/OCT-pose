@@ -71,7 +71,7 @@ class VoxelNeXtOCTConfig:
     # And FocalMSELoss.
     hm_loss = lf.KLDivLoss()
     # Use eihter L1, SmoothL1 or MSELoss for reg_loss. I've always used SmoothL1 (so do VoxelNeXt authors) 
-    reg_loss = nn.SmoothL1Loss(beta=0.01)
+    reg_loss = lf.masked_l1_loss
     hm_weight = 2
     reg_weight = 1
 

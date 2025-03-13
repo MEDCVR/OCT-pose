@@ -313,6 +313,29 @@ def get_euler_keypoints(keypoints, boxes, distance):
     return keypoints_extra
 
 
+def get_euler_keypoints2(keypoints, boxes):
+    '''New euler keypoint setup'''
+    kp2 = keypoints[2, :]
+    kp3 = keypoints[3, :]
+    bbox1 = boxes['bbox1']
+    keypoints_extra = np.zeros((5, 3))
+    R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
+    e_x = R[:, 0] / np.linalg.norm(R[:, 0])
+    e_y = R[:, 1] / np.linalg.norm(R[:, 1])
+    e_z = R[:, 2] / np.linalg.norm(R[:, 2])
+    distance_z = np.linalg.norm(kp3 - kp2) / 2
+    w = bbox1['w'] / 2
+    h = bbox1['h'] / 2
+
+    keypoints_extra[0, :] = kp2 + e_x*(w)
+    keypoints_extra[1, :] = kp2 - e_x*(w)
+    keypoints_extra[2, :] = kp2 + e_x*(w) + e_z*(distance_z)
+    keypoints_extra[3, :] = kp2 - e_x*(w) + e_z*(distance_z)
+    keypoints_extra[4, :] = kp2 + e_y*(h) # helper keypoint
+
+    return keypoints_extra
+
+
 ################## -------------------- Angle regression functions ----------------------- ##################
 from math import sin, cos, radians as rad, degrees as deg
 
