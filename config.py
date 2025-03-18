@@ -11,7 +11,7 @@ import torch.nn as nn
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/mnt/aug_train_data' #'E:\\pose-estimation\\samples\\aug_train_data' #
+    train_root = '/mnt/aug_train_data' 
     val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
     train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
@@ -35,7 +35,7 @@ class MainConfig():
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
+    model: ModelZoo = ModelZoo.SparseResNet
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges

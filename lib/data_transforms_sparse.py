@@ -12,13 +12,13 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = util.get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=0.5)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
@@ -30,19 +30,18 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
             volume, keypoints = augmentation(volume, keypoints)
 
     if config.scale_coords:
-        ratio_big = vol_shape_ds * np.array([15.876, 9.375, 13.381]) 
-        vol_shape_desired = ratio_big / (ratio_big[2] / vol_shape_ds[2])
-        vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_ds[2])
-        ratio_vol = torch.tensor(np.divide(vol_shape_desired, vol_shape_ds), dtype=torch.float32).to(config.device)
+        ratio_big = vol_shape_orig * np.array([15.876, 9.375, 13.381]) 
+        vol_shape_desired = ratio_big / (ratio_big[2] / vol_shape_orig[2])
+        vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_orig[2])
+        ratio_vol = torch.tensor(np.divide(vol_shape_desired, vol_shape_orig), dtype=torch.float32).to(config.device)
     else:
         ratio_vol = None
 
     # Downsample volume
-    vol_shape_ds = volume.shape
     keypoints_norm = keypoints * np.divide(np.ones(3), vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, sparseTensor=True, coord_scale=ratio_vol)
+    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, coord_scale=ratio_vol)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
@@ -86,7 +85,7 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
         else:
             euler_kps = util.get_euler_keypoints2(keypoints, labels)
             keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_ds
-            keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=1)
+            keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=0.5)
             keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_ds, stepsize=1)
            
     else:

@@ -4,11 +4,10 @@ import torch
 from datasets.util import farthest_point_sample, pc_normalize
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real
-from utils.util import pad_volume_until_divisible_by, rescale_keypoints, get_euler_keypoints
+import utils.util as util
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 import utils.vox_util as vox_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-from utils.util import ensure_keypoints_within_OCT_vol, ensure_euler_keypoints_within_OCT_vol
 from utils.preprocessing import adjust_black_white_levels
 from scipy.ndimage import zoom
 from config_utils import ModelZoo
@@ -25,18 +24,18 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
 
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     if augmentations is not None:
         for augmentation in augmentations:
@@ -44,7 +43,7 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
     
     div_factor = 16 if config.model == ModelZoo.MedNeXt else 8
     vol_shape_pre_pad = volume.shape
-    volume, pad_width = pad_volume_until_divisible_by(volume, div_factor)
+    volume, pad_width = util.pad_volume_until_divisible_by(volume, div_factor)
     final_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
@@ -78,24 +77,24 @@ def transform_dense_regression(volume, labels, volume_path, config, augmentation
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
     if augmentations is not None:
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
     
-    volume, pad_width = pad_volume_until_divisible_by(volume, 8)
+    volume, pad_width = util.pad_volume_until_divisible_by(volume, 8)
     final_vol_shape = volume.shape
     volume = np.expand_dims(volume, axis=0) # Add channel dim
 
