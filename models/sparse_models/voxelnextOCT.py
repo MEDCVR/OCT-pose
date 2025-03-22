@@ -4,22 +4,42 @@ import torch.nn as nn
 from functools import partial
 from torch.nn.init import kaiming_normal_
 import numpy as np
+
+############################################
+# 1) Make norm_fn a configurable parameter
+############################################
 def post_act_block(in_channels, out_channels, kernel_size, indice_key=None, stride=1, padding=0,
                    conv_type='subm', norm_fn=None):
 
+    """
+    This block now takes `norm_fn` as an argument so that you can pass in
+    any normalization layer you want. If `norm_fn` is None, it can default
+    to BatchNorm1d or some other choice.
+    """
+
     if conv_type == 'subm':
-        conv = spconv.SubMConv3d(in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key)
+        conv = spconv.SubMConv3d(
+            in_channels, out_channels, kernel_size, bias=False, indice_key=indice_key
+        )
     elif conv_type == 'spconv':
-        conv = spconv.SparseConv3d(in_channels, out_channels, kernel_size, stride=stride, padding=padding,
-                                   bias=False, indice_key=indice_key)
+        conv = spconv.SparseConv3d(
+            in_channels, out_channels, kernel_size, stride=stride, padding=padding,
+            bias=False, indice_key=indice_key
+        )
     elif conv_type == 'inverseconv':
-        conv = spconv.SparseInverseConv3d(in_channels, out_channels, kernel_size, indice_key=indice_key, bias=False)
+        conv = spconv.SparseInverseConv3d(
+            in_channels, out_channels, kernel_size, indice_key=indice_key, bias=False
+        )
     else:
         raise NotImplementedError
 
+    # If no norm_fn is supplied, default to BN1d:
+    if norm_fn is None:
+        norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+
     m = spconv.SparseSequential(
         conv,
-        norm_fn(out_channels),
+        norm_fn(out_channels),  # <-- Batch-size-dependent if using BatchNorm
         nn.ReLU(),
     )
 
@@ -32,10 +52,10 @@ def replace_feature(out, new_features):
     else:
         out.features = new_features
         return out
-    
+
 def create_mask(indices, shape):
     n, c = shape
-    mask = indices.new_zeros(shape) #torch.zeros(shape).cuda()
+    mask = indices.new_zeros(shape)
     if len(indices.shape) == 0:
         mask[indices, :] = torch.ones(c)
     else:
@@ -60,75 +80,62 @@ def smooth_heatmap(indices, center, sigma=2):
     distance = torch.norm(indices - center, dim=1)
     heatmap = torch.exp(-distance**2 / (2 * sigma**2))
 
-
-def find_points_within_range(points : torch.tensor, center : torch.tensor, ranges : torch.tensor):
-    """
-    Find all points within a specified 3D range from a center point.
-
-    Args:
-        points (torch.Tensor): A tensor of shape (N, 3) representing the 3D points.
-        center (torch.Tensor): A tensor of shape (3,) representing the center point.
-        ranges (tuple): A tuple (rx, ry, rz) specifying the range in x, y, and z directions.
-
-    Returns:
-        torch.Tensor: Indices of the points within the specified range.
-    """
-    # Compute the absolute differences along each axis
+def find_points_within_range(points: torch.Tensor, center: torch.Tensor, ranges: torch.Tensor):
     distances = torch.abs(points - center)
-
-    # Check if the points are within the specified range for each axis
-    within_range = (distances[:, 0] <= ranges[0]) & \
-                   (distances[:, 1] <= ranges[1]) & \
-                   (distances[:, 2] <= ranges[2])
-
-    # Get the indices of points that satisfy the condition
+    within_range = (
+        (distances[:, 0] <= ranges[0]) &
+        (distances[:, 1] <= ranges[1]) &
+        (distances[:, 2] <= ranges[2])
+    )
     indices = torch.nonzero(within_range, as_tuple=True)[0]
-
     return indices
 
-def find_points_within_range2d(points : torch.tensor, center : torch.tensor, ranges : torch.tensor):
-    """
-    Find all points within a specified 2D range from a center point.
-
-    Args:
-        points (torch.Tensor): A tensor of shape (N, 2) representing the 3D points.
-        center (torch.Tensor): A tensor of shape (2,) representing the center point.
-        ranges (tuple): A tuple (ry, rz) specifying the range in y, and z directions.
-
-    Returns:
-        torch.Tensor: Indices of the points within the specified range.
-    """
-    # Compute the absolute differences along each axis
+def find_points_within_range2d(points: torch.Tensor, center: torch.Tensor, ranges: torch.Tensor):
     distances = torch.abs(points - center)
-
-    # Check if the points are within the specified range for each axis
-    within_range = (distances[:, 0] <= ranges[0]) & \
-                   (distances[:, 1] <= ranges[1]) 
-
-    # Get the indices of points that satisfy the condition
+    within_range = (
+        (distances[:, 0] <= ranges[0]) &
+        (distances[:, 1] <= ranges[1])
+    )
     indices = torch.nonzero(within_range, as_tuple=True)[0]
-
     return indices
 
 
-
+############################################
+# 2) SparseBasicBlock with configurable norm
+############################################
 class SparseBasicBlock(spconv.SparseModule):
     expansion = 1
 
-    def __init__(self, inplanes, planes, stride=1, norm_fn=None, downsample=None, indice_key=None):
+    def __init__(self, inplanes, planes, stride=1, norm_fn=None,
+                 downsample=None, indice_key=None):
         super(SparseBasicBlock, self).__init__()
 
-        assert norm_fn is not None
+        # If not provided, default to BN1d
+        if norm_fn is None:
+            norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+
         bias = norm_fn is not None
+
         self.conv1 = spconv.SubMConv3d(
-            inplanes, planes, kernel_size=3, stride=stride, padding=1, bias=bias, indice_key=indice_key
+            inplanes, planes, kernel_size=3, stride=stride, padding=1,
+            bias=bias, indice_key=indice_key
         )
-        self.bn1 = norm_fn(planes)
+        # -----------------------------
+        # *** Batch-size-dependent if using BatchNorm ***
+        # -----------------------------
+        self.bn1 = norm_fn(planes)  
+
         self.relu = nn.ReLU()
+
         self.conv2 = spconv.SubMConv3d(
-            planes, planes, kernel_size=3, stride=stride, padding=1, bias=bias, indice_key=indice_key
+            planes, planes, kernel_size=3, stride=stride, padding=1,
+            bias=bias, indice_key=indice_key
         )
+        # -----------------------------
+        # *** Batch-size-dependent if using BatchNorm ***
+        # -----------------------------
         self.bn2 = norm_fn(planes)
+
         self.downsample = downsample
         self.stride = stride
 
@@ -151,90 +158,108 @@ class SparseBasicBlock(spconv.SparseModule):
         return out
 
 
+############################################
+# 3) VoxelResBackBone8xVoxelNeXt with configurable norm
+############################################
 class VoxelResBackBone8xVoxelNeXt(nn.Module):
-    def __init__(self, input_channels, use_bev):
+    def __init__(
+        self,
+        input_channels,
+        use_bev,
+        # Let the user pass in a normalization constructor (like partial(BatchNorm1d,...))
+        norm_fn=None
+    ):
         super().__init__()
-        
         self.use_bev = use_bev
 
-        norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+        # If the user didn't provide a norm_fn, default to BN1d
+        if norm_fn is None:
+            norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+        self.norm_fn = norm_fn
 
-        spconv_kernel_sizes = [5, 5, 3, 3] # model_cfg.get('SPCONV_KERNEL_SIZES', [3, 3, 3, 3])
-        channels = [32, 64, 128, 256, 256] # model_cfg.get('CHANNELS', [16, 32, 64, 128, 128])
-        out_channel = 256 # model_cfg.get('OUT_CHANNEL', 128)
+        spconv_kernel_sizes = [5, 5, 3, 3] 
+        channels = [32, 64, 128, 256, 256]
+        out_channel = 256
 
-
+        # -----------------------------
+        # *** Batch-size-dependent if using BatchNorm ***
+        # -----------------------------
         self.conv_input = spconv.SparseSequential(
             spconv.SubMConv3d(input_channels, channels[0], 3, padding=1, bias=False, indice_key='subm1'),
-            norm_fn(channels[0]),
+            self.norm_fn(channels[0]),
             nn.ReLU(),
         )
-        block = post_act_block
+
+        # Post-act block calls: 
+        # def post_act_block(inC, outC, ks, ..., norm_fn=self.norm_fn)
+        block = partial(post_act_block, norm_fn=self.norm_fn)
 
         self.conv1 = spconv.SparseSequential(
-            SparseBasicBlock(channels[0], channels[0], norm_fn=norm_fn, indice_key='res1'),
-            SparseBasicBlock(channels[0], channels[0], norm_fn=norm_fn, indice_key='res1'),
+            SparseBasicBlock(channels[0], channels[0], norm_fn=self.norm_fn, indice_key='res1'),
+            SparseBasicBlock(channels[0], channels[0], norm_fn=self.norm_fn, indice_key='res1'),
         )
 
         self.conv2 = spconv.SparseSequential(
-            # [1600, 1408, 41] <- [800, 704, 21]
-            block(channels[0], channels[1], spconv_kernel_sizes[0], norm_fn=norm_fn, stride=2, padding=int(spconv_kernel_sizes[0]//2), indice_key='spconv2', conv_type='spconv'),
-            SparseBasicBlock(channels[1], channels[1], norm_fn=norm_fn, indice_key='res2'),
-            SparseBasicBlock(channels[1], channels[1], norm_fn=norm_fn, indice_key='res2'),
+            block(channels[0], channels[1], spconv_kernel_sizes[0],
+                  stride=2, padding=spconv_kernel_sizes[0]//2, indice_key='spconv2', conv_type='spconv'),
+            SparseBasicBlock(channels[1], channels[1], norm_fn=self.norm_fn, indice_key='res2'),
+            SparseBasicBlock(channels[1], channels[1], norm_fn=self.norm_fn, indice_key='res2'),
         )
 
         self.conv3 = spconv.SparseSequential(
-            # [800, 704, 21] <- [400, 352, 11]
-            block(channels[1], channels[2], spconv_kernel_sizes[1], norm_fn=norm_fn, stride=2, padding=int(spconv_kernel_sizes[1]//2), indice_key='spconv3', conv_type='spconv'),
-            SparseBasicBlock(channels[2], channels[2], norm_fn=norm_fn, indice_key='res3'),
-            SparseBasicBlock(channels[2], channels[2], norm_fn=norm_fn, indice_key='res3'),
+            block(channels[1], channels[2], spconv_kernel_sizes[1],
+                  stride=2, padding=spconv_kernel_sizes[1]//2, indice_key='spconv3', conv_type='spconv'),
+            SparseBasicBlock(channels[2], channels[2], norm_fn=self.norm_fn, indice_key='res3'),
+            SparseBasicBlock(channels[2], channels[2], norm_fn=self.norm_fn, indice_key='res3'),
         )
 
         self.conv4 = spconv.SparseSequential(
-            # [400, 352, 11] <- [200, 176, 6]
-            block(channels[2], channels[3], spconv_kernel_sizes[2], norm_fn=norm_fn, stride=2, padding=int(spconv_kernel_sizes[2]//2), indice_key='spconv4', conv_type='spconv'),
-            SparseBasicBlock(channels[3], channels[3], norm_fn=norm_fn, indice_key='res4'),
-            SparseBasicBlock(channels[3], channels[3], norm_fn=norm_fn, indice_key='res4'),
+            block(channels[2], channels[3], spconv_kernel_sizes[2],
+                  stride=2, padding=spconv_kernel_sizes[2]//2, indice_key='spconv4', conv_type='spconv'),
+            SparseBasicBlock(channels[3], channels[3], norm_fn=self.norm_fn, indice_key='res4'),
+            SparseBasicBlock(channels[3], channels[3], norm_fn=self.norm_fn, indice_key='res4'),
         )
 
         self.conv5 = spconv.SparseSequential(
-            # [200, 176, 6] <- [100, 88, 3]
-            block(channels[3], channels[4], spconv_kernel_sizes[3], norm_fn=norm_fn, stride=2, padding=int(spconv_kernel_sizes[3]//2), indice_key='spconv5', conv_type='spconv'),
-            SparseBasicBlock(channels[4], channels[4], norm_fn=norm_fn, indice_key='res5'),
-            SparseBasicBlock(channels[4], channels[4], norm_fn=norm_fn, indice_key='res5'),
+            block(channels[3], channels[4], spconv_kernel_sizes[3],
+                  stride=2, padding=spconv_kernel_sizes[3]//2, indice_key='spconv5', conv_type='spconv'),
+            SparseBasicBlock(channels[4], channels[4], norm_fn=self.norm_fn, indice_key='res5'),
+            SparseBasicBlock(channels[4], channels[4], norm_fn=self.norm_fn, indice_key='res5'),
         )
-        
+
         self.conv6 = spconv.SparseSequential(
-            # [200, 176, 6] <- [100, 88, 3]
-            block(channels[4], channels[4], spconv_kernel_sizes[3], norm_fn=norm_fn, stride=2, padding=int(spconv_kernel_sizes[3]//2), indice_key='spconv6', conv_type='spconv'),
-            SparseBasicBlock(channels[4], channels[4], norm_fn=norm_fn, indice_key='res6'),
-            SparseBasicBlock(channels[4], channels[4], norm_fn=norm_fn, indice_key='res6'),
+            block(channels[4], channels[4], spconv_kernel_sizes[3],
+                  stride=2, padding=spconv_kernel_sizes[3]//2, indice_key='spconv6', conv_type='spconv'),
+            SparseBasicBlock(channels[4], channels[4], norm_fn=self.norm_fn, indice_key='res6'),
+            SparseBasicBlock(channels[4], channels[4], norm_fn=self.norm_fn, indice_key='res6'),
         )
+
+        # Combine features from conv4, conv5, conv6
         self.conv_out = spconv.SparseSequential(
-            # [200, 150, 5] -> [200, 150, 2]
             spconv.SparseConv2d(channels[3], out_channel, 3, stride=1, padding=1, bias=False, indice_key='spconv_down2'),
-            norm_fn(out_channel),
+            self.norm_fn(out_channel),  # batch-size dependent if BN
             nn.ReLU(),
         )
 
+        # 2D shared conv
         self.shared_conv = spconv.SparseSequential(
             spconv.SubMConv2d(out_channel, out_channel, 3, stride=1, padding=1, bias=True),
-            nn.BatchNorm1d(out_channel),
+            self.norm_fn(out_channel),  # batch-size dependent if BN
             nn.ReLU(True),
         )
 
         self.conv_out3d = spconv.SparseSequential(
-            # [200, 150, 5] -> [200, 150, 2]
-            spconv.SparseConv3d(channels[3], out_channel, 3, stride=1, padding=1, bias=False, indice_key='spconv_down2'),
-            norm_fn(out_channel),
+            spconv.SparseConv3d(channels[3], out_channel, 3, stride=1, padding=1,
+                                 bias=False, indice_key='spconv_down2'),
+            self.norm_fn(out_channel),  # batch-size dependent if BN
             nn.ReLU(),
         )
 
         self.shared_conv3d = spconv.SparseSequential(
             spconv.SubMConv3d(out_channel, out_channel, 3, stride=1, padding=1, bias=True),
-            nn.BatchNorm1d(out_channel),
+            self.norm_fn(out_channel),  # batch-size dependent if BN
             nn.ReLU(True),
-            #nn.Dropout(p=0.5),
+            # nn.Dropout(p=0.5), # dropout is not as batch-size-dependent, but can vary by randomness
         )
 
         self.forward_ret_dict = {}
@@ -251,9 +276,9 @@ class VoxelResBackBone8xVoxelNeXt(nn.Module):
         indices_cat = x_conv.indices[:, [0, 2, 3]]
         spatial_shape = x_conv.spatial_shape[1:]
 
-        indices_unique, _inv = torch.unique(indices_cat, dim=0, return_inverse=True)
+        indices_unique, inv_idx = torch.unique(indices_cat, dim=0, return_inverse=True)
         features_unique = features_cat.new_zeros((indices_unique.shape[0], features_cat.shape[1]))
-        features_unique.index_add_(0, _inv, features_cat)
+        features_unique.index_add_(0, inv_idx, features_cat)
 
         x_out = spconv.SparseConvTensor(
             features=features_unique,
@@ -264,17 +289,6 @@ class VoxelResBackBone8xVoxelNeXt(nn.Module):
         return x_out
 
     def forward(self, input_sp_tensor):
-        """
-        Args:
-            batch_dict:
-                batch_size: int
-                vfe_features: (num_voxels, C)
-                voxel_coords: (num_voxels, 4), [batch_idx, z_idx, y_idx, x_idx]
-        Returns:
-            batch_dict:
-                encoded_spconv_tensor: sparse tensor
-        """
-        
         x = self.conv_input(input_sp_tensor)
 
         x_conv1 = self.conv1(x)
@@ -284,9 +298,12 @@ class VoxelResBackBone8xVoxelNeXt(nn.Module):
         x_conv5 = self.conv5(x_conv4)
         x_conv6 = self.conv6(x_conv5)
 
+        # Merge features from conv4/5/6
         x_conv5.indices[:, 1:] *= 2
         x_conv6.indices[:, 1:] *= 4
-        x_conv4 = x_conv4.replace_feature(torch.cat([x_conv4.features, x_conv5.features, x_conv6.features]))
+        x_conv4 = x_conv4.replace_feature(
+            torch.cat([x_conv4.features, x_conv5.features, x_conv6.features])
+        )
         x_conv4.indices = torch.cat([x_conv4.indices, x_conv5.indices, x_conv6.indices])
 
         if self.use_bev:
@@ -298,29 +315,62 @@ class VoxelResBackBone8xVoxelNeXt(nn.Module):
             out = self.shared_conv3d(out)
 
         return out, x_conv4.spatial_shape
-    
 
+
+############################################
+# 4) SeparateHead with configurable norm
+############################################
 class SeparateHead(nn.Module):
-    def __init__(self, input_channels, sep_head_dict, kernel_size, init_bias=-2.19, use_bias=False, dropout=None, is3D=True):
+    def __init__(
+        self,
+        input_channels,
+        sep_head_dict,
+        kernel_size,
+        init_bias=-2.19,
+        use_bias=False,
+        dropout=None,
+        is3D=True,
+        # Allow an optional norm_fn for these layers too:
+        norm_fn=None
+    ):
         super().__init__()
         self.sep_head_dict = sep_head_dict
+        self.is3D = is3D
+        if norm_fn is None:
+            norm_fn = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+        self.norm_fn = norm_fn
 
         conv_layer = spconv.SubMConv3d if is3D else spconv.SubMConv2d
+
         for cur_name in self.sep_head_dict:
             output_channels = self.sep_head_dict[cur_name]['out_channels']
             num_conv = self.sep_head_dict[cur_name]['num_conv']
 
             fc_list = []
-            for k in range(num_conv - 1): # Set back to SubMConv2D after!!
-                fc_list.append(spconv.SparseSequential(
-                    conv_layer(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias, indice_key=cur_name),
-                    nn.BatchNorm1d(input_channels),
-                    nn.ReLU(),
-                ))
+            for k in range(num_conv - 1):
+                fc_list.append(
+                    spconv.SparseSequential(
+                        conv_layer(input_channels, input_channels,
+                                   kernel_size, padding=kernel_size // 2,
+                                   bias=use_bias, indice_key=cur_name),
+                        # -----------------------------
+                        # *** Batch-size-dependent if using BatchNorm ***
+                        # -----------------------------
+                        self.norm_fn(input_channels),
+                        nn.ReLU(),
+                    )
+                )
                 if dropout is not None:
                     fc_list.append(nn.Dropout(dropout))
-            fc_list.append(conv_layer(input_channels, output_channels, 1, bias=True, indice_key=cur_name+'out'))
+
+            # Final layer for this head
+            fc_list.append(
+                conv_layer(input_channels, output_channels,
+                           1, bias=True, indice_key=cur_name + 'out')
+            )
             fc = nn.Sequential(*fc_list).cuda()
+
+            # Initialize
             if 'hm' in cur_name:
                 fc[-1].bias.data.fill_(init_bias)
             else:
@@ -335,41 +385,16 @@ class SeparateHead(nn.Module):
     def forward(self, x):
         ret_dict = {}
         for cur_name in self.sep_head_dict:
+            # x is a spconv tensor; .features is of shape [N, C]
             ret_dict[cur_name] = self.__getattr__(cur_name)(x).features
-
         return ret_dict
+
     
-
-class GlobalHead(nn.Module):
-
-    def __init__(self, input_channels, num_conv, kernel_size=3, use_bias=False, dropout=None, is3D=True):
-        super().__init__()
-        fc_list = []
-        conv_layer = spconv.SubMConv3d if is3D else spconv.SubMConv2d
-        for k in range(num_conv - 1): # Set back to SubMConv2D after!!
-            fc_list.append(spconv.SparseSequential(
-                conv_layer(input_channels, input_channels, kernel_size, padding=int(kernel_size//2), bias=use_bias),
-                nn.BatchNorm1d(input_channels),
-                nn.ReLU(),
-            ))
-            if dropout is not None:
-                fc_list.append(nn.Dropout(dropout))
-        output_channels = input_channels // 2
-        fc_list.append(conv_layer(input_channels, output_channels, 1, bias=True))
-        fc_list.append(spconv.SparseSequential(
-            spconv.SparseGlobalMaxPool(),
-            nn.Linear(output_channels, 3, bias=True)
-        ))
-
-        self.fc = nn.Sequential(*fc_list).cuda()
-
-    def forward(self, x):
-        return self.fc(x)
 
 
 class VoxelNeXtHead(nn.Module):
 
-    def __init__(self, num_keypoints, cfg, regress_rot):
+    def __init__(self, num_keypoints, cfg, regress_rot, norm_fn=None):
         super().__init__()
 
         if cfg.use_bev:
@@ -390,7 +415,7 @@ class VoxelNeXtHead(nn.Module):
             if regress_rot:
                 sep_head_dict.update({'rot': {'out_channels': 3, 'num_conv': cfg.reg_layers}})
 
-        self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev)
+        self.head = SeparateHead(256, sep_head_dict, kernel_size=3, dropout=cfg.dropout, is3D=not cfg.use_bev, norm_fn=norm_fn)
 
         self.num_keypoints = num_keypoints
         self.k = cfg.k
@@ -693,8 +718,8 @@ class VoxelNeXtOCT(nn.Module):
     def __init__(self, input_channels, num_keypoints, model_config, regress_rot=False):
         super().__init__()
 
-        self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels, use_bev=model_config.use_bev)
-        self.head = VoxelNeXtHead(num_keypoints, model_config, regress_rot)
+        self.backbone = VoxelResBackBone8xVoxelNeXt(input_channels=input_channels, use_bev=model_config.use_bev, norm_fn=model_config.norm_fn)
+        self.head = VoxelNeXtHead(num_keypoints, model_config, regress_rot, norm_fn=model_config.norm_fn)
 
     def forward(self, x, vol_shape, gt_keypoints=None):
 

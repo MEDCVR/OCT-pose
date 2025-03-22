@@ -7,6 +7,7 @@ from config_utils import ModelZoo, EulerEstimation
 import numpy as np
 import models.loss_funcs as lf
 import torch.nn as nn
+from functools import partial
 
 @dataclass(frozen=True)
 class MainConfig():
@@ -35,7 +36,7 @@ class MainConfig():
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.SparseResNet
+    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -44,6 +45,7 @@ class MainConfig():
     #######------- Training Params -----##########
     learning_rate = 5e-5
     batch_size: int = 4
+    val_single_batch = True
     epochs_num = 201
     weight_decay = 0
     use_scheduler = True
@@ -138,6 +140,9 @@ class SparseResNetConfig:
 
 @dataclass(frozen=True)
 class VoxelNeXtOCTConfig:
+    # Norm function
+    norm_fn = partial(nn.BatchNorm1d, eps=1e-5, momentum=0.1)
+    # Other settings
     hm_layers = 2
     reg_layers = 2
     k = 20
@@ -147,9 +152,7 @@ class VoxelNeXtOCTConfig:
     # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)
     dropout = None
     ### ------ Loss params -------
-    # For HM Loss, chose between KLDivLoss, FocalMSELoss and FocalLossSparse. KLDivLoss works best, FocalLoss Sparse worst.
-    # For FocalLossSparse to work at all, use_kp_as_hm_center needs to be set to False. Gamma can be tuned for FocalLoss Sparse
-    # And FocalMSELoss.
+    # For HM Loss, chose between KLDivLoss, FocalMSELoss and FocalLossSparse. 
     hm_loss = lf.KLDivLoss()
     # Use eihter L1, SmoothL1 or MSELoss for reg_loss. I've always used SmoothL1 (so do VoxelNeXt authors) 
     reg_loss = nn.SmoothL1Loss(beta=0.01)

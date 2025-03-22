@@ -196,8 +196,8 @@ if __name__ == '__main__':
     train_loader = DataLoader(train_set, batch_size=config.batch_size,
                               shuffle=True, num_workers=config.loader_num_workers, 
                               collate_fn=collate_func, drop_last=True) 
-    
-    val_loader = DataLoader(val_set, batch_size=config.batch_size,
+    val_batch_size = 1 if config.val_single_batch else config.batch_size
+    val_loader = DataLoader(val_set, batch_size=val_batch_size,
                             shuffle=False, num_workers=config.loader_num_workers, 
                             collate_fn=collate_func) 
 
