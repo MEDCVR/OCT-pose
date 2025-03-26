@@ -32,7 +32,7 @@ class MainConfig():
 
     ######-------- Wandb Config -------######  
     wandb = True # Set true if you want to use wandb
-    project_name = 'VoxelNext-with-Motion'
+    project_name = 'VoxelNext-with-Motion-1Val'
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
@@ -41,6 +41,7 @@ class MainConfig():
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
     num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
+    norm_fn = "Batch norm"
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
@@ -141,7 +142,31 @@ class SparseResNetConfig:
 @dataclass(frozen=True)
 class VoxelNeXtOCTConfig:
     # Norm function
+    
     norm_fn = partial(nn.BatchNorm1d, eps=1e-5, momentum=0.1)
+    #norm_fn = staticmethod(lambda num_channels, *args, **kwargs: nn.GroupNorm(num_groups=8, num_channels=num_channels))
+    @staticmethod
+    def instance_norm_wrapper(num_channels, *args, **kwargs):
+        instance_norm = nn.InstanceNorm1d(num_channels, eps=1e-5, momentum=0.1, affine=True)
+        
+        class CustomInstanceNorm(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.norm = instance_norm
+                
+            def forward(self, x):
+                # Transpose to [C, N]
+                x_t = x.transpose(0, 1)
+                # Apply instance norm
+                normalized = self.norm(x_t)
+                # Transpose back to [N, C]
+                return normalized.transpose(0, 1)
+                
+        return CustomInstanceNorm()
+        
+    #norm_fn = instance_norm_wrapper
+
+
     # Other settings
     hm_layers = 2
     reg_layers = 2
