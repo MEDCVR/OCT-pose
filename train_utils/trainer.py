@@ -131,7 +131,7 @@ class Trainer():
         for epoch in range(epoch_start, self.config.epochs_num):
             print(f"Epoch {epoch+1} of {self.config.epochs_num}")
             
-            #train_epoch_loss = self.__fit(train_loader, train_data)
+            train_epoch_loss = self.__fit(train_loader, train_data)
             if self.check_outputs:
                 if not self.config.estimate_euler_angles:
                     val_epoch_loss, d_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
