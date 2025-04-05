@@ -593,16 +593,9 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
         theta2_err_total += theta2_err
 
         if config.estimate_euler_angles:
-            if config.regress_rot:
-                rot_err += angle_between_direction_vecs(keypoints_est_mm[6, :], keypoints_gt_mm[i, 6, :])
-                #rx_gtc, ry_gtc, rz_gtc = calc_euler_regr_rot(keypoints_gt_mm[i, 6, :], keypoints_gt_mm[i, 3, :] - keypoints_gt_mm[i, 2, :])
-                rx_est, ry_est, rz_est = calc_euler_regr_rot(keypoints_est_mm[6, :], keypoints_est_mm[3, :] - keypoints_est_mm[2, :])
-            else: #calc_euler_extra_kps2(kp2, kp3, extra_kps)
-                #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
-                ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
-                # For debugging purposes
-                #keypoints_exp = keypoints_gt_mm[i, :, :] + 0.5 * np.random.randn(11, 3)
-                #ex_exp, ey_exp, ez_exp = calc_euler_extra_kps2(keypoints_exp[2, :], keypoints_exp[3, :], keypoints_exp[6:, :])
+            #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
+            ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
+            
             rx_gt, ry_gt, rz_gt = metrics_dict['euler_angles'][i]
             R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
             ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
@@ -611,7 +604,7 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
             rz_err += angle_between_direction_vecs(ez_gt, ez_est) 
 
     if config.estimate_euler_angles:
-        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b, rot_err/b
+        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
     else:
         return pos_err_total/b, theta1_err_total/b, theta2_err_total/b 
 

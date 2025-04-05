@@ -100,7 +100,7 @@ class Trainer():
                         wrist_angles += theta1_err
                         finger_angles += theta2_err
                     else:
-                        d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err, rot_err = self.metrics_func(outputs, metrics_dict, self.config)
+                        d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = self.metrics_func(outputs, metrics_dict, self.config)
                         distances += d_err
                         rx += rx_err
                         ry += ry_err
@@ -108,14 +108,13 @@ class Trainer():
                         wrist_angles += theta1_err
                         finger_angles += theta2_err
 
-                        rot_err_tot += rot_err
 
         valid_loss = valid_running_loss/counter
         valid_hm_loss = hm_loss_tot/counter
         valid_reg_loss = reg_loss_tot/counter
         if self.check_outputs:
             if self.config.estimate_euler_angles:
-                return valid_loss, valid_hm_loss, valid_reg_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter, rot_err_tot/counter
+                return valid_loss, valid_hm_loss, valid_reg_loss, distances/counter, rx/counter, ry/counter, rz/counter, wrist_angles/counter, finger_angles/counter
             else:
                 return valid_loss, valid_hm_loss, valid_reg_loss, distances/counter, wrist_angles/counter, finger_angles/counter 
         else:
@@ -162,7 +161,7 @@ class Trainer():
                     wrist_angles.append(a1_err)
                     finger_angles.append(a2_err)
                 else:
-                    val_epoch_loss, val_hm_loss, val_reg_loss, d_err, rx_err, ry_err, rz_err, a1_err, a2_err, rot_err = self.__validate(valid_loader, valid_data)
+                    val_epoch_loss, val_hm_loss, val_reg_loss, d_err, rx_err, ry_err, rz_err, a1_err, a2_err = self.__validate(valid_loader, valid_data)
                     distances.append(d_err)
                     rx.append(rx_err)
                     ry.append(ry_err)
@@ -188,7 +187,6 @@ class Trainer():
                     print('Ry Error:', ry_err, 'degrees')
                     print('Rz Error:', rz_err, 'degrees')
 
-                    print('Rot error', rot_err, 'degrees')
                     if self.wandb_run is not None:
                         self.wandb_run.log({
                             f"train/loss": train_epoch_loss,
@@ -203,7 +201,6 @@ class Trainer():
                             f"val/rx_err_": rx_err,
                             f"val/ry_err_": ry_err,
                             f"val/rz_err_": rz_err,
-                            f"val/rot_err": rot_err
                         })
                 elif not self.config.estimate_euler_angles and self.wandb_run is not None:
                     self.wandb_run.log({

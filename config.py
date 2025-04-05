@@ -12,15 +12,15 @@ from functools import partial
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/mnt/aug_train_data' 
-    val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
-    val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+    train_root = '/workspaces/pose/Data/pose-estimation/data' #'/mnt/aug_train_data' 
+    val_root = '/workspaces/pose/Data/gripper-motion/data' #'/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
+    train_label_path = '/workspaces/pose/Data/pose-estimation/labels-all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
+    val_label_path = '/workspaces/pose/Data/gripper-motion/labels-all' #'/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = True # Set true to save model
+    save_checkpoint: bool = False # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    checkpoint_dir: str = '/workspaces/pose/checkpoints' #'/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
     # Set directory to save graphs and results in below
     output_dir: str = '/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
@@ -31,12 +31,12 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = True # Set true if you want to use wandb
+    wandb = False # Set true if you want to use wandb
     project_name = 'VoxelNext-with-Motion-1Val'
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
+    model: ModelZoo = ModelZoo.ResNeXt3D
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
