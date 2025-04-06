@@ -6,6 +6,7 @@ import numpy as np
 from utils.augmentation import RandomFlip, RandomShift, RandomIntensity, RandomContrast, RandomOcclusion
 from utils.vis_util import visualize_volume  # Assumes you have a visualization function
 from utils.napari_visualization_test import visualize_in_napari
+from annotation.util import load_npy
 
 # Set global random seed for reproducibility
 global_seed = 42
@@ -52,16 +53,27 @@ for date_folder in os.listdir(train_data_dir):
 
             vol_path = os.path.join(data_cat_path, vol_file)
             print("Augmenting file: ", vol_path)
-            volume = np.load(vol_path)
 
-            print("ORIGINAL VOLUME: ", volume.shape, volume.dtype, volume.min(), volume.max())
-            volume = volume / 255.0 
-            if len(volume.shape) > 3:
-                volume = volume.squeeze()
-            volume = np.transpose(volume, (0, 2, 1))
-            volume = np.flip(volume, axis=1)
+            orig_volume = np.load(vol_path)
+            #print("REAL DATASET VOLUME: ", orig_volume.shape, orig_volume.min(), orig_volume.max())
+
+            orig_volume = orig_volume / 255.0
+            if len(orig_volume.shape) > 3:
+                orig_volume = orig_volume.squeeze()
+            orig_volume = np.transpose(orig_volume, (0, 2, 1))
+            orig_volume = np.flip(orig_volume, axis=1)
+
+            volume = load_npy(vol_path, downsample=True, is_28_slices=True)
+
+            # volume = np.load(vol_path)
+
+            # print("ORIGINAL VOLUME: ", volume.shape, volume.dtype, volume.min(), volume.max())
+            # volume = volume / 255.0 
+            # if len(volume.shape) > 3:
+            #     volume = volume.squeeze()
+            # volume = np.transpose(volume, (0, 2, 1))
+            # volume = np.flip(volume, axis=1)
             
-            print("REAL DATASET VOLUME: ", volume.shape, volume.min(), volume.max())
 
             if date_folder.lower() == "ismr":
                 # For ISMR, filenames like "set1_2_artprev.npy" should map to "set1_2.json"
@@ -74,28 +86,39 @@ for date_folder in os.listdir(train_data_dir):
             if not os.path.exists(label_path):
                 print(f"Warning: Label file {label_path} not found for volume {vol_file}. Skipping.")
                 continue
-            
-            with open(label_path, 'r') as fp:
-                
-                data_json = json.load(fp)
 
-                labels = {"bbox0" : data_json["bbox0"],
-                            "bbox1" : data_json["bbox1"],
-                            "bbox2" : data_json["bbox2"],
-                }
-                #print("LABELS: ", labels)
-                keypoints = np.array(data_json["keypoints"])
-                keypoints = keypoints / data_json["volume_size"] * volume.shape
+            # Save original volume and label to the augmented folders
+            import shutil
+            orig_vol_dest = os.path.join(aug_data_cat_path, f"orig_{vol_file}")
+            shutil.copy2(vol_path, orig_vol_dest)
+            print(f"Copied original volume to: {orig_vol_dest}")
+
+            orig_label_dest = os.path.join(aug_label_cat_path, f"orig_{label_file}")
+            shutil.copy2(label_path, orig_label_dest)
+            print(f"Copied original label to: {orig_label_dest}")
 
             # Apply augmentation num_augmentations times for each volume
             for i in range(num_augmentations):
+
+                with open(label_path, 'r') as fp:
+                    data_json = json.load(fp)
+
+                    labels = {"bbox0" : data_json["bbox0"],
+                            "bbox1" : data_json["bbox1"],
+                            "bbox2" : data_json["bbox2"],
+                    }
+                    #print("LABELS: ", labels)
+                    keypoints = np.array(data_json["keypoints"])
+                    keypoints = keypoints / data_json["volume_size"] * volume.shape
+                    print("KEYPOINTS: ", keypoints)
+            
                 # Set seed based on global seed, file identity and augmentation index
                 cur_seed = global_seed + (hash(vol_file) % 1000) + i
                 random.seed(cur_seed)
                 np.random.seed(cur_seed)
 
                 # Create augmentation instances. For shift, we need to provide the volume shape.
-                flip_augment = RandomFlip()
+                #flip_augment = RandomFlip()
                 volume_shape = volume.shape
                 shift_augment = RandomShift(volume_shape)
                 intensity_augment = RandomIntensity()
@@ -118,7 +141,17 @@ for date_folder in os.listdir(train_data_dir):
                     #print("Shifted keypoints: ", aug_kp)
                     #print("Shifted labels: ", labels)
 
-                aug_vol, aug_kp = intensity_augment(aug_vol, aug_kp)
+                if shift_amt is not None:
+                    dx, dy, dz = shift_amt
+                    ratio_x = round(dx / aug_vol.shape[0] * orig_volume.shape[0])
+                    ratio_y = round(dy / aug_vol.shape[1] * orig_volume.shape[1])
+                    ratio_z = round(dz / aug_vol.shape[2] * orig_volume.shape[2])
+                    
+                    print(f"Shift ratio - X: {ratio_x:.4f}, Y: {ratio_y:.4f}, Z: {ratio_z:.4f}")
+                    orig_volume_modified = shift_augment.shift_volume(orig_volume, ratio_x, ratio_y, ratio_z)
+
+                # NOTICE ORIGINAL VOL IS USED!
+                aug_vol, aug_kp = intensity_augment(orig_volume_modified, aug_kp)
                 aug_vol, aug_kp = contrast_augment(aug_vol, aug_kp)
                 aug_vol, aug_kp = occlusion_augment(aug_vol, aug_kp)
 
@@ -138,7 +171,7 @@ for date_folder in os.listdir(train_data_dir):
                         "bbox1": labels["bbox1"],
                         "bbox2": labels["bbox2"],
                         "keypoints": aug_kp.tolist(),
-                        "volume_size": list(aug_vol.shape)
+                        "volume_size": list(volume.shape)
                     }, fp)
 
                 # Undo the earlier transformations and save:
@@ -153,6 +186,9 @@ for date_folder in os.listdir(train_data_dir):
                 np.save(os.path.join(aug_data_cat_path, aug_vol_filename), aug_vol)
 
                 print(f"Augmented {vol_file} -> {aug_vol_filename}")
-                #visualize_volume(aug_vol, aug_kp)
+                #print(np.load(os.path.join(aug_data_cat_path, aug_vol_filename)).shape)
+                vis_augmented_volume = load_npy(os.path.join(aug_data_cat_path, aug_vol_filename), downsample=True, is_28_slices=True)
+                #visualize_volume(vis_augmented_volume, aug_kp)
+                
 
 print("Augmentation complete. Saving augmented files in aug_train_data and aug_train_labels.")
