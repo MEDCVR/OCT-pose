@@ -17,6 +17,8 @@ from utils.util import rotate_3d_points
 # from v2v_pose_net.demo import predict
 
 
+
+
 def spinner(value, label, low, high):
     return Item(value, label=label, editor=RangeEditor(mode='spinner', is_float=False, low=low, high=high))
 
@@ -295,7 +297,10 @@ class Visualization(HasTraits):
                 num = int(match.group(1))
                 new_num = num - 1
                 new_path = re.sub(r'(\d+)', str(new_num), path_without_ext) + ext
-                if os.path.exists(new_path):
+                if os.path.exists(self.label_path):
+                    open_file(self.label_path)
+
+                elif os.path.exists(new_path):
                     open_file(new_path)
                     print(f"Using previous metadata: {new_path}")
 
@@ -308,8 +313,8 @@ class Visualization(HasTraits):
 
 
     def _is_annotated(self):
-        # return os.path.exists(self.label_path)
-        return True
+        return os.path.exists(self.label_path)
+        # return True
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
@@ -330,9 +335,9 @@ if __name__ == "__main__":
 
     start = time.time()
 
-    dir_path = "/mnt/data/jaw_movement"
-    data_path = os.path.join(dir_path, "samples_jaw_preview_85.npy")
-    label_path = '/mnt/data/data_85.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    dir_path = r"E:\pose-estimation\samples\train_data\July 25\mirror"
+    data_path = os.path.join(dir_path, "1_preview.npy")
+    label_path = r"E:\pose-estimation\samples\train_labels\July 25\mirror\1.json" #' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
 
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 
