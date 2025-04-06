@@ -17,7 +17,7 @@ test_root = r"E:\pose-estimation\samples\test_data"
 # Define source and destination root directories for labels
 labels_root = r"E:\pose-estimation\samples\labels_all"
 train_labels_root = r"E:\pose-estimation\samples\train_labels"
-val_labels_root = r"E:\pose-estimation\samples\val_labels"  # New validation labels directory
+val_labels_root = r"E:\pose-estimation\samples\val_labels_all"  # New validation labels directory
 test_labels_root = r"E:\pose-estimation\samples\test_labels"
 
 # Split ratios
