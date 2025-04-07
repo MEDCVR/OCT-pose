@@ -16,6 +16,7 @@ from scipy.ndimage import zoom
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints, get_euler_keypoints
 from utils.util import ensure_keypoints_within_OCT_vol, ensure_euler_keypoints_within_OCT_vol
 from utils.preprocessing import adjust_black_white_levels
+import utils.util as util
 
 
 import numpy as np
@@ -330,6 +331,8 @@ def resize_image(image, new_shape=(224, 224)):
 def transform_StandardMIP(volume, labels, volume_path, config, augmentations=None):
     vol_shape_orig = volume.shape
 
+    volume_orig = volume.copy()
+
     if config.is_data_real:
         volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
         volume[:, :, :100//config.downsample_factor[2]] = 0 # Remove the noise at the top of volume
@@ -358,25 +361,26 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     mip_stack = np.transpose(mip_stack, (2, 0, 1))
     mip_stack = adjust_black_white_levels(mip_stack, black_threshold=130/255, white_threshold=180/255)
 
+    # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
         rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
         euler_angles = np.array([rx, ry, rz])
         ### Moves keypoints that are outside the field of view 
-        keypoints[:6, :] = ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = ensure_euler_keypoints_within_OCT_vol(keypoints[2, :], keypoints[6, :], keypoints[7, :], vol_shape_orig, stepsize=1)
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
         euler_angles = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
-        keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
-    volume, pad_width = pad_volume_until_divisible_by(volume, 8)
-    final_vol_shape = volume.shape
-    volume = np.expand_dims(volume, axis=0) # Add channel dim
+    volume_orig, pad_width = util.pad_volume_until_divisible_by(volume_orig, 8)
+    final_vol_shape = volume_orig.shape
+    volume_orig = np.expand_dims(volume_orig, axis=0) # Add channel dim
 
     # Transform keypoints to match the new volumes shape
     ratio = np.divide(final_vol_shape, vol_shape_orig)
@@ -400,10 +404,14 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     }
 
 
-def transform_MultiViewMIP(volume, keypoints, volume_path, config, augmentations=None):
+def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=None):
     ''' Transforms data to convert 3D Volume into 2D MIP images from three sides of the volume
     '''
-    downsample_factor = config.downsample_factor
+
+    vol_shape_orig = volume.shape
+
+    volume_orig = volume.copy()
+
 
     if config.is_data_real:
         volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
@@ -416,7 +424,7 @@ def transform_MultiViewMIP(volume, keypoints, volume_path, config, augmentations
     #print(volume.shape)
     oct_volume = volume.copy()  # Make a copy to ensure no negative strides
     #print("oct volume max: ", oct_volume.max())
-    scaling = (15.876 * 40, 13.481 * downsample_factor[1], 9.375 * downsample_factor[2])
+    scaling = (15.876 * 40, 13.481 * config.downsample_factor[1], 9.375 * config.downsample_factor[2])
     image_size = (128, 128)
     focal_length = 128.0
     principal_point = (image_size[1] / 2, image_size[0] / 2)
@@ -479,29 +487,45 @@ def transform_MultiViewMIP(volume, keypoints, volume_path, config, augmentations
     
     # Retrieve the MIP images from the GPU
     all_mip_images = all_mip_images_gpu.copy_to_host()
-    #print(all_mip_images.max())
 
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
+        # If we use additional keypoints to get the euler angles, calculate these here
+    if config.estimate_euler_angles:
+        keypoints = labels['keypoints']
+        vol_shape_label = labels['vol_shape_label']
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
+        euler_angles = np.array([rx, ry, rz])
+        ### Moves keypoints that are outside the field of view 
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
+    else:
+        keypoints = labels
+        euler_angles = None # We won't need GT euler angles in this case
+        ### Moves keypoints that are outside the field of view 
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
-    target = np.zeros(5, dtype=np.float64)
-    target[:3] = position / volume.shape[-3:]
-    target[3] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[4] = theta2 / 90.0  # normalized [0.0, 1.0]
+    volume_orig, pad_width = util.pad_volume_until_divisible_by(volume_orig, 8)
+    final_vol_shape = volume_orig.shape
+    volume_orig = np.expand_dims(volume_orig, axis=0) # Add channel dim
+
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(final_vol_shape, vol_shape_orig)
+    keypoints_vox = keypoints * ratio[None, :] 
+
+    keypoints_norm = keypoints_vox / final_vol_shape
     
-    #print("theta1: ", theta1)
-    #print("theta2: ", theta2)
-    
-    #print("Before permutation: ", volume.shape) 
-    # Convert to torch tensor and permute dimensions from BHWC to BCHW format
-    volume = torch.from_numpy(volume).permute(2, 0, 1)  # Change from (H,W,C) to (C,H,W)
-    #print(volume.shape)
-    return all_mip_images, target, {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-        "volume_size": all_mip_images.shape[-3:],
-        "volume_path": volume_path
+    return {
+        'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+        'vol_path' : volume_path,
+        'metrics_dict' : {
+            'keypoints_vox' : keypoints_vox,
+            'keypoints_mm' : keypoints_norm * config.size_mm,
+            'vol_path' : volume_path,
+            'trans_pad' : np.array([0, 0, 0]),
+            "vox2mm_ratio" : config.size_mm,
+            "sigma" : config.sigma,
+            "euler_angles": euler_angles
+            }
     }
-
