@@ -6,13 +6,14 @@ class EfficientNetB0Regression(nn.Module):  # Renamed class
     def __init__(self, **kwargs):
         super().__init__()
         self.base = efficientnet_b0(pretrained=True)  # Using B0
-        
+
         in_channels = kwargs['in_channels']
+        output_channels = kwargs['out_channels']
         dropout_rate = kwargs['model_config'].dropout_rate
 
-       # Ensure intermediate channels is at least 1
+        # Ensure intermediate channels is at least 1
         intermediate_channels = max(1, in_channels // 4)
-        
+
         # Channel attention module with fixed intermediate size
         self.channel_attention = nn.Sequential(
             nn.AdaptiveAvgPool2d(1),
@@ -21,7 +22,7 @@ class EfficientNetB0Regression(nn.Module):  # Renamed class
             nn.Conv2d(intermediate_channels, in_channels, kernel_size=1),
             nn.Sigmoid()
         )
-        
+
         # Input layer with same structure
         self.input_layer = nn.Conv2d(
             in_channels,
@@ -31,20 +32,20 @@ class EfficientNetB0Regression(nn.Module):  # Renamed class
             padding=self.base.features[0][0].padding,
             bias=False
         )
-        
+
         # Replace first conv layer
         self.base.features[0][0] = self.input_layer
-        
-        # Adjust classifier (B0 has different feature dimensions)
-        num_features = self.base.classifier[1].in_features  # Will be smaller for B0
+
+        # Adjust classifier: use out_channels instead of fixed output size (24)
+        num_features = self.base.classifier[1].in_features
         self.base.classifier = nn.Sequential(
-            nn.Linear(num_features, 256),  # Reduced intermediate dimensions
+            nn.Linear(num_features, 256),
             nn.ReLU(),
             nn.Dropout(dropout_rate),
             nn.Linear(256, 128),
             nn.ReLU(),
             nn.Dropout(dropout_rate),
-            nn.Linear(128, 24)
+            nn.Linear(128, output_channels)
         )
 
     def unfreeze_stages(self, num_stages=0):
