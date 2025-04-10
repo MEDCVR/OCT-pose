@@ -14,7 +14,7 @@ from datasets.util import farthest_point_sample, pc_normalize
 
 def visualize_volume(vol_np_original: np.ndarray,
                      keypoints: np.ndarray | list = None, heatmaps: np.ndarray = None,
-                     text: str = None, point_3d_mode: str = "point", adjust_black_white: bool = True):
+                     text: str = None, point_3d_mode: str = "point", adjust_black_white: bool = True, outline=True):
     """
     Visualizes the 3D numpy OCT volume using Mayavi. Additionally, it can visualize keypoints and heatmaps.
     Assumes the input volume is float32 in range [0, 1].
@@ -34,6 +34,8 @@ def visualize_volume(vol_np_original: np.ndarray,
         points3d's mode of the glyphs. Options: "point", "cube", "sphere" etc
     adjust_black_white : bool
         Adjust the black and white levels of the volume to make it more visible
+    outline : bool
+        Draws an outline box representing the volume shape, and origin axes if set True
     """
     vol_np_original = (vol_np_original * 255).astype(np.uint8)
     if adjust_black_white:
@@ -85,17 +87,19 @@ def visualize_volume(vol_np_original: np.ndarray,
             pts.module_manager.scalar_lut_manager.lut.table = colors(heatmap, x, y, z)
 
     # Create an outline around the entire array
-    mlab.outline(extent=[0, vol_np_original.shape[0], 0, vol_np_original.shape[1], 0, vol_np_original.shape[2]],
-                 color=(1, 1, 1))
+    if outline:
+        mlab.outline(extent=[0, vol_np_original.shape[0], 0, vol_np_original.shape[1], 0, vol_np_original.shape[2]],
+                    color=(1, 1, 1))
 
     # Use annotation to label the box
     if text is not None:
         mlab.text(0.01, 0.01, text, width=0.5, line_width=0.1, color=(0, 0, 1))
 
     # Unit vectors
-    mlab.quiver3d(0, 0, 0, 1, 0, 0, scale_factor=10, color=(1, 0, 0), mode='arrow')
-    mlab.quiver3d(0, 0, 0, 0, 1, 0, scale_factor=10, color=(0, 1, 0), mode='arrow')
-    mlab.quiver3d(0, 0, 0, 0, 0, 1, scale_factor=10, color=(0, 0, 1), mode='arrow')
+    if outline:
+        mlab.quiver3d(0, 0, 0, 1, 0, 0, scale_factor=10, color=(1, 0, 0), mode='arrow')
+        mlab.quiver3d(0, 0, 0, 0, 1, 0, scale_factor=10, color=(0, 1, 0), mode='arrow')
+        mlab.quiver3d(0, 0, 0, 0, 0, 1, scale_factor=10, color=(0, 0, 1), mode='arrow')
 
     # Set the default view along the -z axis
     mlab.view(azimuth=0, elevation=180)

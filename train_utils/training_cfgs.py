@@ -165,7 +165,7 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     SparseResNet = 7
     AdaptedVoxelNeXt = 8
 '''
-# Note: Must be in same numerical order as in Model Zoo!!
+# Note: Must be in same numerical order as in Model Zoo (see comments above)!!
 training_cfg_list = [__inception3d_cfg,
                     __mednext_cfg,
                     __resnet_cfg,

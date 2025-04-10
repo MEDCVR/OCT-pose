@@ -2,7 +2,7 @@ import numpy as np
 
 from utils.preprocessing import rescale_oct_to_norm, adjust_black_white_levels
 
-def load_npy(data_path, downsample=False, is_28_slices=False):
+def load_npy(data_path, downsample=False, is_28_slices=False, bw_levels=(130, 160)):
     vol_np = np.load(data_path)
     # Note: sometimes scans come out with an extra dimension. Squeeze if that's the case. //Erik
     
@@ -25,7 +25,7 @@ def load_npy(data_path, downsample=False, is_28_slices=False):
     vol_np = rescale_oct_to_norm(vol_np, target_depth_resolution=300, is_28_slices=is_28_slices)
     vol_np = (vol_np * 255.0).astype(np.uint8)
 
-    vol_np = adjust_black_white_levels(vol_np, 130, 160)
+    vol_np = adjust_black_white_levels(vol_np, bw_levels[0], bw_levels[1])
 
     vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
     # vol_np[:, :60, :] = 0  # Remove the noise at the bot of volume
