@@ -22,15 +22,26 @@ def test(model, dataset, criterion, metrics_func):
     finger_angles = []
 
     num_samples = len(dataset)
+    print('num_samples:', num_samples)
+
     with torch.no_grad():
         start = time()
         for i in range(num_samples):
             data = dataset[i]
         
-            input, target, metrics_dict = data['input'].to(config.device), data['target'].to(config.device), data["metrics_dict"]
-
-            outputs = model(input)
+            input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to("cuda"), \
+                                             data["metrics_dict"], data['vol_shape']
+            volume_path = data['vol_path']
+            print('Volume path:', volume_path)
             
+            # Ensure vol_shape is 2D by unsqueezing if necessary
+            if len(vol_shape.size()) == 1:  # Check if vol_shape is 1D
+                vol_shape = vol_shape.unsqueeze(0)  # Add a batch dimension
+                
+            print('Input:', input)
+            # outputs = model(input)
+            outputs, pred_hm, pred_reg, target_hm, target_reg = model(input, vol_shape, target)
+
             loss = criterion(outputs, target)
             distances.append(loss.detach().item())
             
@@ -86,10 +97,9 @@ if __name__ == '__main__':
     ##### ------- Create testing dataset ------ ##########
     if config.estimate_euler_angles == EulerEstimation.Off:
         return_boxes = False
-    if config.is_data_real:
-        test_set = RealDataset(config.test_data_root, '', return_boxes=True)
-    else:
-        test_set = STLKeypointsDatasetMinimal(config.data_root)
+    
+    test_set = RealDataset(config.test_data_root, config, return_boxes=config.estimate_euler_angles)
+
 
     test_set.transform = partial(transform_func, config=config, augmentations=None)
 
