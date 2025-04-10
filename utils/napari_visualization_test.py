@@ -5,6 +5,7 @@ import numpy as np
 import json
 from config import main_cfg as config
 from dataclasses import dataclass
+from skimage import measure
 
 def adjust_black_white_levels_dask(image: da.Array, black_threshold: int, white_threshold: int) -> da.Array:
     """Adjust black and white levels for contrast in dask array."""
@@ -71,16 +72,18 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
         Threshold for white level adjustment in volume data.
     """
     # Adjust black and white levels if necessary
-    data = da.from_array(volume_data, chunks=(28, 242, 144))
+    data = da.from_array(volume_data, chunks=(137, 242, 144))
     volume_data = adjust_black_white_levels_dask(data, black_threshold, white_threshold).compute()
-
+    #data = volume_data
+    #volume_data = adjust_black_white_levels_dask(data, black_threshold, white_threshold)
+    
     # Initialize the Napari viewer
     viewer = napari.Viewer()
 
     # Add the 3D volume layer
     layer = viewer.add_image(volume_data, name='Volume', scale=scale_factors, rgb=False)
     layer.rendering = 'attenuated_mip'
-    layer.colormap = 'turbo'
+    layer.colormap = 'gray'
     layer.depiction = 'volume'
     layer.blending = 'additive'
     layer.interpolation3d = 'nearest'
@@ -93,6 +96,46 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
         viewer.add_labels(labels, name='Keypoints', scale=scale_factors, opacity=0.9)
                           #color={0: 'red', 1: (1, 0.1, 0.3, 1)})
 
+
+    # Add a white wireframe cube showing the volume bounds
+    from itertools import product
+
+    # Volume shape in voxels
+    z, y, x = volume_data.shape
+
+    # Generate the 8 corners (0 or max in each dimension)
+    corners = np.array(list(product([0, z], [0, y], [0, x])), dtype=float)
+    # Convert to physical space
+    corners *= scale_factors
+
+    # Define the 12 edges as index pairs into corners
+    edges = [
+        (0,1), (0,2), (0,4),
+        (1,3), (1,5),
+        (2,3), (2,6),
+        (3,7),
+        (4,5), (4,6),
+        (5,7),
+        (6,7),
+    ]
+
+    # Build line segments
+    lines = [[corners[start], corners[end]] for start, end in edges]
+
+    # Draw the cube
+    viewer.add_shapes(
+        lines,
+        shape_type='line',
+        edge_color='white',
+        edge_width=20,
+        name='Volume Cube'
+    )
+
+
+    viewer.camera.angles = (45, 50, -35)
+    viewer.camera.angles = (0, -45, -95)
+    viewer.camera.zoom = 0.03
+
     # Start the Napari viewer
     napari.run()
 
@@ -101,8 +144,17 @@ def visualize_in_napari(volume_data: np.ndarray, keypoints: np.ndarray = None,
 if __name__ == "__main__":
     import lib.data_transforms as trans
 
-    data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\data\\ISMR\\bot_1\\set4_2_artprev.npy'
-    label_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\ML Data for RaL paper\\pose-estimation\\labels_all\\ISMR\\bot_1\\set4_2.json'
+    data_root = r"E:\pose-estimation\samples\train_data\July 5\other_objects\1_preview.npy"
+    label_root = r"E:\pose-estimation\samples\train_labels\July 5\other_objects\1.json"
+
+    #data_root = r"F:\pose-estimation\Gripper\July 25\mirror\1.npy"
+    data_root = r"F:\pose-estimation\Gripper\July 5\other_objects\1.npy"
+    #data_root = r"F:\pose-estimation\Gripper\July 17\occlusion\3.npy"
+    #data_root = r"F:\pose-estimation\Gripper\Feb 14\ofv\1.npy"
+
+    # Define scale factors based on your data properties
+    scaling_factors = (15.876 * 40,  9.375, 13.481)
+    scaling_factors = (15.876, 9.375, 13.481)
 
     # Set black and white threshold for contrast adjustment
     black_threshold = 130
@@ -114,8 +166,12 @@ if __name__ == "__main__":
     data = np.flip(data, axis=1)
 
     # Remove noise in the volume
-    #data[:, -10:, :] = 0  # Remove the noise at the top of volume
-    #data[:, :60, :] = 0  # Remove the noise at the bottom of volume
+    data[:, -10:, :] = 0  # Remove the noise at the top of volume
+    data[:, :60, :] = 0  # Remove the noise at the bottom of volume
+    data[-20:, :, :] = 0  # Remove the noise at side of volume
+    
+    data[:, 630:640, :] = 0  # Remove the noise at the middle of volume
+
 
     # Load keypoints and adjust for the volume shape
     with open(label_root, "r") as f:
@@ -126,20 +182,20 @@ if __name__ == "__main__":
     #vol_dict = trans.transform_keypoints(data, keypoints, volume_path='', config=config, augmentations=[])
     #keypoints = vol_dict[2]["keypoints"]
     #data = vol_dict[0].detach().cpu().numpy().squeeze()
-    vol_dict = trans.transform_dense_heatmap(data, keypoints, '', config=config, augmentations=None, cube=False)
-    keypoints = vol_dict['keypoints']
-    data = vol_dict['input'].detach().cpu().numpy().squeeze()
+    #vol_dict = trans.transform_dense_heatmap(data, keypoints, '', config=config, augmentations=None, cube=False)
+    #keypoints = vol_dict['keypoints']
+    #data = vol_dict['input'].detach().cpu().numpy().squeeze()
 
-    # Define scale factors based on your data properties
-    scaling_factors = (1, 1, 1) #(15.876 * 40, 13.481, 9.375)
+
+
     print('Vol_shape:', data.shape)
     # Visualize the volume with spherical keypoints in Napari
-    visualize_in_napari(data, keypoints=keypoints)
-    #visualize_in_napari(
-    #    data,
-    #    keypoints=keypoints,
-    #    scale_factors=scaling_factors,
-    #    sphere_radius=200,
-    #    black_threshold=black_threshold,
-    #    white_threshold=white_threshold
-    #)
+    # visualize_in_napari(data, keypoints=keypoints)
+    visualize_in_napari(
+       data,
+       keypoints=keypoints,
+       scale_factors=scaling_factors,
+       sphere_radius=200,
+       black_threshold=black_threshold,
+       white_threshold=white_threshold
+    )

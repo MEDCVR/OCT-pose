@@ -232,9 +232,9 @@ class TrainerMIP():
                                 f"train/loss": train_epoch_loss,
                                 f"val/loss": val_epoch_loss,
                                 f"val/pos_error_mm": d_err,
-                                f"val/rx_err": rx_err,
-                                f"val/ry_err": ry_err,
-                                f"val/rz_err": rz_err,
+                                f"val/rx_err_": rx_err,
+                                f"val/ry_err_": ry_err,
+                                f"val/rz_err_": rz_err,
                                 f"val/theta1_avg_error": a1_err,
                                 f"val/theta2_avg_error": a2_err,
                                 f"epoch": self.current_epoch
