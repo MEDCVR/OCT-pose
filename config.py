@@ -24,10 +24,10 @@ class MainConfig():
     # Set directory to save graphs and results in below
     output_dir: str = '/mnt/saved_models/output_dir' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = None # '/workspaces/pose/checkpoints/VoxelNeXtOCT/07-03-2025_04-06-20/VoxelNeXtOCT_140.pth'
+    load_checkpoint: str = '/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
     ### Testing filepaths
-    test_data_root = '' # Folder where test data is located
-    load_checkpoint_test = '' # File path model params for testing
+    test_data_root = '/workspaces/pose/Data/gripper-motion/data' # Folder where test data is located
+    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
@@ -36,7 +36,7 @@ class MainConfig():
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.ResNeXt3D
+    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges

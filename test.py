@@ -8,9 +8,10 @@ import torch
 from tqdm import tqdm
 import statistics
 from time import time
+from torch.utils.data import DataLoader
 
-def test(model, dataset, criterion, metrics_func):
-    print('Validating')
+def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
+    print('TESTING VOXELNEXT.....')
     model.eval()
 
     test_losses = []
@@ -26,46 +27,48 @@ def test(model, dataset, criterion, metrics_func):
 
     with torch.no_grad():
         start = time()
-        for i in range(num_samples):
-            data = dataset[i]
-        
-            input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to("cuda"), \
-                                             data["metrics_dict"], data['vol_shape']
-            volume_path = data['vol_path']
-            print('Volume path:', volume_path)
+        num_batches = int(len(dataset)/dataloader.batch_size)
+        with torch.no_grad():
+            for i, data in tqdm(enumerate(dataloader), total=num_batches):
             
-            # Ensure vol_shape is 2D by unsqueezing if necessary
-            if len(vol_shape.size()) == 1:  # Check if vol_shape is 1D
-                vol_shape = vol_shape.unsqueeze(0)  # Add a batch dimension
+                input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to("cuda"), \
+                                                data["metrics_dict"], data['vol_shape']
+                #volume_path = data['vol_path']
+                #print('Volume path:', volume_path)
                 
-            print('Input:', input)
-            # outputs = model(input)
-            outputs, pred_hm, pred_reg, target_hm, target_reg = model(input, vol_shape, target)
+                # Ensure vol_shape is 2D by unsqueezing if necessary
+                if len(vol_shape.size()) == 1:  # Check if vol_shape is 1D
+                    vol_shape = vol_shape.unsqueeze(0)  # Add a batch dimension
+                    
+                #print('Input:', input)
+                # outputs = model(input)
+                outputs, pred_hm, pred_reg, target_hm, target_reg = model(input, vol_shape, target.unsqueeze(0))
 
-            loss = criterion(outputs, target)
-            distances.append(loss.detach().item())
-            
-            if config.estimate_euler_angles == EulerEstimation.Off:
-                d_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
-                distances += d_err
-                wrist_angles += theta1_err
-                finger_angles += theta2_err
-            else:
-                d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
-                distances += d_err
-                rx += rx_err
-                ry += ry_err
-                rz += rz_err
-                wrist_angles += theta1_err
-                finger_angles += theta2_err
+                loss, hm_loss, reg_loss = criterion(pred_hm, pred_reg, target_hm, target_reg)
+                test_losses.append(loss.detach().item())
+                
+                if config.estimate_euler_angles == EulerEstimation.Off:
+                    d_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
+                else:
+                    d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    rx.append(rx_err)
+                    ry.append(ry_err)
+                    rz.append(rz_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
 
         stop = time()
     average_time = (stop - start)/num_samples    
 
     if config.estimate_euler_angles == EulerEstimation.Off:
-        return (test_losses, distances, wrist_angles, finger_angles), average_time
+        return {'loss': test_losses, 'distance error': distances, 'theta1 error': wrist_angles, ' theta2 error': finger_angles}, average_time
     else:
-        return (test_losses, distances, rx, ry, rz, wrist_angles, finger_angles), time_taken
+        return {'loss': test_losses, 'distance error': distances, 'rx error': rx, 
+                'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles}, average_time
 
 def get_var_name(var):
     for name, value in locals().items():
@@ -74,9 +77,9 @@ def get_var_name(var):
 
 def show_average_and_stdev(outputs):
 
-    for i in range(len(outputs)):
-        var = outputs[i]
-        name = get_var_name(var)
+    for key in outputs.keys():
+        var = outputs[key]
+        name = key
         print('----', name, '----')
         print('Mean:', sum(var)/len(var))
         print('Standard deviation:', statistics.stdev(var))
@@ -103,13 +106,14 @@ if __name__ == '__main__':
 
     test_set.transform = partial(transform_func, config=config, augmentations=None)
 
+    test_loader = DataLoader(test_set, batch_size=1, shuffle=False, num_workers=config.loader_num_workers, collate_fn=model_cfg['collate_func'])
     assert config.load_checkpoint_test is not None, "Please specify a path for model weights in config file"
     saved_model = torch.load(config.load_checkpoint_test)
     model.load_state_dict(saved_model['model_state_dict'])
     model.eval()
     model.to(config.device)
 
-    outputs, time_taken = test(model, test_set, criterion, metrics_func)
+    outputs, time_taken = test_voxelnext(model, test_loader, test_set, criterion, metrics_func)
 
     show_average_and_stdev(outputs)
     print('Average time taken per sample:', time_taken, 'seconds')
