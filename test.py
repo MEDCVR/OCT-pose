@@ -69,6 +69,58 @@ def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
     else:
         return {'loss': test_losses, 'distance error': distances, 'rx error': rx, 
                 'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles}, average_time
+    
+
+def test(model, dataloader, dataset, criterion, metrics_func):
+    print('TESTING VOXELNEXT.....')
+    model.eval()
+
+    test_losses = []
+    distances = []
+    rx = []
+    ry = []
+    rz = []
+    wrist_angles = []
+    finger_angles = []
+
+    num_samples = len(dataset)
+    print('num_samples:', num_samples)
+
+    with torch.no_grad():
+        start = time()
+        num_batches = int(len(dataset)/dataloader.batch_size)
+        with torch.no_grad():
+            for i, data in tqdm(enumerate(dataloader), total=num_batches):
+            
+                input, target, metrics_dict = data['input'], data['target'].to(config.device), data["metrics_dict"]
+                
+                outputs = model(input)
+
+                loss = criterion(outputs, target)
+                test_losses.append(loss.detach().item())
+                
+                if config.estimate_euler_angles == EulerEstimation.Off:
+                    d_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
+                else:
+                    d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    rx.append(rx_err)
+                    ry.append(ry_err)
+                    rz.append(rz_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
+
+        stop = time()
+    average_time = (stop - start)/num_samples    
+
+    if config.estimate_euler_angles == EulerEstimation.Off:
+        return {'loss': test_losses, 'distance error': distances, 'theta1 error': wrist_angles, ' theta2 error': finger_angles}, average_time
+    else:
+        return {'loss': test_losses, 'distance error': distances, 'rx error': rx, 
+                'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles}, average_time
 
 def get_var_name(var):
     for name, value in locals().items():
