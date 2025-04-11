@@ -333,6 +333,61 @@ def get_euler_keypoints(keypoints, boxes, distance):
 
     return keypoints_extra
 
+def distance_and_projection_point_to_plane(p, v1, v2):
+    """
+    Calculate both the distance of a point p to the plane spanned by v1 and v2
+    (assuming that the plane passes through the origin) and the projection of
+    that point onto the plane.
+
+    Parameters
+    ----------
+    p : array_like
+        3D coordinates of the point, e.g., [px, py, pz].
+    v1 : array_like
+        3D vector for the first direction of the plane.
+    v2 : array_like
+        3D vector for the second direction of the plane.
+
+    Returns
+    -------
+    distance : float
+        The distance from p to the plane spanned by v1 and v2.
+    p_proj : ndarray
+        A 3D NumPy array representing the projection of p onto the plane.
+    """
+
+    # Convert inputs to NumPy arrays
+    p = np.array(p, dtype=float)
+    v1 = np.array(v1, dtype=float)
+    v2 = np.array(v2, dtype=float)
+
+    # Compute the normal vector (n) to the plane
+    n = np.cross(v1, v2)
+
+    # Distance from p to plane
+    distance = abs(np.dot(p, n)) / np.linalg.norm(n)
+
+    # Projection of p onto the plane
+    # (subtract component of p in the direction of n)
+    p_proj = p - (np.dot(p, n) / np.dot(n, n)) * n
+
+    return distance, p_proj
+
+def check_if_bbox1_correct(keypoints, R):
+    """ Ensures bbox1 is rotated the right way"""
+    
+    e_x = R[:, 0] / np.linalg.norm(R[:, 0])
+    e_y = R[:, 1] / np.linalg.norm(R[:, 1])
+    e_z = R[:, 2] / np.linalg.norm(R[:, 2])
+
+    distance, p4_proj = distance_and_projection_point_to_plane(keypoints[4, :], e_x, e_y)
+
+    p_helper = p4_proj + e_y * (distance/2)
+    if np.linalg.norm(p_helper - keypoints[4, :]) < np.linalg.norm(p4_proj - keypoints[4, :]):
+        return R
+    else:
+        R_180 = euler_to_rotation_matrix(0, 0, 180)
+        return R_180 @ R
 
 def get_euler_keypoints2(keypoints, boxes):
     '''New euler keypoint setup'''
@@ -341,6 +396,7 @@ def get_euler_keypoints2(keypoints, boxes):
     bbox1 = boxes['bbox1']
     keypoints_extra = np.zeros((5, 3))
     R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
+    #R = check_if_bbox1_correct(keypoints, R)
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
     e_z = R[:, 2] / np.linalg.norm(R[:, 2])

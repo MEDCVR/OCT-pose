@@ -58,7 +58,7 @@ if __name__ == '__main__':
     
 
     root_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\plot-for-paper'
-    vol_name = '12.npy'
+    vol_name = '2.npy'
     model_weigth_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT\\VoxelNeXtOCT_8BatchCluster_134.pth'
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
 
