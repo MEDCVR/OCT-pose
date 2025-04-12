@@ -380,14 +380,18 @@ def check_if_bbox1_correct(keypoints, R):
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
     e_z = R[:, 2] / np.linalg.norm(R[:, 2])
 
-    distance, p4_proj = distance_and_projection_point_to_plane(keypoints[4, :], e_x, e_y)
+    distance, p4_proj = distance_and_projection_point_to_plane(keypoints[4, :], e_x, e_z)
 
     p_helper = p4_proj + e_y * (distance/2)
+    
+    extra = np.zeros((2, 3))
+    extra[0, :] = p4_proj
+    extra[1, :] = p_helper
     if np.linalg.norm(p_helper - keypoints[4, :]) < np.linalg.norm(p4_proj - keypoints[4, :]):
-        return R
+        return R, False, extra
     else:
         R_180 = euler_to_rotation_matrix(0, 0, 180)
-        return R_180 @ R
+        return R @ R_180, True, extra
 
 def get_euler_keypoints2(keypoints, boxes):
     '''New euler keypoint setup'''
@@ -396,7 +400,7 @@ def get_euler_keypoints2(keypoints, boxes):
     bbox1 = boxes['bbox1']
     keypoints_extra = np.zeros((5, 3))
     R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
-    #R = check_if_bbox1_correct(keypoints, R)
+    R, is_flipped, p4_proj = check_if_bbox1_correct(keypoints, R)
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
     e_z = R[:, 2] / np.linalg.norm(R[:, 2])
@@ -410,7 +414,7 @@ def get_euler_keypoints2(keypoints, boxes):
     keypoints_extra[3, :] = kp2 - e_x*(w) + e_z*(distance_z)
     keypoints_extra[4, :] = kp2 + e_y*(h) # helper keypoint
 
-    return keypoints_extra
+    return keypoints_extra, is_flipped, p4_proj
 
 
 ################## -------------------- Angle regression functions ----------------------- ##################

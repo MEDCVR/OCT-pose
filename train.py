@@ -239,4 +239,4 @@ if __name__ == '__main__':
         scheduler = None
     
     trainer = model_cfg['trainer'](config, model, optimizer, criterion, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
-    #trainer.train(train_loader, train_set, val_loader, val_set, model_cfg['savename'])
+    trainer.train(train_loader, train_set, val_loader, val_set, model_cfg['savename'])
