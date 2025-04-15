@@ -46,7 +46,7 @@ def preproc_vol(vol_path, label_path, device, downsample_factor=[0, 9, 9]):
         vol_shape_label = labels['volume_size']
         keypoints = np.array(labels['keypoints'])
 
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, _ = util.get_euler_keypoints2(keypoints, labels)
         
         keypoints = (np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label) * vol_shape_desired_np
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_desired_np, stepsize=0.5)

@@ -12,16 +12,17 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        euler_angles = np.array([rx, ry, rz])
+        orientation = R
+
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
         keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=0.5)
+        
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
@@ -53,8 +54,8 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
             "vol_dense" : volume, 
             "trans_pad": np.array([0, 0, 0]),
         }
-    if euler_angles is not None:
-        metrics_dict.update({'euler_angles' : euler_angles})
+    if orientation is not None:
+        metrics_dict.update({'orientation' : orientation})
 
     return {
         "input": tensor_field,
@@ -72,26 +73,24 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        #euler_kps = get_euler_keypoints(keypoints, labels, config.euler_kp_dist)
-        euler_angles = np.array([rx, ry, rz])
         
         if config.regress_rot:
+            rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
             R = util.euler_to_rotation_matrix(rx, ry, rz)
             rot = R[:, 1] / np.linalg.norm(R[:, 1]) # Chose e_y for regression
             ### Moves keypoints that are outside the field of view 
             keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, vol_shape_label, stepsize=1)
             keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_ds
         else:
-            euler_kps = util.get_euler_keypoints2(keypoints, labels)
+            euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
             keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_ds
             keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=0.5)
             keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_ds, stepsize=1)
-
-           
+        
+        orientation = R  
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
     
@@ -133,8 +132,8 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
                 "keypoints_vol" : keypoints,
                 "vox2mm_ratio" : vox2mm_ratio,
             }
-    if euler_angles is not None:
-        metrics_dict.update({'euler_angles' : euler_angles})
+    if orientation is not None:
+        metrics_dict.update({'orientation' : R})
     
     if config.regress_rot:
         # Re-normalize the rotation vector

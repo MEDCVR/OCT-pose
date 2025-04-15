@@ -23,17 +23,17 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        euler_angles = np.array([rx, ry, rz])
+        orientation = R
+
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=0.5)
+        
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
@@ -65,7 +65,7 @@ def transform_dense_heatmap(volume, labels, volume_path, config, augmentations=N
             'trans_pad' : np.array([0, 0, 0]),
             "vox2mm_ratio" : np.divide(config.size_mm, vol_shape_pre_pad),
             "sigma" : config.sigma,
-            "euler_angles": euler_angles
+            "orientation": orientation
             }
     }
 
@@ -77,16 +77,17 @@ def transform_dense_regression(volume, labels, volume_path, config, augmentation
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        euler_angles = np.array([rx, ry, rz])
+        orientation = R
+
         ### Moves keypoints that are outside the field of view 
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
-        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=0.5)
+        
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
@@ -115,6 +116,6 @@ def transform_dense_regression(volume, labels, volume_path, config, augmentation
             'trans_pad' : np.array([0, 0, 0]),
             "vox2mm_ratio" : config.size_mm,
             "sigma" : config.sigma,
-            "euler_angles": euler_angles
+            "orientation": orientation
             }
     }

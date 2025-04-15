@@ -596,8 +596,8 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
             #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
             ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
             
-            rx_gt, ry_gt, rz_gt = metrics_dict['euler_angles'][i]
-            R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
+            R_gt = metrics_dict['orientation'][i]
+            #R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
             ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
             rx_err += angle_between_direction_vecs(ex_gt, ex_est) 
             ry_err += angle_between_direction_vecs(ey_gt, ey_est) 
@@ -633,11 +633,15 @@ def calc_error_from_heatmap(output, metrics_dict, config):
         theta2_err_total += theta2_err
 
         if config.estimate_euler_angles:
-            rx_gt, ry_gt, rz_gt = calc_euler_extra_kps(keypoints_gt_mm[b, 2, :], keypoints_gt_mm[b, 3, :], keypoints_gt_mm[b, 6, :], keypoints_gt_mm[b, 7, :])
-            rx_est, ry_est, rz_est = calc_euler_extra_kps(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6, :], keypoints_est_mm[7, :])
-            rx_err += abs(rx_gt - rx_est)
-            ry_err += abs(ry_gt - ry_est)
-            rz_err += abs(rz_gt - rz_est)
+            #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
+            ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
+            
+            R_gt = metrics_dict['orientation'][b]
+            #R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
+            ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
+            rx_err += angle_between_direction_vecs(ex_gt, ex_est) 
+            ry_err += angle_between_direction_vecs(ey_gt, ey_est) 
+            rz_err += angle_between_direction_vecs(ez_gt, ez_est) 
 
     if config.estimate_euler_angles:
         return pos_err_total/batch_size, rx_err/batch_size, ry_err/batch_size, rz_err/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size

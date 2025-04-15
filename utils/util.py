@@ -417,7 +417,7 @@ def get_euler_keypoints2(keypoints, boxes):
     keypoints_extra[3, :] = kp2 - e_x*(w) + e_z*(distance_z)
     keypoints_extra[4, :] = kp2 + e_y*(h) # helper keypoint
 
-    return keypoints_extra
+    return keypoints_extra, R
 
 
 ################## -------------------- Angle regression functions ----------------------- ##################
