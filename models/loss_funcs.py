@@ -207,3 +207,10 @@ class FocalLossSparse(nn.Module):
         out = self.__sigmoid(out)
         return self.neg_loss(out, target, self.gamma)
     
+class MultiViewPoseLoss(nn.Module):
+    def __init__(self, beta=0.05):
+        super().__init__()
+        self.loss_fn = nn.SmoothL1Loss(beta=beta)
+
+    def forward(self, pred_pose, target_pose):
+        return self.loss_fn(pred_pose, target_pose)

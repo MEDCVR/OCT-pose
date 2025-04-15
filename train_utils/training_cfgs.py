@@ -16,6 +16,7 @@ from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 import models.loss_funcs as lf
+from models.loss_funcs import MultiViewPoseLoss
 
 
 __inception3d_cfg = {
@@ -113,19 +114,20 @@ if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
         'savename' : 'MIP'
     }
 
-    __multi_view_mip_cfg = {
-        'model' : EfficientNetB0Regression,
-        'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 100,
-                    'out_channels' : cfg.num_keypoints*3,
-                    'model_config' : mip_cfg},
-        'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : transform_MultiViewMIP,
-        'criterion' : torch.nn.MSELoss(),
-        'collate_func' : None,
-        'trainer' : TrainerMIP,
-        'savename' : 'MultiViewMIP'
-    }
+__multi_view_mip_cfg = {
+    'model' : EfficientNetB0Regression,
+    'model_type' : ModelType.MIP,
+    'kwargs' : {'in_channels' : 100,
+                'out_channels' : cfg.num_keypoints*3,
+                'model_config' : mip_cfg,
+                'num_views': 50},
+    'metrics_func' : metr.calc_errors_from_regr_kps,
+    'transform_func' : transform_MultiViewMIP,
+    'criterion' : MultiViewPoseLoss(beta=0.05),
+    'collate_func' : None,
+    'trainer' : TrainerMIP,
+    'savename' : 'MultiViewMIP'
+}
 
 __sparse_resnet_cfg = {}
 __adapted_voxelnext_cfg = {}
