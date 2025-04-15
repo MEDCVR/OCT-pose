@@ -46,9 +46,9 @@ def preproc_vol(vol_path, label_path, device, downsample_factor=[0, 9, 9]):
         vol_shape_label = labels['volume_size']
         keypoints = np.array(labels['keypoints'])
 
-        euler_kps, is_flipped, extra = util.get_euler_keypoints2(keypoints, labels)
-        if is_flipped: print('Flipped origin!')
-        keypoints = (np.concatenate((keypoints, euler_kps, extra), axis=0) / vol_shape_label) * vol_shape_desired_np
+        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        
+        keypoints = (np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label) * vol_shape_desired_np
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_desired_np, stepsize=0.5)
         keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_desired_np, stepsize=1)
 
@@ -57,7 +57,7 @@ def preproc_vol(vol_path, label_path, device, downsample_factor=[0, 9, 9]):
 
 if __name__ == '__main__':
     
-    root_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data\\July 25\\mirror+ofv\\3_preview.npy'
+    root_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data\\May 22\\occlusion\\4_artprev.npy'
     vol_name = '2.npy'
     fullsize_root = 'F:\\OCT Full size'
     model_weigth_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT\\VoxelNeXtOCT_8BatchCluster_134.pth'
@@ -72,8 +72,8 @@ if __name__ == '__main__':
     vol_name_preview = vol_name.replace('.npy', '_preview.npy')
     preview_path = root_path # os.path.join(root_path, vol_name_preview)
     fullsize_path = root_path.replace('C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data', fullsize_root)
-    fullsize_path = fullsize_path.replace('_preview.npy', '.npy')
-    label_path = root_path.replace('data', 'labels_all').replace('_preview.npy', '.json')
+    fullsize_path = fullsize_path.replace('_preview', '').replace('_artprev', '')
+    label_path = root_path.replace('data', 'labels_all').replace('_artprev', '').replace('_preview', '').replace('.npy', '.json')
 
     sp, keypoints_gt, vol_shape = preproc_vol(preview_path, label_path, device)
     keypoints_est = model(sp, vol_shape.to(device))

@@ -333,7 +333,7 @@ def get_euler_keypoints(keypoints, boxes, distance):
 
     return keypoints_extra
 
-def distance_and_projection_point_to_plane(p, v1, v2):
+def distance_and_projection_point_to_plane(p4, p2, n):
     """
     Calculate both the distance of a point p to the plane spanned by v1 and v2
     (assuming that the plane passes through the origin) and the projection of
@@ -356,42 +356,45 @@ def distance_and_projection_point_to_plane(p, v1, v2):
         A 3D NumPy array representing the projection of p onto the plane.
     """
 
-    # Convert inputs to NumPy arrays
-    p = np.array(p, dtype=float)
-    v1 = np.array(v1, dtype=float)
-    v2 = np.array(v2, dtype=float)
-
-    # Compute the normal vector (n) to the plane
-    n = np.cross(v1, v2)
+    n = n / np.linalg.norm(n)  # Normalize the normal vector
+    p = p4 - p2  # Translate the point to the origin of the plane
 
     # Distance from p to plane
     distance = abs(np.dot(p, n)) / np.linalg.norm(n)
 
     # Projection of p onto the plane
-    # (subtract component of p in the direction of n)
-    p_proj = p - (np.dot(p, n) / np.dot(n, n)) * n
+
+    p_proj1 = p4 + distance*n
+    p_proj2 = p4 - distance*n
+
+    if np.linalg.norm(p_proj1 - p2) < np.linalg.norm(p_proj2 - p2):
+        p_proj = p_proj1
+    else:
+        p_proj = p_proj2
 
     return distance, p_proj
 
 def check_if_bbox1_correct(keypoints, R):
     """ Ensures bbox1 is rotated the right way"""
-    
-    e_x = R[:, 0] / np.linalg.norm(R[:, 0])
+
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
-    e_z = R[:, 2] / np.linalg.norm(R[:, 2])
 
-    distance, p4_proj = distance_and_projection_point_to_plane(keypoints[4, :], e_x, e_z)
+    n = e_y / np.linalg.norm(e_y)  # Normalize the normal vector
+    p = keypoints[4, :] - keypoints[2, :]  # Translate the point to the origin of the plane
 
-    p_helper = p4_proj + e_y * (distance/2)
-    
-    extra = np.zeros((2, 3))
-    extra[0, :] = p4_proj
-    extra[1, :] = p_helper
-    if np.linalg.norm(p_helper - keypoints[4, :]) < np.linalg.norm(p4_proj - keypoints[4, :]):
-        return R, False, extra
+    # Distance from p to plane
+    distance = abs(np.dot(p, n)) / np.linalg.norm(n)
+
+    # Projection of p onto the plane
+
+    p_proj1 = keypoints[4, :] + distance*n
+    p_proj2 = keypoints[4, :] - distance*n
+
+    if np.linalg.norm(p_proj1 - keypoints[2, :]) > np.linalg.norm(p_proj2 - keypoints[2, :]):
+        return R, False, p_proj2
     else:
         R_180 = euler_to_rotation_matrix(0, 0, 180)
-        return R @ R_180, True, extra
+        return R @ R_180, True, p_proj1
 
 def get_euler_keypoints2(keypoints, boxes):
     '''New euler keypoint setup'''
@@ -400,7 +403,7 @@ def get_euler_keypoints2(keypoints, boxes):
     bbox1 = boxes['bbox1']
     keypoints_extra = np.zeros((5, 3))
     R = euler_to_rotation_matrix(bbox1['rx'], bbox1['ry'], bbox1['rz'])
-    R, is_flipped, p4_proj = check_if_bbox1_correct(keypoints, R)
+    R, _, _ = check_if_bbox1_correct(keypoints, R)
     e_x = R[:, 0] / np.linalg.norm(R[:, 0])
     e_y = R[:, 1] / np.linalg.norm(R[:, 1])
     e_z = R[:, 2] / np.linalg.norm(R[:, 2])
@@ -414,7 +417,7 @@ def get_euler_keypoints2(keypoints, boxes):
     keypoints_extra[3, :] = kp2 - e_x*(w) + e_z*(distance_z)
     keypoints_extra[4, :] = kp2 + e_y*(h) # helper keypoint
 
-    return keypoints_extra, is_flipped, p4_proj
+    return keypoints_extra
 
 
 ################## -------------------- Angle regression functions ----------------------- ##################

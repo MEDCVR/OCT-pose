@@ -83,13 +83,11 @@ def transform_voxelnext_spconv(volume, labels, volume_path, config, augmentation
             keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, vol_shape_label, stepsize=1)
             keypoints = np.concatenate((keypoints, rot[None, :]), axis=0) / vol_shape_label * vol_shape_ds
         else:
-            euler_kps, is_flipped = util.get_euler_keypoints2(keypoints, labels)
+            euler_kps = util.get_euler_keypoints2(keypoints, labels)
             keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_ds
             keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_ds, stepsize=0.5)
             keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_ds, stepsize=1)
 
-        if is_flipped:
-            print("FLIPPED ORIGIN FOR VOLUME: ", volume_path)
            
     else:
         keypoints = labels
