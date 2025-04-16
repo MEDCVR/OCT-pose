@@ -8,6 +8,7 @@ from config import main_cfg as cfg
 from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
 import lib.data_transforms as trans
+import lib.data_transforms_MIP as mip_trans
 import torch
 #import model_configs as net_cfg
 from config import voxelnext_cfg, sparse_cfg, dense_cfg, mip_cfg, mednext_cfg, resnext_cfg, inception_cfg
@@ -107,7 +108,7 @@ if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
                     'out_channels' : cfg.num_keypoints*3,
                     'model_config' : mip_cfg},
         'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : transform_StandardMIP,
+        'transform_func' : mip_trans.transform_StandardMIP,
         'criterion' : torch.nn.MSELoss(),
         'collate_func' : None,
         'trainer' : TrainerMIP,
@@ -122,7 +123,7 @@ __multi_view_mip_cfg = {
                 'model_config' : mip_cfg,
                 'num_views': 50},
     'metrics_func' : metr.calc_errors_from_regr_kps,
-    'transform_func' : transform_MultiViewMIP,
+    'transform_func' : mip_trans.transform_MultiViewMIP,
     'criterion' : MultiViewPoseLoss(beta=0.05),
     'collate_func' : None,
     'trainer' : TrainerMIP,

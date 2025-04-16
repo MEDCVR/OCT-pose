@@ -25,25 +25,25 @@ class TrainerMIP():
         # Training stages
         self.training_stages = [
             {
-                'epochs': 50,  # Initial frozen training
+                'epochs': 20,  # Initial frozen training
                 'lr': config.lr_initial,
                 'unfreeze_stages': 0,
                 'description': 'Initial training (frozen backbone)'
             },
             {
-                'epochs': 150,  # Stage 1: Unfreeze last few layers
+                'epochs': 50,  # Stage 1: Unfreeze last few layers
                 'lr': config.lr_finetune,
                 'unfreeze_stages': 3,
                 'description': 'Fine-tuning (last 3 stages)'
             },
             {
-                'epochs': 300,  # Stage 2: Unfreeze more layers
+                'epochs': 100,  # Stage 2: Unfreeze more layers
                 'lr': config.lr_finetune * 0.5,
                 'unfreeze_stages': 6,
                 'description': 'Fine-tuning (last 6 stages)'
             },
             {
-                'epochs': 500,  # Stage 3: Full fine-tuning
+                'epochs': 200,  # Stage 3: Full fine-tuning
                 'lr': config.lr_finetune * 0.1,
                 'unfreeze_stages': -1,  # All layers
                 'description': 'Full fine-tuning'
@@ -163,11 +163,24 @@ class TrainerMIP():
             self.net.unfreeze_stages(stage['unfreeze_stages'])
             
             # Optimizer with different learning rates
-            param_groups = [
-                {'params': self.net.input_layer.parameters(), 'lr': stage['lr'] * 10},
-                {'params': self.net.base.classifier.parameters(), 'lr': stage['lr'] * 5},
-                {'params': self.net.base.features[1:].parameters(), 'lr': stage['lr']}
-            ]
+            if hasattr(self.net, 'multi_view') and self.net.multi_view:
+                # For multi-view mode, use the relevant modules:
+                print("Using multi-view mode")
+                param_groups = [
+                    {'params': self.net.view_mapping.parameters(), 'lr': stage['lr'] * 10},
+                    {'params': self.net.reg_head.parameters(), 'lr': stage['lr'] * 5},
+                    {'params': self.net.feature_extractor.parameters(), 'lr': stage['lr']},
+                    {'params': self.net.fusion.parameters(), 'lr': stage['lr']},
+                    {'params': self.net.channel_attention.parameters(), 'lr': stage['lr']}
+                ]
+            else:
+                # Original single-view parameter groups
+                print("Using 3 channel view mode")
+                param_groups = [
+                    {'params': self.net.input_layer.parameters(), 'lr': stage['lr'] * 10},
+                    {'params': self.net.base.classifier.parameters(), 'lr': stage['lr'] * 5},
+                    {'params': self.net.base.features[1:].parameters(), 'lr': stage['lr']}
+    ]
             
             optimizer = torch.optim.AdamW(param_groups, weight_decay=self.config.weight_decay)
             
