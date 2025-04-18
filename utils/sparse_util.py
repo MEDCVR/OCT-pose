@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-import MinkowskiEngine as ME
+#import MinkowskiEngine as ME
 import spconv.pytorch as spconv
 import time
 

@@ -219,9 +219,7 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    if config.model == ModelZoo.SparseResNet:
-        vol_shape = sample['input'].C.max(dim=0).values
-    elif config.model == ModelZoo.AdaptedVoxelNeXt:
+    if config.model == ModelZoo.AdaptedVoxelNeXt or config.model == ModelZoo.SparseResNet:
         vol_shape = sample['input'].spatial_shape 
     else:
         vol_shape = sample['input'].shape

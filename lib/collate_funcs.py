@@ -1,6 +1,6 @@
 import torch
 from config import main_cfg as config
-import MinkowskiEngine as ME
+#import MinkowskiEngine as ME
 import spconv.pytorch as spconv
 
 
@@ -55,7 +55,7 @@ def spconv_collate_fn(batch):
     # Initialize the batch dictionary
     batch_dict = {}
     volume_size = batch[0]['vol_shape']
-
+    batch_size = len(batch)
     # Loop through all keys in the dictionary
     for key in batch[0]:
         if key == "input":
@@ -76,7 +76,7 @@ def spconv_collate_fn(batch):
                     features = torch.cat((features, item[key].features), dim=0).type(torch.float32)
 
                 cntr += 1
-            batch_dict[key] = spconv.SparseConvTensor(features, coords, volume_size, batch_size=config.batch_size)
+            batch_dict[key] = spconv.SparseConvTensor(features, coords, volume_size, batch_size=batch_size)
         else:
             # Default collation for all other keys
             batch_dict[key] = torch.utils.data.default_collate([item[key] for item in batch])
