@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-#import MinkowskiEngine as ME
+import MinkowskiEngine as ME
 import spconv.pytorch as spconv
 import time
 
@@ -34,17 +34,12 @@ def voxel_to_minkowksi(volume, device, threshold=0.5, add_batch_dim=False):
     return sp, coords_sp, coordinates.detach().cpu().numpy()
 
 
-def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, coord_scale=None):
+def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
 
     volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
     volume = nn.ReLU().to(device)(volume)
     # Get the indices of occupied voxels (non-zero entries)
     occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels
-
-    if coord_scale is not None:
-        occupied_indices = occupied_indices * coord_scale[None, :]
-        occupied_indices = torch.round(occupied_indices, decimals=0)
-        occupied_indices.to(torch.int64)
 
     # Concatenate batch indices and occupied voxel coordinates
     if add_batch_dim:

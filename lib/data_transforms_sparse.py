@@ -31,19 +31,11 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
         for augmentation in augmentations:
             volume, keypoints = augmentation(volume, keypoints)
 
-    if config.scale_coords:
-        ratio_big = vol_shape_orig * np.array([15.876, 9.375, 13.381]) 
-        vol_shape_desired = ratio_big / (ratio_big[2] / vol_shape_orig[2])
-        vol_shape_desired[0] = (1096 / config.downsample_factor[1]) * 15.876 / (ratio_big[2] / vol_shape_orig[2])
-        ratio_vol = torch.tensor(np.divide(vol_shape_desired, vol_shape_orig), dtype=torch.float32).to(config.device)
-    else:
-        ratio_vol = None
-
     # Downsample volume
     keypoints_norm = keypoints * np.divide(np.ones(3), vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, coord_scale=ratio_vol)
+    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
