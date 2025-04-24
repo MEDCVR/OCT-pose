@@ -71,6 +71,8 @@ if __name__ == '__main__':
                         help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
     parser.add_argument("--gaussian_radius", type=int, default=None,
                         help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
+    parser.add_argument("--scale_coords", type=bool, default=None,
+                        help="Optional: Override scale_coords parameter for VoxelNeXt models (default is False)")
     args = parser.parse_args()
 
     if args.model:
@@ -89,6 +91,10 @@ if __name__ == '__main__':
     if args.batch_size is not None:  # Use is not None because 0 is a valid value
         config = replace(config, batch_size=args.batch_size)
         print(f"Overriding config.batch_size to: {config.batch_size}")
+    
+    if args.scale_coords is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, scale_coords=args.scale_coords)
+        print(f"Overriding config.scale_coords to: {config.scale_coords}")
 
     # Handle downsample_factor override
     if args.downsample_factor:
@@ -219,12 +225,13 @@ if __name__ == '__main__':
     print('Device:', config.device)
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
-    if config.model == ModelZoo.AdaptedVoxelNeXt or config.model == ModelZoo.SparseResNet:
+    if config.model == ModelZoo.SparseResNet:
+        vol_shape = sample['input'].C.max(dim=0).values
+    elif config.model == ModelZoo.AdaptedVoxelNeXt:
         vol_shape = sample['input'].spatial_shape 
     else:
         vol_shape = sample['input'].shape
     print('Volume shape:', vol_shape)
-    
 
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
