@@ -73,6 +73,8 @@ if __name__ == '__main__':
                         help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
     parser.add_argument("--scale_coords", type=bool, default=None,
                         help="Optional: Override scale_coords parameter for VoxelNeXt models (default is False)")
+    parser.add_argument("--val_single_batch", type=bool, default=None,
+                        help="Optional: Override val_single_batch parameter for VoxelNeXt models (default is True)")
     args = parser.parse_args()
 
     if args.model:
@@ -95,6 +97,10 @@ if __name__ == '__main__':
     if args.scale_coords is not None:  # Use is not None because 0 is a valid value
         config = replace(config, scale_coords=args.scale_coords)
         print(f"Overriding config.scale_coords to: {config.scale_coords}")
+    
+    if args.scale_coords is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, val_single_batch=args.val_single_batch)
+        print(f"Overriding config.val_single_batch to: {config.val_single_batch}")
 
     # Handle downsample_factor override
     if args.downsample_factor:

@@ -17,7 +17,7 @@ class MainConfig():
     train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
     val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
-    save_checkpoint: bool = False # Set true to save model
+    save_checkpoint: bool = True # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
     checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
@@ -31,8 +31,8 @@ class MainConfig():
 
 
     ######-------- Wandb Config -------######  
-    wandb = False # Set true if you want to use wandb
-    project_name = 'VoxelNext-with-Motion-1Val'
+    wandb = True #Set true if you want to use wandb
+    project_name = 'Final_Results'
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
@@ -46,7 +46,7 @@ class MainConfig():
     #######------- Training Params -----##########
     learning_rate = 5e-5
     batch_size: int = 4
-    val_single_batch = True
+    val_single_batch: bool = True
     epochs_num = 201
     weight_decay = 0
     use_scheduler = True
@@ -67,9 +67,9 @@ class MainConfig():
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
     downsample_factor: list = field(default_factory=lambda: [0, 9, 9]) #[0, 5, 8] 
     slices28 = True
-    sigma = 4 # MedNeXt and V2V only!! 
+    sigma = 1.7 # MedNeXt and V2V only!! 
     sparse_threshold: float = 0.55 # Sparse models only
-    scale_coords = True # For sparse models only
+    scale_coords: bool = True # For sparse models only
 
     ######--------- Miscellaneous Configs ---------#############
     visualize = False
