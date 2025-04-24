@@ -46,6 +46,17 @@ def config_to_dict(config):
             
     return config_dict
 
+def str2bool(v):
+    if isinstance(v, bool):
+        return v
+    v = v.lower()
+    if v in ("yes", "true", "t", "1"):
+        return True
+    if v in ("no", "false", "f", "0"):
+        return False
+    raise argparse.ArgumentTypeError("Boolean value expected")
+
+
 if __name__ == '__main__':
     # Create a working copy of the configs
     config = main_cfg
@@ -71,10 +82,25 @@ if __name__ == '__main__':
                         help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
     parser.add_argument("--gaussian_radius", type=int, default=None,
                         help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
-    parser.add_argument("--scale_coords", type=bool, default=None,
-                        help="Optional: Override scale_coords parameter for VoxelNeXt models (default is False)")
-    parser.add_argument("--val_single_batch", type=bool, default=None,
-                        help="Optional: Override val_single_batch parameter for VoxelNeXt models (default is True)")
+    
+    parser.add_argument(
+        "--scale_coords",
+        type=str2bool,
+        nargs="?",
+        const=True,
+        default=None,
+        help="Override scale_coords (default: True)"
+    )
+    
+    parser.add_argument(
+        "--val_single_batch",
+        type=str2bool,
+        nargs="?",
+        const=True,
+        default=None,
+        help="Override val_single_batch (default: True)"
+    )
+    
     args = parser.parse_args()
 
     if args.model:
@@ -98,7 +124,7 @@ if __name__ == '__main__':
         config = replace(config, scale_coords=args.scale_coords)
         print(f"Overriding config.scale_coords to: {config.scale_coords}")
     
-    if args.scale_coords is not None:  # Use is not None because 0 is a valid value
+    if args.val_single_batch is not None:  # Use is not None because 0 is a valid value
         config = replace(config, val_single_batch=args.val_single_batch)
         print(f"Overriding config.val_single_batch to: {config.val_single_batch}")
 
@@ -186,7 +212,7 @@ if __name__ == '__main__':
     #                                      augmentations=None)
     
     # Visualize an example as sanity check
-    sample = train_set[550]
+    sample = train_set[100]
     if config.visualize:
         import utils.vis_util as vis
         if model_type == ModelType.Dense:
