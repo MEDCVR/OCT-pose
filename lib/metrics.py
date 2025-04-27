@@ -566,6 +566,60 @@ def calc_euler_kp_inference(keypoints):
 
     return rx, ry, rz
 
+def calc_errors_from_regr_mip(outputs, metrics_dict, config):
+    '''Calculate errors using keypoints'''
+    # Detach stuff to numpy
+    b = outputs.shape[0]
+    outputs = outputs.detach().cpu().numpy()
+    metrics_dict = detach_dict_to_numpy(metrics_dict)
+    keypoints_gt_mm = metrics_dict['keypoints_mm']
+    pos_err_total = 0
+    theta1_err_total = 0
+    theta2_err_total = 0
+
+    rx_err = 0
+    ry_err = 0
+    rz_err = 0
+
+    rot_err = 0
+    for i in range(b):
+        output_pose = outputs[i]
+        # Extract estimated values (assuming specific scaling/normalization)
+        # Example: Position might be normalized by volume size, angles might be scaled
+        pos_est_mm = output_pose[0:3] * config.size_mm
+        rx_est, ry_est, rz_est = output_pose[3:6] 
+        rx_est, ry_est, rz_est = rx_est * 180, ry_est * 90, rz_est * 180 
+        theta1_est = output_pose[6] * 90 # Might need scaling (e.g., * 90)
+        theta2_est = output_pose[7] * 90 # Might need scaling (e.g., * 90)
+
+        # Extract ground truth values (assuming metrics_dict structure is updated)
+        pos_gt_mm = metrics_dict['position_gt'][i]
+        rx_gt, ry_gt, rz_gt, theta1_gt, theta2_gt = metrics_dict['angles_gt'][i]
+        
+        # Calculate errors
+        pos_err = np.linalg.norm(pos_est_mm - pos_gt_mm)
+        # Note: Euler angle errors need careful handling (wrapping, normalization)
+        rx_err_i = abs(util.normalize_euler(rx_est, 0, 0)[0] - util.normalize_euler(rx_gt, 0, 0)[0]) 
+        ry_err_i = abs(util.normalize_euler(0, ry_est, 0)[1] - util.normalize_euler(0, ry_gt, 0)[1]) 
+        rz_err_i = abs(util.normalize_euler(0, 0, rz_est)[2] - util.normalize_euler(0, 0, rz_gt)[2]) 
+        theta1_err = abs(theta1_est - theta1_gt)
+        theta2_err = abs(theta2_est - theta2_gt)
+
+        # --- Accumulate errors ---
+        pos_err_total += pos_err
+        theta1_err_total += theta1_err
+        theta2_err_total += theta2_err
+
+        if config.estimate_euler_angles:
+            # Accumulate rotation errors
+            rx_err += rx_err_i
+            ry_err += ry_err_i
+            rz_err += rz_err_i
+
+    if config.estimate_euler_angles:
+        return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
+    else:
+        return pos_err_total/b, theta1_err_total/b, theta2_err_total/b
 
 def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     '''Calculate errors using keypoints'''

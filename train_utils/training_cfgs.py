@@ -97,23 +97,20 @@ __resnet_cfg = {
     'savename' : 'Dense ResNet'
 }
 
-__mip_cfg = {}
-__multi_view_mip_cfg = {}
-if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
-    from lib.data_transforms_MIP import transform_MultiViewMIP, transform_StandardMIP
-    __mip_cfg = {
-        'model' : EfficientNetB0Regression,
-        'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 3,
-                    'out_channels' : cfg.num_keypoints*3,
-                    'model_config' : mip_cfg},
-        'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : mip_trans.transform_StandardMIP,
-        'criterion' : torch.nn.MSELoss(),
-        'collate_func' : None,
-        'trainer' : TrainerMIP,
-        'savename' : 'MIP'
-    }
+
+__mip_cfg = {
+    'model' : EfficientNetB0Regression,
+    'model_type' : ModelType.MIP,
+    'kwargs' : {'in_channels' : 3,
+                'out_channels' : 8,
+                'model_config' : mip_cfg},
+    'metrics_func' : metr.calc_errors_from_regr_mip,
+    'transform_func' : mip_trans.transform_StandardMIP,
+    'criterion' : torch.nn.MSELoss(),
+    'collate_func' : None,
+    'trainer' : TrainerMIP,
+    'savename' : 'MIP'
+}
 
 __multi_view_mip_cfg = {
     'model' : EfficientNetB0Regression,

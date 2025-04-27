@@ -10,7 +10,7 @@ from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
 from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 #import pointcloud.pcloud_util as pc_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
-from utils.util import ensure_keypoints_within_OCT_vol
+from utils.util import ensure_keypoints_within_OCT_vol, rotation_matrix_to_euler
 from utils.preprocessing import adjust_black_white_levels
 from scipy.ndimage import zoom
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints, get_euler_keypoints
@@ -365,16 +365,15 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        euler_angles = np.array([rx, ry, rz])
-        ### Moves keypoints that are outside the field of view 
+        orientation = R
+
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
         keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
@@ -387,19 +386,28 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     keypoints_vox = keypoints * ratio[None, :] 
 
     keypoints_norm = keypoints_vox / final_vol_shape
-    
+    rx, ry, rz = rotation_matrix_to_euler(R)
+    position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position  
+    target[3] = rx / 180.0
+    target[4] = ry / 90.0
+    target[5] = rz / 180.0
+    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+
     return {
         'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
-        'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
         'vol_path' : volume_path,
         'metrics_dict' : {
             'keypoints_vox' : keypoints_vox,
             'keypoints_mm' : keypoints_norm * config.size_mm,
             'vol_path' : volume_path,
-            'trans_pad' : np.array([0, 0, 0]),
             "vox2mm_ratio" : config.size_mm,
-            "sigma" : config.sigma,
-            "euler_angles": euler_angles
+            "orientation": orientation,
+            "position_gt": position * config.size_mm,
+            "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
             }
     }
 
