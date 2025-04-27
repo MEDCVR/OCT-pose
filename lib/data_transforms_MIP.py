@@ -333,10 +333,8 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
 
     volume_orig = volume.copy()
 
-    if config.is_data_real:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
-        volume[:, :, :100//config.downsample_factor[2]] = 0 # Remove the noise at the top of volume
-    
+    volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
+
     # MIP TRANSFORMS HERE
     mip_top_view = np.max(volume, axis=0)  # Shape will be (1152, 1936)
     # Side view MIP (YZ plane, projection along X-axis)
