@@ -16,7 +16,7 @@ from dataclasses import asdict, replace
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
-from utils.visualize_mip import visualize_channels, visualize_mip_views
+from utils.visualize_mip import visualize_multi_mip_views, visualize_mip_views
 import argparse
 from config_utils import ModelZoo
 
@@ -212,7 +212,7 @@ if __name__ == '__main__':
     #                                      augmentations=None)
     
     # Visualize an example as sanity check
-    sample = train_set[100]
+    sample = train_set[2]
     if config.visualize:
         import utils.vis_util as vis
         if model_type == ModelType.Dense:
@@ -227,7 +227,12 @@ if __name__ == '__main__':
             visualize_in_napari(volume_data=volume*255, keypoints=keypoints, scale_factors=scale_factor)
         elif model_type == ModelType.MIP:
             image_stack = sample['input']
+            print('Image stack shape:', image_stack.shape)
             visualize_mip_views(image_stack)
+        elif model_type == ModelType.MultiViewMIP:
+            image_stack = sample['input']
+            print('Image stack shape:', image_stack.shape)
+            visualize_multi_mip_views(image_stack)
 
         print('Visualized volume path:', sample['vol_path'])
 

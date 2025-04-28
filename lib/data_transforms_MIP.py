@@ -418,10 +418,7 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
 
     volume_orig = volume.copy()
 
-
-    if config.is_data_real:
-        volume = volume[:, ::config.downsample_factor[1], ::config.downsample_factor[2]]
-        volume[:, :, :100//config.downsample_factor[2]] = 0 # Remove the noise at the top of volume
+    volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
     
     volume = adjust_black_white_levels_numpy(volume * 255, black_threshold=130, white_threshold=160)
     # Ensure volume is contiguous and in the correct orientation
@@ -430,7 +427,7 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     #print(volume.shape)
     oct_volume = volume.copy()  # Make a copy to ensure no negative strides
     #print("oct volume max: ", oct_volume.max())
-    scaling = (15.876 * 40, 13.481 * config.downsample_factor[1], 9.375 * config.downsample_factor[2])
+    scaling = (15.876 * 39, 13.481 * config.downsample_factor[1], 9.375 * config.downsample_factor[2])
     image_size = (128, 128)
     focal_length = 128.0
     principal_point = (image_size[1] / 2, image_size[0] / 2)
@@ -438,7 +435,6 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     box_min = np.array([-(oct_volume.shape[0]/2)*scaling[0], -(oct_volume.shape[1]/2)*scaling[1], -(oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
     box_max = np.array([(oct_volume.shape[0]/2)*scaling[0], (oct_volume.shape[1]/2)*scaling[1], (oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
 
-    # Define different viewpoints (50)
     num_views = 100
 
     num_views_pitch = 10  # Adjust for desired density in pitch
@@ -494,20 +490,19 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     # Retrieve the MIP images from the GPU
     all_mip_images = all_mip_images_gpu.copy_to_host()
 
-        # If we use additional keypoints to get the euler angles, calculate these here
+    # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
         keypoints = labels['keypoints']
         vol_shape_label = labels['vol_shape_label']
-        euler_kps = util.get_euler_keypoints2(keypoints, labels)
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
         keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
-        rx, ry, rz = labels['bbox1']['rx'], labels['bbox1']['ry'], labels['bbox1']['rz']
-        euler_angles = np.array([rx, ry, rz])
-        ### Moves keypoints that are outside the field of view 
+        orientation = R
+
         keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
         keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
     else:
         keypoints = labels
-        euler_angles = None # We won't need GT euler angles in this case
+        orientation = None # We won't need GT euler angles in this case
         ### Moves keypoints that are outside the field of view 
         keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
 
@@ -520,18 +515,27 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     keypoints_vox = keypoints * ratio[None, :] 
 
     keypoints_norm = keypoints_vox / final_vol_shape
-    
+    rx, ry, rz = rotation_matrix_to_euler(R)
+    position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+    target = np.zeros(8, dtype=np.float64)
+    target[:3] = position  
+    target[3] = rx / 180.0
+    target[4] = ry / 90.0
+    target[5] = rz / 180.0
+    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+
     return {
         'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
-        'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+        'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
         'vol_path' : volume_path,
         'metrics_dict' : {
             'keypoints_vox' : keypoints_vox,
             'keypoints_mm' : keypoints_norm * config.size_mm,
             'vol_path' : volume_path,
-            'trans_pad' : np.array([0, 0, 0]),
             "vox2mm_ratio" : config.size_mm,
-            "sigma" : config.sigma,
-            "euler_angles": euler_angles
+            "orientation": orientation,
+            "position_gt": position * config.size_mm,
+            "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
             }
     }
