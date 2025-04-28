@@ -3,7 +3,7 @@ from models.dense_models.resnext3d import ResNeXt3D, ResNeXtConfig
 from models.dense_models.mednextv1.MedNeXtV1 import create_mednext_v1
 from models.dense_models.v2v import V2VModel
 import models.dense_models.resnet as dense_resnet
-from models.mip.efficientnetB0 import EfficientNetB0Regression
+from models.mip.efficientnetB0 import MultiViewPoseNet
 from config import main_cfg as cfg
 from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
@@ -99,12 +99,12 @@ __resnet_cfg = {
 
 
 __mip_cfg = {
-    'model' : EfficientNetB0Regression,
+    'model' : MultiViewPoseNet,
     'model_type' : ModelType.MIP,
     'kwargs' : {'in_channels' : 3,
-                'out_channels' : 8,
+                'out_channels' : 8 if cfg.mip_regression else cfg.num_keypoints*3,
                 'model_config' : mip_cfg},
-    'metrics_func' : metr.calc_errors_from_regr_mip,
+    'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
     'transform_func' : mip_trans.transform_StandardMIP,
     'criterion' : torch.nn.MSELoss(),
     'collate_func' : None,
@@ -113,15 +113,14 @@ __mip_cfg = {
 }
 
 __multi_view_mip_cfg = {
-    'model' : EfficientNetB0Regression,
+    'model' : MultiViewPoseNet,
     'model_type' : ModelType.MIP,
-    'kwargs' : {'in_channels' : 100,
-                'out_channels' : 8,
-                'model_config' : mip_cfg,
-                'num_views': 50},
-    'metrics_func' : metr.calc_errors_from_regr_mip,
+    'kwargs' : {'in_channels' : cfg.num_views,
+                'out_channels' : 8 if cfg.mip_regression else cfg.num_keypoints*3,
+                'model_config' : mip_cfg},
+    'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
     'transform_func' : mip_trans.transform_MultiViewMIP,
-    'criterion' : MultiViewPoseLoss(beta=0.05),
+    'criterion' : torch.nn.MSELoss(),
     'collate_func' : None,
     'trainer' : TrainerMIP,
     'savename' : 'MultiViewMIP'

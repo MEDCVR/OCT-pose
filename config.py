@@ -26,9 +26,13 @@ class MainConfig():
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
     ### Testing filepaths
-    test_data_root = '/workspaces/pose/Data/gripper-motion/data' # Folder where test data is located
-    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth' # File path model params for testing
-
+    test_data_root = '/mnt/test_data' # Folder where test data is located
+    # load_checkpoint_test = '/mnt/saved_models/test_models/ResNeXt_175.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/V2VPoseNet_69.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/Inception3D_96.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/MedNeXt_35.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/DenseResNet_184.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
 
     ######-------- Wandb Config -------######  
     wandb = True #Set true if you want to use wandb
@@ -45,7 +49,7 @@ class MainConfig():
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size: int = 4
+    batch_size: int = 16
     val_single_batch: bool = True
     epochs_num = 201
     weight_decay = 0
@@ -54,8 +58,9 @@ class MainConfig():
     scheduler_gamma = 0.2
 
     # For MIP ONLY
-    lr_initial = 1e-4
-    lr_finetune = 1e-5
+    mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
+    num_views: int = 36 # Number of MIP views. Square root should be integer.
+    image_size: int = 256 # Image size for MIP views (square).
 
     ######-------- Dataset Configs ------########
     val_split: float = 0.1

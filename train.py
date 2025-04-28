@@ -19,6 +19,7 @@ from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 from utils.visualize_mip import visualize_multi_mip_views, visualize_mip_views
 import argparse
 from config_utils import ModelZoo
+import lib.metrics as metr # Ensure metr is imported
 
 def config_to_dict(config):
     """Convert config to a dictionary that wandb can handle"""
@@ -82,6 +83,10 @@ if __name__ == '__main__':
                         help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
     parser.add_argument("--gaussian_radius", type=int, default=None,
                         help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
+    parser.add_argument("--num_views", type=int, default=None,
+                        help="Optional: Override num_views parameter for Multi-View MIP models (default is 4)")
+    parser.add_argument("--image_size", type=int, default=None,
+                        help="Optional: Override image_size parameter for Multi-View MIP models (default is 128)")
     
     parser.add_argument(
         "--scale_coords",
@@ -99,6 +104,15 @@ if __name__ == '__main__':
         const=True,
         default=None,
         help="Override val_single_batch (default: True)"
+    )
+    
+    parser.add_argument(
+        "--mip_regression",
+        type=str2bool,
+        nargs="?",
+        const=True,
+        default=None,
+        help="Override mip_regression (default: False)"
     )
     
     args = parser.parse_args()
@@ -128,6 +142,18 @@ if __name__ == '__main__':
         config = replace(config, val_single_batch=args.val_single_batch)
         print(f"Overriding config.val_single_batch to: {config.val_single_batch}")
 
+    if args.image_size is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, image_size=args.image_size)
+        print(f"Overriding config.image_size to: {config.image_size}")
+    
+    if args.num_views is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, num_views=args.num_views)
+        print(f"Overriding config.num_views to: {config.num_views}")
+    
+    if args.mip_regression is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, mip_regression=args.mip_regression)
+        print(f"Overriding config.mip_regression to: {config.mip_regression}")
+    
     # Handle downsample_factor override
     if args.downsample_factor:
         try:
@@ -159,8 +185,20 @@ if __name__ == '__main__':
         
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
+    
+    # Update model kwargs AND metrics_func based on potentially overridden config values
+    if config.model == ModelZoo.MultiViewMIP or config.model == ModelZoo.MIP:
+        model_cfg['kwargs']['in_channels'] = config.num_views
+        # Update out_channels based on mip_regression override
+        model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
+        # Update metrics_func based on mip_regression override
+        model_cfg['metrics_func'] = metr.calc_errors_from_regr_mip if config.mip_regression else metr.calc_errors_from_regr_kps
+        print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['in_channels']}, out_channels={model_cfg['kwargs']['out_channels']}")
+        print(f"Updated MIP metrics_func based on mip_regression={config.mip_regression}")
+
+
     transform_func = model_cfg['transform_func']
-    metrics_func = model_cfg['metrics_func']
+    metrics_func = model_cfg['metrics_func'] # This will now use the potentially updated function
     collate_func = model_cfg['collate_func']
     model = model_cfg['model'](**model_cfg['kwargs'])
     model_name = model_cfg['savename']

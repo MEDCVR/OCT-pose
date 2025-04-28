@@ -384,30 +384,45 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     keypoints_vox = keypoints * ratio[None, :] 
 
     keypoints_norm = keypoints_vox / final_vol_shape
-    rx, ry, rz = rotation_matrix_to_euler(R)
-    position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position  
-    target[3] = rx / 180.0
-    target[4] = ry / 90.0
-    target[5] = rz / 180.0
-    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+    
+    if config.mip_regression:
+        rx, ry, rz = rotation_matrix_to_euler(R)
+        position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+        target = np.zeros(8, dtype=np.float64)
+        target[:3] = position  
+        target[3] = rx / 180.0
+        target[4] = ry / 90.0
+        target[5] = rz / 180.0
+        target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+        target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
 
-    return {
-        'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
-        'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
-        'vol_path' : volume_path,
-        'metrics_dict' : {
-            'keypoints_vox' : keypoints_vox,
-            'keypoints_mm' : keypoints_norm * config.size_mm,
+        return {
+            'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
             'vol_path' : volume_path,
-            "vox2mm_ratio" : config.size_mm,
-            "orientation": orientation,
-            "position_gt": position * config.size_mm,
-            "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
-            }
-    }
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation,
+                "position_gt": position * config.size_mm,
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                }
+        }
+    else:
+        return {
+            'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation
+                }
+        }
 
 
 def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=None):
@@ -428,20 +443,19 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     oct_volume = volume.copy()  # Make a copy to ensure no negative strides
     #print("oct volume max: ", oct_volume.max())
     scaling = (15.876 * 39, 13.481 * config.downsample_factor[1], 9.375 * config.downsample_factor[2])
-    image_size = (128, 128)
-    focal_length = 128.0
+    image_size = (config.image_size, config.image_size)  # (height, width)
+    focal_length = config.image_size
     principal_point = (image_size[1] / 2, image_size[0] / 2)
     camera_position = np.array([0.0, 0.0, -40000.0], dtype=np.float64)
     box_min = np.array([-(oct_volume.shape[0]/2)*scaling[0], -(oct_volume.shape[1]/2)*scaling[1], -(oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
     box_max = np.array([(oct_volume.shape[0]/2)*scaling[0], (oct_volume.shape[1]/2)*scaling[1], (oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
 
-    num_views = 100
-
-    num_views_pitch = 10  # Adjust for desired density in pitch
-    num_views_yaw = 10   # Adjust for desired density in yaw
+    num_views = config.num_views
+    num_views_pitch = round(math.sqrt(config.num_views))  # Adjust for desired density in pitch
+    num_views_yaw = round(math.sqrt(config.num_views))    # Adjust for desired density in yaw
+    
     # Viewpoints generator
     viewpoints = generate_hemisphere_viewpoints(num_views_pitch, num_views_yaw)
-
 
     R_matrices = []
     camera_positions = []
@@ -515,27 +529,45 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     keypoints_vox = keypoints * ratio[None, :] 
 
     keypoints_norm = keypoints_vox / final_vol_shape
-    rx, ry, rz = rotation_matrix_to_euler(R)
-    position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position  
-    target[3] = rx / 180.0
-    target[4] = ry / 90.0
-    target[5] = rz / 180.0
-    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+    
+    if config.mip_regression:
+        rx, ry, rz = rotation_matrix_to_euler(R)
+        position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+        target = np.zeros(8, dtype=np.float64)
+        target[:3] = position  
+        target[3] = rx / 180.0
+        target[4] = ry / 90.0
+        target[5] = rz / 180.0
+        target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+        target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
 
-    return {
-        'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
-        'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
-        'vol_path' : volume_path,
-        'metrics_dict' : {
-            'keypoints_vox' : keypoints_vox,
-            'keypoints_mm' : keypoints_norm * config.size_mm,
+        return {
+            'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
             'vol_path' : volume_path,
-            "vox2mm_ratio" : config.size_mm,
-            "orientation": orientation,
-            "position_gt": position * config.size_mm,
-            "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
-            }
-    }
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation,
+                "position_gt": position * config.size_mm,
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                }
+        }
+
+    else:
+        return {
+            'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                'trans_pad' : np.array([0, 0, 0]),
+                "vox2mm_ratio" : config.size_mm,
+                "sigma" : config.sigma,
+                "orientation": orientation
+                }   
+        }
