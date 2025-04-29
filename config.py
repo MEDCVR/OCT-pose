@@ -40,7 +40,7 @@ class MainConfig():
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.SparseResNet
+    model: ModelZoo = ModelZoo.MultiViewMIP
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -48,10 +48,10 @@ class MainConfig():
     norm_fn = "Batch norm"
 
     #######------- Training Params -----##########
-    learning_rate = 5e-5
+    learning_rate = 3e-5
     batch_size: int = 16
     val_single_batch: bool = True
-    epochs_num = 201
+    epochs_num = 200
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
@@ -60,8 +60,14 @@ class MainConfig():
     # For MIP ONLY
     mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
     num_views: int = 36 # Number of MIP views. Square root should be integer.
-    image_size: int = 256 # Image size for MIP views (square).
+    image_size: int = 128 # Image size for MIP views (square).
+    k_select: int = 9 # Number of nearest neighbors to select for MIP
+    use_mip_scheduler: bool = True # Set True to use scheduler for MIP
+    backbone = [3, 4, 6, 3]
+    dropout_rate: float = 0.1
+    mip_loss_fn: int = 0 # 0: loss_keypoints, 1: GripperPoseLoss
 
+    
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
     is_data_real = True
