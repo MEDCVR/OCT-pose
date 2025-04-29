@@ -87,7 +87,8 @@ if __name__ == '__main__':
                         help="Optional: Override num_views parameter for Multi-View MIP models (default is 4)")
     parser.add_argument("--image_size", type=int, default=None,
                         help="Optional: Override image_size parameter for Multi-View MIP models (default is 128)")
-    
+    parser.add_argument("--k_select", type=int, default=None,
+                        help="Optional: Override k_select parameter for Multi-View MIP models (default is 8)")
     parser.add_argument(
         "--scale_coords",
         type=str2bool,
@@ -154,6 +155,9 @@ if __name__ == '__main__':
         config = replace(config, mip_regression=args.mip_regression)
         print(f"Overriding config.mip_regression to: {config.mip_regression}")
     
+    if args.k_select is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, k_select=args.k_select)
+        print(f"Overriding config.k_select to: {config.k_select}")
     # Handle downsample_factor override
     if args.downsample_factor:
         try:
@@ -188,12 +192,12 @@ if __name__ == '__main__':
     
     # Update model kwargs AND metrics_func based on potentially overridden config values
     if config.model == ModelZoo.MultiViewMIP or config.model == ModelZoo.MIP:
-        model_cfg['kwargs']['in_channels'] = config.num_views
+        model_cfg['kwargs']['num_views'] = config.num_views
         # Update out_channels based on mip_regression override
         model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
         # Update metrics_func based on mip_regression override
         model_cfg['metrics_func'] = metr.calc_errors_from_regr_mip if config.mip_regression else metr.calc_errors_from_regr_kps
-        print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['in_channels']}, out_channels={model_cfg['kwargs']['out_channels']}")
+        print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['num_views']}, out_channels={model_cfg['kwargs']['out_channels']}")
         print(f"Updated MIP metrics_func based on mip_regression={config.mip_regression}")
 
 
@@ -263,11 +267,11 @@ if __name__ == '__main__':
             scale_factor = np.multiply(np.array([15.876 * 39, 13.481, 9.375]), volume.shape)
             #vis.visualize_volume(volume.detach().cpu().numpy(), keypoints)
             visualize_in_napari(volume_data=volume*255, keypoints=keypoints, scale_factors=scale_factor)
-        elif model_type == ModelType.MIP:
+        elif model_name == "MIP":
             image_stack = sample['input']
             print('Image stack shape:', image_stack.shape)
             visualize_mip_views(image_stack)
-        elif model_type == ModelType.MultiViewMIP:
+        elif model_name == "MultiViewMIP":
             image_stack = sample['input']
             print('Image stack shape:', image_stack.shape)
             visualize_multi_mip_views(image_stack)
@@ -318,5 +322,15 @@ if __name__ == '__main__':
     else:
         scheduler = None
     
+    if config.use_mip_scheduler and (config.model == ModelZoo.MIP or config.model == ModelZoo.MultiViewMIP):
+        print('Using MIP scheduler')
+        optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
+        scheduler  = torch.optim.lr_scheduler.OneCycleLR(
+                optimizer, max_lr=3e-4,
+                steps_per_epoch=len(train_loader),
+                epochs=config.epochs_num, pct_start=0.1)
+
+        #scheduler = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.95)
+
     trainer = model_cfg['trainer'](config, model, optimizer, criterion, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
     trainer.train(train_loader, train_set, val_loader, val_set, model_cfg['savename'])

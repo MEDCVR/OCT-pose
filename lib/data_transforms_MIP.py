@@ -358,6 +358,7 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     mip_stack = mip_stack.astype(np.float32)
     mip_stack = np.transpose(mip_stack, (2, 0, 1))
     mip_stack = adjust_black_white_levels(mip_stack, black_threshold=130/255, white_threshold=180/255)
+    mip_stack = (mip_stack - np.min(mip_stack)) / (np.max(mip_stack) - np.min(mip_stack))
 
     # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
@@ -407,7 +408,8 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
                 "vox2mm_ratio" : config.size_mm,
                 "orientation": orientation,
                 "position_gt": position * config.size_mm,
-                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2]),
+                'trans_pad' : np.array([0, 0, 0]),
                 }
         }
     else:
@@ -420,7 +422,8 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
                 'keypoints_mm' : keypoints_norm * config.size_mm,
                 'vol_path' : volume_path,
                 "vox2mm_ratio" : config.size_mm,
-                "orientation": orientation
+                "orientation": orientation,
+                'trans_pad' : np.array([0, 0, 0]),
                 }
         }
 
@@ -444,7 +447,7 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     #print("oct volume max: ", oct_volume.max())
     scaling = (15.876 * 39, 13.481 * config.downsample_factor[1], 9.375 * config.downsample_factor[2])
     image_size = (config.image_size, config.image_size)  # (height, width)
-    focal_length = config.image_size
+    focal_length = float(config.image_size*1.5)
     principal_point = (image_size[1] / 2, image_size[0] / 2)
     camera_position = np.array([0.0, 0.0, -40000.0], dtype=np.float64)
     box_min = np.array([-(oct_volume.shape[0]/2)*scaling[0], -(oct_volume.shape[1]/2)*scaling[1], -(oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
@@ -503,6 +506,7 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     
     # Retrieve the MIP images from the GPU
     all_mip_images = all_mip_images_gpu.copy_to_host()
+    all_mip_images = (all_mip_images - np.min(all_mip_images)) / (np.max(all_mip_images) - np.min(all_mip_images))
 
     # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
@@ -552,7 +556,8 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
                 "vox2mm_ratio" : config.size_mm,
                 "orientation": orientation,
                 "position_gt": position * config.size_mm,
-                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2]),
+                'trans_pad' : np.array([0, 0, 0]),
                 }
         }
 
@@ -568,6 +573,7 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
                 'trans_pad' : np.array([0, 0, 0]),
                 "vox2mm_ratio" : config.size_mm,
                 "sigma" : config.sigma,
-                "orientation": orientation
+                "orientation": orientation,
+                'trans_pad' : np.array([0, 0, 0]),
                 }   
         }

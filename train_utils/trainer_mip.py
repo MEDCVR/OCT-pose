@@ -46,6 +46,11 @@ class TrainerMIP():
             outputs = model(inputs)
             loss = criterion(outputs, targets)
             loss.backward()
+            
+            # --- Apply Gradient Clipping ---
+            # Clips the norm of the overall gradient across all parameters
+            # torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
+            
             optimizer.step()
 
             train_running_loss += loss.detach().item()

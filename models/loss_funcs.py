@@ -214,3 +214,47 @@ class MultiViewPoseLoss(nn.Module):
 
     def forward(self, pred_pose, target_pose):
         return self.loss_fn(pred_pose, target_pose)
+
+# ──────────────────────────────────────────────────────────────
+# 1. Loss helper
+#    (handles both key-point regression and direct 8-vector pose)
+# ──────────────────────────────────────────────────────────────
+import torch.nn.functional as F
+import torch
+
+def loss_keypoints(pred, tgt,
+                   beta_xyz: float = 0.05,
+                   vis_mask: torch.Tensor | None = None):
+    """
+    pred, tgt : [B, 3K]
+
+    Parameters
+    ----------
+    vis_mask : optional boolean tensor [B, K]
+        If provided, only visible key-points contribute.
+    """
+    if vis_mask is not None:
+        B, _ = pred.shape
+        K    = vis_mask.shape[1]
+        vis_mask = vis_mask.unsqueeze(-1).expand(-1, -1, 3)   # [B, K, 3]
+        pred = pred.view(B, K, 3)  [vis_mask].view(-1, 3)
+        tgt  = tgt .view(B, K, 3)  [vis_mask].view(-1, 3)
+    return F.smooth_l1_loss(pred, tgt, beta=beta_xyz)
+
+
+def loss_pose_vector(pred, tgt,
+                     beta_pos: float = 0.05,
+                     beta_rot: float = 0.05,
+                     lambda_rot: float = 10.0):
+    """
+    pred, tgt : [B, 8]  →  (x,y,z,  qx,qy,qz,qw,  gripper)
+
+    Returns
+    -------
+    scalar loss  =  pos + λ·rot + grip
+    """
+    pos = F.smooth_l1_loss(pred[:, :3],  tgt[:, :3],  beta=beta_pos)
+    rot = F.smooth_l1_loss(pred[:, 3:7], tgt[:, 3:7], beta=beta_rot)
+    gri = F.smooth_l1_loss(pred[:, 7:],  tgt[:, 7:],  beta=beta_pos)
+    return pos + lambda_rot * rot + gri
+
