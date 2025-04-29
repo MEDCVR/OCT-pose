@@ -1,10 +1,3 @@
-"""
-Selective Multi-View PoseNet
-  – uses your exact kwargs interface
-  – dropout comes from model_cfg
-  – dilated backbone + soft-argmax (any H×W)
-"""
-
 import torch, torch.nn as nn, torch.nn.functional as F
 
 # ───────────────────────────── helpers ──────────────────────────────

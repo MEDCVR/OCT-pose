@@ -200,6 +200,8 @@ if __name__ == '__main__':
     # Update model kwargs AND metrics_func based on potentially overridden config values
     if config.model == ModelZoo.MultiViewMIP or config.model == ModelZoo.MIP:
         model_cfg['kwargs']['num_views'] = config.num_views
+        model_cfg['kwargs']['k_select'] = config.k_select
+
         # Update out_channels based on mip_regression override
         model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
         model_cfg['kwargs']['mip_loss_fn'] = loss_keypoints if config.mip_loss_fn == 0 else GripperPoseLoss()
@@ -208,6 +210,8 @@ if __name__ == '__main__':
         # Update metrics_func based on mip_regression override
         model_cfg['metrics_func'] = metr.calc_errors_from_regr_mip if config.mip_regression else metr.calc_errors_from_regr_kps
         print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['num_views']}, out_channels={model_cfg['kwargs']['out_channels']}")
+        print(f"Updated MIP kwargs: k_select={model_cfg['kwargs']['k_select']}")
+
         print(f"Updated MIP metrics_func based on mip_regression={config.mip_regression}")
 
 
