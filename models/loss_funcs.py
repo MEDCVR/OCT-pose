@@ -258,3 +258,55 @@ def loss_pose_vector(pred, tgt,
     gri = F.smooth_l1_loss(pred[:, 7:],  tgt[:, 7:],  beta=beta_pos)
     return pos + lambda_rot * rot + gri
 
+# file: losses/gripper_pose_loss.py
+import torch, torch.nn as nn
+
+class GripperPoseLoss(nn.Module):
+    """
+    Composite loss for the gripper:
+      • coordinate loss on key-points 0…5
+      • fixed-bone length loss on (0,1) (2,3) (4,5)
+      • optional centre-of-mass loss on key-points 0…5
+
+    Network can still output 11·3 = 33 values – we
+    simply slice out the first six when computing the loss.
+    """
+    def __init__(self,
+                 beta: float = 0.05,
+                 w_coord: float = 1.0,
+                 w_bone : float = 0.8,
+                 w_center: float = 0.1):
+        super().__init__()
+        self.beta  = beta
+        self.wc, self.wb, self.wm = w_coord, w_bone, w_center
+        # fixed-length pairs               (kp-index0 , kp-index1)
+        self.bones = torch.tensor([(0,1), (2,3), (4,5)], dtype=torch.long)
+
+        self.coord_loss  = nn.SmoothL1Loss(beta=beta)
+        self.bone_loss   = nn.SmoothL1Loss(beta=beta)
+        self.center_loss = nn.SmoothL1Loss(beta=beta)
+
+    # ------------------------------------------------------------
+    def forward(self, pred_flat, tgt_flat):
+        """
+        pred_flat, tgt_flat : [B, 33]  (11×3 already flattened)
+        Only kp 0…5 (⇒ indices 0…17) are used for the loss.
+        """
+        B = pred_flat.shape[0]
+
+        pred = pred_flat[:, :18].view(B, 6, 3)   # first  6 kp
+        tgt  = tgt_flat[:,  :18].view(B, 6, 3)   # first  6 kp
+
+        # ① coordinate term
+        L_coord = self.coord_loss(pred, tgt)
+
+        # ② bone-length term
+        bp  = self.bones.to(pred.device)         # [3,2]
+        pred_len = (pred[:, bp[:,0]] - pred[:, bp[:,1]]).norm(dim=-1)
+        tgt_len  = ( tgt[:, bp[:,0]] -  tgt[:, bp[:,1]]).norm(dim=-1)
+        L_bone = self.bone_loss(pred_len, tgt_len)
+
+        # ③ centre (optional but useful)
+        L_center = self.center_loss(pred.mean(1), tgt.mean(1))
+
+        return self.wc * L_coord + self.wb * L_bone + self.wm * L_center

@@ -18,7 +18,7 @@ from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 import models.loss_funcs as lf
-from models.loss_funcs import loss_keypoints, loss_pose_vector
+from models.loss_funcs import loss_keypoints, loss_pose_vector, GripperPoseLoss
 
 
 __inception3d_cfg = {
@@ -125,7 +125,7 @@ __multi_view_mip_cfg = {
                 'model_config' : mip_cfg},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
     'transform_func' : mip_trans.transform_MultiViewMIP,
-    'criterion'     : loss_pose_vector if cfg.mip_regression else loss_keypoints,
+    'criterion'     : loss_keypoints if cfg.mip_loss_fn == 0 else GripperPoseLoss(),
     'collate_func' : None,
     'trainer' : TrainerMIP,
     'savename' : 'MultiViewMIP'

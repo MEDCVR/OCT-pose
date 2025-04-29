@@ -20,6 +20,7 @@ from utils.visualize_mip import visualize_multi_mip_views, visualize_mip_views
 import argparse
 from config_utils import ModelZoo
 import lib.metrics as metr # Ensure metr is imported
+from models.loss_funcs import loss_keypoints, loss_pose_vector, GripperPoseLoss
 
 def config_to_dict(config):
     """Convert config to a dictionary that wandb can handle"""
@@ -89,6 +90,8 @@ if __name__ == '__main__':
                         help="Optional: Override image_size parameter for Multi-View MIP models (default is 128)")
     parser.add_argument("--k_select", type=int, default=None,
                         help="Optional: Override k_select parameter for Multi-View MIP models (default is 8)")
+    parser.add_argument("--mip_loss_fn", type=int, default=None,
+                        help="Optional: Override mip_loss_fn parameter for Multi-View MIP models (default is 0=loss_keypoints, 1=GripperPoseLoss)")
     parser.add_argument(
         "--scale_coords",
         type=str2bool,
@@ -158,6 +161,10 @@ if __name__ == '__main__':
     if args.k_select is not None:  # Use is not None because 0 is a valid value
         config = replace(config, k_select=args.k_select)
         print(f"Overriding config.k_select to: {config.k_select}")
+    if args.mip_loss_fn is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, mip_loss_fn=args.mip_loss_fn)
+        print(f"Overriding config.mip_loss_fn to: {config.mip_loss_fn}")
+        
     # Handle downsample_factor override
     if args.downsample_factor:
         try:
@@ -195,6 +202,9 @@ if __name__ == '__main__':
         model_cfg['kwargs']['num_views'] = config.num_views
         # Update out_channels based on mip_regression override
         model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
+        model_cfg['kwargs']['mip_loss_fn'] = loss_keypoints if config.mip_loss_fn == 0 else GripperPoseLoss()
+        print(f"Updated MIP loss function based on mip_loss_fn={config.mip_loss_fn}")
+        
         # Update metrics_func based on mip_regression override
         model_cfg['metrics_func'] = metr.calc_errors_from_regr_mip if config.mip_regression else metr.calc_errors_from_regr_kps
         print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['num_views']}, out_channels={model_cfg['kwargs']['out_channels']}")
@@ -315,7 +325,8 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     criterion = model_cfg['criterion']
-    if not config.model == ModelZoo.AdaptedVoxelNeXt:
+    if not config.model == ModelZoo.AdaptedVoxelNeXt and not config.model == ModelZoo.MultiViewMIP:
+        print('Sample Target:', sample['target'].shape)
         print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     if config.use_scheduler:
         scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, config.scheduler_milstones, gamma=config.scheduler_gamma)

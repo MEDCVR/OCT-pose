@@ -438,7 +438,18 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
 
     volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
     
+    # print("Volume max and min: ", volume.max(), volume.min())
     volume = adjust_black_white_levels_numpy(volume * 255, black_threshold=130, white_threshold=160)
+    # print("Volume thresholded max and min: ", volume.max(), volume.min())
+
+    # Ensure volume is not empty after thresholding
+    if volume.max() == 0:
+        volume = volume_orig.copy()
+        volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
+        volume = volume * 255
+        # print("Volume is still empty after thresholding ...")
+        # print("No thresholding applied max and min: ", volume.max(), volume.min())
+
     # Ensure volume is contiguous and in the correct orientation
     volume = np.ascontiguousarray(np.transpose(volume, (2, 0, 1)))
     volume = np.transpose(volume, (1,0,2))
@@ -507,6 +518,8 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
     # Retrieve the MIP images from the GPU
     all_mip_images = all_mip_images_gpu.copy_to_host()
     all_mip_images = (all_mip_images - np.min(all_mip_images)) / (np.max(all_mip_images) - np.min(all_mip_images))
+    # print(f"Volume path: {volume_path}")
+    # print(f"All mip images Min value: {np.min(all_mip_images)}, Max value: {np.max(all_mip_images)}")
 
     # If we use additional keypoints to get the euler angles, calculate these here
     if config.estimate_euler_angles:
