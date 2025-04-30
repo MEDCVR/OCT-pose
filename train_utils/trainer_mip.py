@@ -52,7 +52,11 @@ class TrainerMIP():
             # torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
             
             optimizer.step()
-
+            
+            if isinstance(self.scheduler, torch.optim.lr_scheduler.OneCycleLR):
+                self.scheduler.step()
+                #print(f"Batch {batch_idx + 1}/{num_batches}, Learning Rate: {optimizer.param_groups[0]['lr']:.6f}")
+                
             train_running_loss += loss.detach().item()
 
         return train_running_loss/counter
@@ -203,8 +207,8 @@ class TrainerMIP():
             val_loss.append(val_epoch_loss)
 
             # Apply learning rate scheduler step if available
-            if self.scheduler:
-                self.scheduler.step()
+            # if self.scheduler:
+            #     self.scheduler.step()
 
             # Print metrics
             print(f"Train Loss: {train_epoch_loss:.4f}")
@@ -217,6 +221,7 @@ class TrainerMIP():
             }
             if self.scheduler:
                  log_dict["train/lr"] = optimizer.param_groups[0]['lr'] # Log current LR
+                 print(f'Learning Rate: {optimizer.param_groups[0]["lr"]:.6f}')
 
             if self.check_outputs:
                 log_dict[f"val/pos_error_mm"] = d_err

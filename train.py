@@ -340,10 +340,13 @@ if __name__ == '__main__':
     if config.use_mip_scheduler and (config.model == ModelZoo.MIP or config.model == ModelZoo.MultiViewMIP):
         print('Using MIP scheduler')
         optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
-        scheduler  = torch.optim.lr_scheduler.OneCycleLR(
-                optimizer, max_lr=3e-4,
-                steps_per_epoch=len(train_loader),
-                epochs=config.epochs_num, pct_start=0.1)
+        scheduler = torch.optim.lr_scheduler.OneCycleLR(
+                    optimizer,
+                    max_lr=3e-4,
+                    steps_per_epoch=len(train_loader),
+                    epochs=config.epochs_num,
+                    pct_start=0.1)
+        print("Total steps =", scheduler.total_steps)   # should equal epochs*steps_per_epoch
 
         #scheduler = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.95)
 
