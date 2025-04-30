@@ -106,7 +106,7 @@ __mip_cfg = {
                 'out_channels' : 8 if cfg.mip_regression else cfg.num_keypoints*3,
                 'model_config' : mip_cfg},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
-    'transform_func' : mip_trans.transform_StandardMIP,
+    'transform_func' : mip_trans.transform_GessertMIP,
     'criterion' : torch.nn.MSELoss(),
     'collate_func' : None,
     'trainer' : TrainerMIP,

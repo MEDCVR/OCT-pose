@@ -336,9 +336,9 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
     volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
 
     # MIP TRANSFORMS HERE
-    mip_top_view = np.max(volume, axis=0)  # Shape will be (1152, 1936)
-    # Side view MIP (YZ plane, projection along X-axis)
-    mip_side_view = np.max(volume, axis=1)  # Shape will be (28, 1936)
+    mip_side_view = np.max(volume, axis=0)  # Shape will be (1152, 1936)
+    # Top view MIP (Along direction of OCT beam propagation)
+    mip_top_view = np.max(volume, axis=1)  # Shape will be (28, 1936)
     # Front view MIP (XZ plane, projection along Y-axis)
     mip_front_view = np.max(volume, axis=2)  # Shape will be (28, 1152)
 
@@ -428,6 +428,105 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
         }
 
 
+def transform_GessertMIP(volume, labels, volume_path, config, augmentations=None):
+    vol_shape_orig = volume.shape
+    print("Volume shape:", vol_shape_orig)
+    volume_orig = volume.copy()
+
+    volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
+    volume = adjust_black_white_levels(volume, black_threshold=130/255, white_threshold=180/255)
+    volume = (volume - np.min(volume)) / (np.max(volume) - np.min(volume))
+    
+    # MIP TRANSFORMS HERE
+    mip_top_view = np.max(volume, axis=1)  # Shape will be (28, 1936)
+    
+    depth_index = np.argmax(volume, axis=1) # Shape will be (Height, Width)
+    max_depth_index = volume.shape[1] - 1
+    normalized_depth_index = depth_index.astype(np.float32) / max_depth_index
+
+    # Resize MIP images to 224x224
+    mip_top_view_resized = resize_image(mip_top_view, new_shape=(224, 224))
+    mip_top_view_resized = adjust_black_white_levels(mip_top_view_resized, black_threshold=130/255, white_threshold=180/255)
+    mip_top_view_resized = (mip_top_view_resized - np.min(mip_top_view_resized)) / (np.max(mip_top_view_resized) - np.min(mip_top_view_resized))
+    
+    normalized_depth_index_resized = resize_image(normalized_depth_index, new_shape=(224, 224)) 
+
+    # Stack the MIP images along the last axis to create a (224, 224, 3) image
+    mip_stack = np.stack([
+        mip_top_view_resized,
+        normalized_depth_index_resized
+    ], axis=-1)
+
+    #mip_stack = (mip_stack*255).astype(np.uint8)
+    mip_stack = mip_stack.astype(np.float32)
+    mip_stack = np.transpose(mip_stack, (2, 0, 1))
+
+    # If we use additional keypoints to get the euler angles, calculate these here
+    if config.estimate_euler_angles:
+        keypoints = labels['keypoints']
+        vol_shape_label = labels['vol_shape_label']
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+        orientation = R
+
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
+    else:
+        keypoints = labels
+        orientation = None # We won't need GT euler angles in this case
+        ### Moves keypoints that are outside the field of view 
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+
+    volume_orig, pad_width = util.pad_volume_until_divisible_by(volume_orig, 8)
+    final_vol_shape = volume_orig.shape
+    volume_orig = np.expand_dims(volume_orig, axis=0) # Add channel dim
+
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(final_vol_shape, vol_shape_orig)
+    keypoints_vox = keypoints * ratio[None, :] 
+
+    keypoints_norm = keypoints_vox / final_vol_shape
+    
+    if config.mip_regression:
+        rx, ry, rz = rotation_matrix_to_euler(R)
+        position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+        target = np.zeros(8, dtype=np.float64)
+        target[:3] = position  
+        target[3] = rx / 180.0
+        target[4] = ry / 90.0
+        target[5] = rz / 180.0
+        target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+        target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+
+        return {
+            'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation,
+                "position_gt": position * config.size_mm,
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                }
+        }
+    else:
+        return {
+            'input' : torch.tensor(mip_stack, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation
+                }
+        }
+        
+        
 def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=None):
     ''' Transforms data to convert 3D Volume into 2D MIP images from three sides of the volume
     '''
