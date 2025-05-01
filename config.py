@@ -33,10 +33,12 @@ class MainConfig():
     # load_checkpoint_test = '/mnt/saved_models/test_models/MedNeXt_35.pth' 
     # load_checkpoint_test = '/mnt/saved_models/test_models/DenseResNet_184.pth' 
     # load_checkpoint_test = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_125.pth'
+
 
     ######-------- Wandb Config -------######  
     wandb = True #Set true if you want to use wandb
-    project_name = 'Final_Results'
+    project_name = 'Multi View MIP Study'
     wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
@@ -48,10 +50,10 @@ class MainConfig():
     norm_fn = "Batch norm"
 
     #######------- Training Params -----##########
-    learning_rate = 3e-5
-    batch_size: int = 16
+    learning_rate = 3e-5 if model == ModelZoo.MIP or model == ModelZoo.MultiViewMIP else 5e-5
+    batch_size: int = 8
     val_single_batch: bool = True
-    epochs_num = 200
+    epochs_num = 100
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
@@ -59,20 +61,20 @@ class MainConfig():
 
     # For MIP ONLY
     mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
-    num_views: int = 36 # Number of MIP views. Square root should be integer.
+    num_views: int = 25 # Number of MIP views. Square root should be integer.
     image_size: int = 128 # Image size for MIP views (square).
     k_select: int = 9 # Number of nearest neighbors to select for MIP
     use_mip_scheduler: bool = True # Set True to use scheduler for MIP
     backbone = [3, 4, 6, 3]
     dropout_rate: float = 0.1
-    mip_loss_fn: int = 0 # 0: loss_keypoints, 1: GripperPoseLoss
+    mip_loss_fn: int = 0 # 0: loss_keypoints, 1: GripperPoseLoss, 2: MSELoss
 
     
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
     is_data_real = True
     size_mm = np.array([17.42624, 10.8288, 26.136])
-    loader_num_workers = 0
+    loader_num_workers: int = 0
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet

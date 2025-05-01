@@ -92,6 +92,8 @@ if __name__ == '__main__':
                         help="Optional: Override k_select parameter for Multi-View MIP models (default is 8)")
     parser.add_argument("--mip_loss_fn", type=int, default=None,
                         help="Optional: Override mip_loss_fn parameter for Multi-View MIP models (default is 0=loss_keypoints, 1=GripperPoseLoss)")
+    parser.add_argument("--loader_num_workers", type=int, default=None,
+                        help="Optional: Override loader_num_workers parameter for Multi-View MIP and MIP models (default is 0)")
     parser.add_argument(
         "--scale_coords",
         type=str2bool,
@@ -161,9 +163,14 @@ if __name__ == '__main__':
     if args.k_select is not None:  # Use is not None because 0 is a valid value
         config = replace(config, k_select=args.k_select)
         print(f"Overriding config.k_select to: {config.k_select}")
+    
     if args.mip_loss_fn is not None:  # Use is not None because 0 is a valid value
         config = replace(config, mip_loss_fn=args.mip_loss_fn)
         print(f"Overriding config.mip_loss_fn to: {config.mip_loss_fn}")
+        
+    if args.loader_num_workers is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, loader_num_workers=args.loader_num_workers)
+        print(f"Overriding config.mip_loss_fn to: {config.loader_num_workers}")
         
     # Handle downsample_factor override
     if args.downsample_factor:
@@ -204,7 +211,14 @@ if __name__ == '__main__':
 
         # Update out_channels based on mip_regression override
         model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
-        model_cfg['kwargs']['mip_loss_fn'] = loss_keypoints if config.mip_loss_fn == 0 else GripperPoseLoss()
+        
+        _mip_loss_map = {
+            0: loss_keypoints,
+            1: GripperPoseLoss(),
+            2: torch.nn.MSELoss(),
+        }
+        print("Select MIP loss function based on mip_loss_fn=", _mip_loss_map.get(config.mip_loss_fn, loss_keypoints))
+        model_cfg['kwargs']['mip_loss_fn'] = _mip_loss_map.get(config.mip_loss_fn, loss_keypoints)
         print(f"Updated MIP loss function based on mip_loss_fn={config.mip_loss_fn}")
         
         # Update metrics_func based on mip_regression override

@@ -261,52 +261,66 @@ def loss_pose_vector(pred, tgt,
 # file: losses/gripper_pose_loss.py
 import torch, torch.nn as nn
 
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
 class GripperPoseLoss(nn.Module):
     """
-    Composite loss for the gripper:
-      • coordinate loss on key-points 0…5
-      • fixed-bone length loss on (0,1) (2,3) (4,5)
-      • optional centre-of-mass loss on key-points 0…5
+    ──────────────────────────────────────────────────────────────
+    key-point layout  (indices)
+      0 1   link-1 Cartesian
+      2 3   link-2 Cartesian
+      4 5   link-3 Cartesian          ← positional branch
+      6 7 8 9 10  rotational markers ← orientation branch
 
-    Network can still output 11·3 = 33 values – we
-    simply slice out the first six when computing the loss.
+    Loss =  wc * SmoothL1(kp0…5)
+          + wb * SmoothL1(bone-lengths (0-1,2-3,4-5))
+          + wm * SmoothL1(centre of kp0…5)
+          + wr * SmoothL1(kp6…10)      ← **simple orientation term**
+    ──────────────────────────────────────────────────────────────
+    Network output stays 11×3 = 33, nothing else in your code
+    needs to change – just swap the loss object.
     """
     def __init__(self,
-                 beta: float = 0.05,
-                 w_coord: float = 1.0,
-                 w_bone : float = 0.8,
-                 w_center: float = 0.1):
+                 beta : float = 0.05,
+                 wc   : float = 1.0,
+                 wb   : float = 0.8,
+                 wm   : float = 0.1,
+                 wr   : float = 0.4):
         super().__init__()
-        self.beta  = beta
-        self.wc, self.wb, self.wm = w_coord, w_bone, w_center
-        # fixed-length pairs               (kp-index0 , kp-index1)
+        self.wc, self.wb, self.wm, self.wr = wc, wb, wm, wr
+        self.huber = nn.SmoothL1Loss(beta=beta)
+        # fixed bones among positional kp
         self.bones = torch.tensor([(0,1), (2,3), (4,5)], dtype=torch.long)
 
-        self.coord_loss  = nn.SmoothL1Loss(beta=beta)
-        self.bone_loss   = nn.SmoothL1Loss(beta=beta)
-        self.center_loss = nn.SmoothL1Loss(beta=beta)
-
-    # ------------------------------------------------------------
+    # --------------------------------------------------------------
     def forward(self, pred_flat, tgt_flat):
         """
-        pred_flat, tgt_flat : [B, 33]  (11×3 already flattened)
-        Only kp 0…5 (⇒ indices 0…17) are used for the loss.
+        pred_flat, tgt_flat : [B, 33]
         """
-        B = pred_flat.shape[0]
+        B = pred_flat.size(0)
 
-        pred = pred_flat[:, :18].view(B, 6, 3)   # first  6 kp
-        tgt  = tgt_flat[:,  :18].view(B, 6, 3)   # first  6 kp
+        # ──── 1) positional branch ────────────────────────────────
+        pos_pred = pred_flat[:, :18].view(B, 6, 3)   # kp 0-5
+        pos_tgt  = tgt_flat[:,  :18].view(B, 6, 3)
 
-        # ① coordinate term
-        L_coord = self.coord_loss(pred, tgt)
+        L_coord  = self.huber(pos_pred, pos_tgt)     # kp coordinates
 
-        # ② bone-length term
-        bp  = self.bones.to(pred.device)         # [3,2]
-        pred_len = (pred[:, bp[:,0]] - pred[:, bp[:,1]]).norm(dim=-1)
-        tgt_len  = ( tgt[:, bp[:,0]] -  tgt[:, bp[:,1]]).norm(dim=-1)
-        L_bone = self.bone_loss(pred_len, tgt_len)
+        bp   = self.bones.to(pred_flat.device)
+        len_pred = (pos_pred[:, bp[:,0]] - pos_pred[:, bp[:,1]]).norm(dim=-1)
+        len_tgt  = ( pos_tgt[:, bp[:,0]] -  pos_tgt[:, bp[:,1]]).norm(dim=-1)
+        L_bone   = self.huber(len_pred, len_tgt)     # bone lengths
 
-        # ③ centre (optional but useful)
-        L_center = self.center_loss(pred.mean(1), tgt.mean(1))
+        L_center = self.huber(pos_pred.mean(1), pos_tgt.mean(1))  # CoM
 
-        return self.wc * L_coord + self.wb * L_bone + self.wm * L_center
+        # ──── 2) orientation branch (plain Smooth-L1) ─────────────
+        rot_pred = pred_flat[:, 18:33]               # kp 6-10, still flat
+        rot_tgt  = tgt_flat[:, 18:33]
+        L_rot    = self.huber(rot_pred, rot_tgt)
+
+        # ──── total ───────────────────────────────────────────────
+        return ( self.wc * L_coord
+               + self.wb * L_bone
+               + self.wm * L_center
+               + self.wr * L_rot )
