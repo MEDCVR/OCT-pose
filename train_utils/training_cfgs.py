@@ -4,7 +4,7 @@ from models.dense_models.mednextv1.MedNeXtV1 import create_mednext_v1
 from models.dense_models.v2v import V2VModel
 import models.dense_models.resnet as dense_resnet
 from models.mip.efficientnetB0 import SelectiveMultiViewPoseNet
-from models.mip.standard_mip import Inception2DNet
+from models.mip.standard_mip import Inception2D
 from config import main_cfg as cfg
 from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
@@ -100,17 +100,23 @@ __resnet_cfg = {
 
 
 __mip_cfg = {
-    'model' : Inception2DNet,
+    'model' : Inception2D,
     'model_type' : ModelType.MIP,
-    'kwargs' : {'in_channels' : 3,
-                'out_channels' : 8 if cfg.mip_regression else cfg.num_keypoints*3,
-                'model_config' : mip_cfg},
+    'kwargs' : {'in_channels' : cfg.num_views,
+                'out_channels' : cfg.num_keypoints*3,
+                'inception_config' : InceptionConfig},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
-    'transform_func' : mip_trans.transform_GessertMIP,
+    'transform_func' : mip_trans.transform_MultiViewMIP,
     'criterion' : torch.nn.MSELoss(),
     'collate_func' : None,
     'trainer' : TrainerMIP,
     'savename' : 'MIP'
+}
+
+_mip_loss_map = {
+    0: loss_keypoints,
+    1: GripperPoseLoss(),
+    2: torch.nn.MSELoss(),
 }
 
 __multi_view_mip_cfg = {
@@ -125,7 +131,7 @@ __multi_view_mip_cfg = {
                 'model_config' : mip_cfg},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
     'transform_func' : mip_trans.transform_MultiViewMIP,
-    'criterion'     : loss_keypoints if cfg.mip_loss_fn == 0 else GripperPoseLoss(),
+    'criterion': _mip_loss_map.get(cfg.mip_loss_fn, loss_keypoints),
     'collate_func' : None,
     'trainer' : TrainerMIP,
     'savename' : 'MultiViewMIP'

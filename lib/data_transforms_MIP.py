@@ -430,12 +430,9 @@ def transform_StandardMIP(volume, labels, volume_path, config, augmentations=Non
 
 def transform_GessertMIP(volume, labels, volume_path, config, augmentations=None):
     vol_shape_orig = volume.shape
-    print("Volume shape:", vol_shape_orig)
     volume_orig = volume.copy()
 
     volume[:, -100//config.downsample_factor[2]:, :] = 0 # Remove the noise at the top of volume
-    volume = adjust_black_white_levels(volume, black_threshold=130/255, white_threshold=180/255)
-    volume = (volume - np.min(volume)) / (np.max(volume) - np.min(volume))
     
     # MIP TRANSFORMS HERE
     mip_top_view = np.max(volume, axis=1)  # Shape will be (28, 1936)
@@ -445,8 +442,13 @@ def transform_GessertMIP(volume, labels, volume_path, config, augmentations=None
     normalized_depth_index = depth_index.astype(np.float32) / max_depth_index
 
     # Resize MIP images to 224x224
-    mip_top_view_resized = resize_image(mip_top_view, new_shape=(224, 224))
-    mip_top_view_resized = adjust_black_white_levels(mip_top_view_resized, black_threshold=130/255, white_threshold=180/255)
+    mip_top_view = resize_image(mip_top_view, new_shape=(224, 224))
+    mip_top_view_resized = adjust_black_white_levels(mip_top_view, black_threshold=130/255, white_threshold=180/255)
+    
+    if mip_top_view_resized.max() == 0 and mip_top_view_resized.min() == 0:
+        mip_top_view_resized = adjust_black_white_levels(mip_top_view, black_threshold=100/255, white_threshold=180/255)
+        mip_top_view_resized = (mip_top_view_resized - np.min(mip_top_view_resized)) / (np.max(mip_top_view_resized) - np.min(mip_top_view_resized))
+    
     mip_top_view_resized = (mip_top_view_resized - np.min(mip_top_view_resized)) / (np.max(mip_top_view_resized) - np.min(mip_top_view_resized))
     
     normalized_depth_index_resized = resize_image(normalized_depth_index, new_shape=(224, 224)) 
@@ -509,7 +511,8 @@ def transform_GessertMIP(volume, labels, volume_path, config, augmentations=None
                 "vox2mm_ratio" : config.size_mm,
                 "orientation": orientation,
                 "position_gt": position * config.size_mm,
-                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2]),
+                'trans_pad' : np.array([0, 0, 0]),
                 }
         }
     else:
@@ -522,7 +525,8 @@ def transform_GessertMIP(volume, labels, volume_path, config, augmentations=None
                 'keypoints_mm' : keypoints_norm * config.size_mm,
                 'vol_path' : volume_path,
                 "vox2mm_ratio" : config.size_mm,
-                "orientation": orientation
+                "orientation": orientation,
+                'trans_pad' : np.array([0, 0, 0])
                 }
         }
         
