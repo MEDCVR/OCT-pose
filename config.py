@@ -12,17 +12,17 @@ from functools import partial
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/mnt/aug_train_data' 
-    val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
-    val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+    train_root = '/workspaces/pose/Data/aug_train_data' #'/mnt/aug_train_data' 
+    val_root = '/workspaces/pose/Data/all_val_data' #'/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
+    train_label_path = '/workspaces/pose/Data/aug_train_labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
+    val_label_path = '/workspaces/pose/Data/all_val_labels_all' #'/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
     
     save_checkpoint: bool = True # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
     # Set directory to save model in below
-    checkpoint_dir: str = '/mnt/saved_models' #'/media/erik-fredin/Microl SSD/saved_models'
+    checkpoint_dir: str = '/workspaces/pose/checkpoints' 
     # Set directory to save graphs and results in below
-    output_dir: str = '/mnt/saved_models/output_dir' # 
+    output_dir: str = '/workspaces/pose/checkpoints' # 
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
     ### Testing filepaths
@@ -33,7 +33,7 @@ class MainConfig():
     ######-------- Wandb Config -------######  
     wandb = True #Set true if you want to use wandb
     project_name = 'Final_Results'
-    wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
+    wandb_tags = ["spconv version"] # list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
     model: ModelZoo = ModelZoo.SparseResNet
@@ -45,7 +45,7 @@ class MainConfig():
 
     #######------- Training Params -----##########
     learning_rate = 5e-5
-    batch_size: int = 4
+    batch_size: int = 1
     val_single_batch: bool = True
     epochs_num = 201
     weight_decay = 0
@@ -65,7 +65,7 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor: list = field(default_factory=lambda: [0, 9, 9]) #[0, 5, 8] 
+    downsample_factor: list = field(default_factory=lambda: [0, 4, 6]) #[0, 5, 8] 
     slices28 = True
     sigma = 1.7 # MedNeXt and V2V only!! 
     sparse_threshold: float = 0.55 # Sparse models only

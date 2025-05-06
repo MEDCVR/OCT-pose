@@ -27,7 +27,7 @@ def load_npy(data_path, downsample=False, is_28_slices=False, bw_levels=(130, 16
 
     vol_np = adjust_black_white_levels(vol_np, bw_levels[0], bw_levels[1])
 
-    vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
+    #vol_np[:, -10:, :] = 0  # Remove the noise at the top of volume
     # vol_np[:, :60, :] = 0  # Remove the noise at the bot of volume
 
     return vol_np

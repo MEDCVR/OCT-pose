@@ -57,10 +57,10 @@ def preproc_vol(vol_path, label_path, device, downsample_factor=[0, 9, 9]):
 
 if __name__ == '__main__':
     
-    root_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data\\May 22\\occlusion\\4_artprev.npy'
-    vol_name = '2.npy'
+    root_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\plot-for-paper'
+    vol_name = '12.npy'
     fullsize_root = 'F:\\OCT Full size'
-    model_weigth_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT\\VoxelNeXtOCT_8BatchCluster_134.pth'
+    model_weigth_path = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT_8BatchMotionCluster_153.pth'
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
 
     model = VoxelNeXtOCT(input_channels=1, num_keypoints=11, model_config=voxelnext_cfg, regress_rot=False)
@@ -69,12 +69,17 @@ if __name__ == '__main__':
     model.eval()
     model.to(device)
 
+    preview_path = os.path.join(root_path, vol_name).replace('.npy', '_preview.npy')
+    fullsize_path = os.path.join(root_path, vol_name)
+    label_path = os.path.join(root_path, vol_name).replace('.npy', '.json')
+
+    '''''
     vol_name_preview = vol_name.replace('.npy', '_preview.npy')
     preview_path = root_path # os.path.join(root_path, vol_name_preview)
     fullsize_path = root_path.replace('C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\pose-estimation\\data', fullsize_root)
     fullsize_path = fullsize_path.replace('_preview', '').replace('_artprev', '')
     label_path = root_path.replace('data', 'labels_all').replace('_artprev', '').replace('_preview', '').replace('.npy', '.json')
-
+    '''
     sp, keypoints_gt, vol_shape = preproc_vol(preview_path, label_path, device)
     keypoints_est = model(sp, vol_shape.to(device))
     keypoints_est = keypoints_est.cpu().detach().numpy().squeeze()
@@ -85,6 +90,6 @@ if __name__ == '__main__':
     vol_vis_shape = vol_vis.shape
     keypoints_est = keypoints_est * vol_vis_shape / vol_shape.squeeze(0).cpu().numpy()
     keypoints_gt = keypoints_gt * vol_vis_shape / vol_shape.squeeze(0).cpu().numpy()
-    visualize_volume(vol_vis, [(keypoints_gt[:, :], (0, 1, 0)), (keypoints_est[:, :], (1, 0, 0))], outline=False)
+    visualize_volume(vol_vis, [(keypoints_gt[:, :], (0, 1, 0)), (keypoints_est[:, :], (1, 0, 0))], outline=True)
 
 

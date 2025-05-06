@@ -34,9 +34,11 @@ def voxel_to_minkowksi(volume, device, threshold=0.5, add_batch_dim=False):
     return sp, coords_sp, coordinates.detach().cpu().numpy()
 
 
-def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False):
-
-    volume -= torch.ones(volume.shape).to(device)*threshold # Use threshold as way to get rid of low voxel intensities
+def voxel_to_METensorField(volume, device, threshold=0.5, add_batch_dim=False, volume_path=None):
+    threshold = torch.as_tensor(threshold, dtype=volume.dtype)
+    volume = volume.cpu()
+    volume -= torch.ones(volume.shape).cpu()*threshold # Use threshold as way to get rid of low voxel intensities
+    volume = volume.to(device)
     volume = nn.ReLU().to(device)(volume)
     # Get the indices of occupied voxels (non-zero entries)
     occupied_indices = torch.argwhere(volume)  # Shape: (N, 3), where N is the number of occupied voxels

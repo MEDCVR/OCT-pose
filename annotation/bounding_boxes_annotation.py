@@ -1,5 +1,7 @@
 import json
 import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #import git
 import numpy as np
 from mayavi.core.ui.mayavi_scene import MayaviScene
@@ -297,6 +299,7 @@ class Visualization(HasTraits):
                 num = int(match.group(1))
                 new_num = num - 1
                 new_path = re.sub(r'(\d+)', str(new_num), path_without_ext) + ext
+                #new_path = new_path.replace('scan_', 'scan_0000') if new_num < 10 else new_path.replace('scan_', 'scan_000') # Remove after
                 if os.path.exists(self.label_path):
                     open_file(self.label_path)
 
@@ -313,8 +316,8 @@ class Visualization(HasTraits):
 
 
     def _is_annotated(self):
-        return os.path.exists(self.label_path)
-        # return True
+        #return os.path.exists(self.label_path)
+        return True
 
     view = View(
         Item('scene', editor=SceneEditor(scene_class=MayaviScene), height=950, width=1900, show_label=False),
@@ -332,13 +335,14 @@ class Visualization(HasTraits):
 if __name__ == "__main__":
     import time
     import re
+    
 
     start = time.time()
 
-    dir_path = r"E:\pose-estimation\samples\train_data\July 25\mirror"
-    data_path = os.path.join(dir_path, "1_preview.npy")
-    label_path = r"E:\pose-estimation\samples\train_labels\July 25\mirror\1.json" #' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
-
+    dir_path = r"F:\PID-setup\data\samples left swing"
+    data_path = os.path.join(dir_path, "scan_63.npy")
+    label_path =  os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    #r"C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\pose\Data\gripper-motion\labels_all\elbow-motion\samples_87.json"
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 
                                   model_path=model_path, downsample=True, is_28_slices=True)

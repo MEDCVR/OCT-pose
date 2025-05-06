@@ -66,6 +66,10 @@ if __name__ == '__main__':
     
     ######## Make training reproducible
     torch.manual_seed(0)
+    import os
+    os.environ['CUDA_LAUNCH_BLOCKING'] = "1"
+    os.environ['TORCH_USE_CUDA_DSA'] = "1"
+
 
     # Data
     print('==> Preparing data ..')
@@ -258,7 +262,7 @@ if __name__ == '__main__':
     print('Train Data Size:', len(train_set))
     print('Valid Data Size:', len(val_set))
     if config.model == ModelZoo.SparseResNet:
-        vol_shape = sample['input'].C.max(dim=0).values
+        vol_shape = sample['input'].spatial_shape #C.max(dim=0).values
     elif config.model == ModelZoo.AdaptedVoxelNeXt:
         vol_shape = sample['input'].spatial_shape 
     else:

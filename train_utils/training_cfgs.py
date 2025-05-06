@@ -8,7 +8,6 @@ from config import main_cfg as cfg
 from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
 import lib.data_transforms as trans
-import lib.data_transforms_MIP as mip_trans
 import torch
 #import model_configs as net_cfg
 from config import voxelnext_cfg, sparse_cfg, dense_cfg, mip_cfg, mednext_cfg, resnext_cfg, inception_cfg
@@ -100,6 +99,7 @@ __resnet_cfg = {
 __mip_cfg = {}
 __multi_view_mip_cfg = {}
 if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
+    import lib.data_transforms_MIP as mip_trans
     from lib.data_transforms_MIP import transform_MultiViewMIP, transform_StandardMIP
     __mip_cfg = {
         'model' : EfficientNetB0Regression,
@@ -115,26 +115,26 @@ if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
         'savename' : 'MIP'
     }
 
-__multi_view_mip_cfg = {
-    'model' : EfficientNetB0Regression,
-    'model_type' : ModelType.MIP,
-    'kwargs' : {'in_channels' : 100,
-                'out_channels' : cfg.num_keypoints*3,
-                'model_config' : mip_cfg,
-                'num_views': 50},
-    'metrics_func' : metr.calc_errors_from_regr_kps,
-    'transform_func' : mip_trans.transform_MultiViewMIP,
-    'criterion' : MultiViewPoseLoss(beta=0.05),
-    'collate_func' : None,
-    'trainer' : TrainerMIP,
-    'savename' : 'MultiViewMIP'
-}
+    __multi_view_mip_cfg = {
+        'model' : EfficientNetB0Regression,
+        'model_type' : ModelType.MIP,
+        'kwargs' : {'in_channels' : 100,
+                    'out_channels' : cfg.num_keypoints*3,
+                    'model_config' : mip_cfg,
+                    'num_views': 50},
+        'metrics_func' : metr.calc_errors_from_regr_kps,
+        'transform_func' : mip_trans.transform_MultiViewMIP,
+        'criterion' : MultiViewPoseLoss(beta=0.05),
+        'collate_func' : None,
+        'trainer' : TrainerMIP,
+        'savename' : 'MultiViewMIP'
+    }
 
 __sparse_resnet_cfg = {}
 __adapted_voxelnext_cfg = {}
 # Add if statement so that MinkowskiEngine or spconv doesn't need to be installed for dense models
 if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
-    from models.sparse_models import sparse_resnet
+    from models.sparse_models import sparse_resnet_spconv
     import lib.data_transforms_sparse as trans_sparse
     from lib.collate_funcs import mink_collate_fn, spconv_collate_fn
     from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
@@ -142,14 +142,14 @@ if cfg.model == ModelZoo.SparseResNet or cfg.model == ModelZoo.AdaptedVoxelNeXt:
     
     
     __sparse_resnet_cfg = {
-        'model' : getattr(sparse_resnet, sparse_cfg.resnet_type),
+        'model' : getattr(sparse_resnet_spconv, sparse_cfg.resnet_type),
         'model_type' : ModelType.Sparse,
         'kwargs' : {'in_channels': 1,
                     'out_channels': cfg.num_keypoints*3},
         'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : trans_sparse.transform_sparse_regression,
+        'transform_func' : trans_sparse.transform_regression_spconv,
         'criterion' : torch.nn.SmoothL1Loss(beta=0.05),
-        'collate_func' : mink_collate_fn,
+        'collate_func' : spconv_collate_fn,
         'trainer' : Trainer,
         'savename' : 'Sparse ResNet'
     } 

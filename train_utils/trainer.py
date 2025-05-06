@@ -192,7 +192,7 @@ class Trainer():
                 self.scheduler.step()
                 print('Learning rate:', self.optimizer.param_groups[0]['lr'])
 
-            if epoch % self.config.checkpoint_interval == 0 and self.config.save_checkpoint:
+            if epoch % self.config.checkpoint_interval == 0 and self.config.save_checkpoint and epoch > 130: # Remove last bit after
                 torch.save({
                             'epoch': epoch,
                             'model_state_dict': self.model.state_dict(),

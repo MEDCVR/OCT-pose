@@ -35,7 +35,7 @@ def transform_sparse_regression(volume, labels, volume_path, config, augmentatio
     keypoints_norm = keypoints * np.divide(np.ones(3), vol_shape_orig)[None, :]
 
     volume = torch.tensor(volume.copy(), dtype=torch.float32).to(config.device)
-    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold)
+    tensor_field, coords = sp_util.voxel_to_METensorField(volume, config.device, threshold=config.sparse_threshold, volume_path=volume_path)
 
     vox2mm_ratio = config.size_mm
     keypoints_mm = keypoints_norm * vox2mm_ratio[None, :]
