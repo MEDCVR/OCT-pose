@@ -175,6 +175,94 @@ def generate_all_mip_views_cuda(volume, scaling, all_R, inv_cam, camera_position
 
     all_mip_images[view_index, i, j] = max_val  # Store float value directly
 
+@cuda.jit
+def generate_all_mip_and_depth_views_cuda(volume,
+                                          scaling,              # (sx,sy,sz) voxel size [float64; passed as tuple]
+                                          all_R,                # (V,3,3) float64
+                                          inv_cam,              # (3,3)  float64
+                                          camera_positions,     # (V,3)  float64
+                                          box_min, box_max,     # (3,)   float64
+                                          all_mip,              # (V,H,W) uint8  (output)
+                                          all_depth):           # (V,H,W) float32 (output)
+    """For every pixel of every virtual camera:
+         • March a ray through the volume
+         • Store max intensity  (0‑255)   in `all_mip`
+         • Store normalised depth in `all_depth`
+    """
+    # ───── identify pixel & view this thread is responsible for ─────
+    j = cuda.blockIdx.x * cuda.blockDim.x + cuda.threadIdx.x   # col
+    i = cuda.blockIdx.y * cuda.blockDim.y + cuda.threadIdx.y   # row
+    v = cuda.blockIdx.z                                        # view index
+    V, H, W = all_mip.shape
+    if v >= V or i >= H or j >= W:
+        return
+    # ───── fetch matrices / camera pos for this view ─────
+    R = all_R[v]
+    Cx, Cy, Cz = camera_positions[v]
+    # ---- 1) pixel (u=j,v=i)  → ray direction in world ----
+    u, v_pix = j, i
+    rx = inv_cam[0,0]*u + inv_cam[0,1]*v_pix + inv_cam[0,2]
+    ry = inv_cam[1,0]*u + inv_cam[1,1]*v_pix + inv_cam[1,2]
+    rz = inv_cam[2,0]*u + inv_cam[2,1]*v_pix + inv_cam[2,2]
+    n = math.sqrt(rx*rx + ry*ry + rz*rz)
+    if n != 0.:
+        rx, ry, rz = rx/n, ry/n, rz/n
+    # spin into world frame
+    dx = R[0,0]*rx + R[0,1]*ry + R[0,2]*rz
+    dy = R[1,0]*rx + R[1,1]*ry + R[1,2]*rz
+    dz = R[2,0]*rx + R[2,1]*ry + R[2,2]*rz
+    n = math.sqrt(dx*dx + dy*dy + dz*dz)
+    if n != 0.:
+        dx, dy, dz = dx/n, dy/n, dz/n
+    # ---- 2) ray vs. bounding box → tmin/tmax ----
+    tmin, tmax = -1e20, 1e20
+    for k in range(3):
+        origin = (Cx, Cy, Cz)[k]
+        direction = (dx, dy, dz)[k]
+        bmin = box_min[k]; bmax = box_max[k]
+        if abs(direction) < 1e-12:
+            if origin < bmin or origin > bmax:
+                tmin, tmax = 1e20, -1e20
+                break
+            continue
+        t1 = (bmin - origin)/direction
+        t2 = (bmax - origin)/direction
+        tn, tf = (t1,t2) if t1<t2 else (t2,t1)
+        if tn > tmin: tmin = tn
+        if tf < tmax: tmax = tf
+        if tmin > tmax:
+            break
+    if tmin > tmax or tmax < 0.:
+        all_mip[v,i,j]   = 0
+        all_depth[v,i,j] = -1.0   # “no hit”
+        return
+    if tmin < 0.:    # start inside volume
+        tmin = 0.
+    # ---- 3) march the ray ----
+    sx, sy, sz = scaling
+    step = min(sx, sy, sz) * 0.5      # half‑voxel step
+    max_val     = 0.
+    t_at_max    = -1.0
+    t           = tmin
+    D,Hv,Wv = volume.shape
+    while t <= tmax:
+        # world → voxel index
+        x_vox = int(round((Cx + t*dx)/sx + D/2))
+        y_vox = int(round((Cy + t*dy)/sy + Hv/2))
+        z_vox = int(round((Cz + t*dz)/sz + Wv/2))
+        if 0 <= x_vox < D and 0 <= y_vox < Hv and 0 <= z_vox < Wv:
+            val = float(volume[x_vox, y_vox, z_vox])
+            if val > max_val:
+                max_val  = val
+                t_at_max = t
+        t += step
+    # ---- 4) write results ----
+    all_mip[v,i,j] = int(max_val)
+    if t_at_max < 0.:                       # never saw a bright voxel
+        all_depth[v,i,j] = -1.0
+    else:
+        all_depth[v,i,j] = (t_at_max - tmin) / (tmax - tmin + 1e-12)  # 0…1
+
 def generate_hemisphere_viewpoints(num_views_pitch, num_views_yaw):
     """Generates viewpoints covering the upper hemisphere.
 
@@ -196,131 +284,6 @@ def generate_hemisphere_viewpoints(num_views_pitch, num_views_yaw):
           viewpoints.append({'yaw': yaw, 'pitch': pitch, 'roll': 0.0})
 
     return viewpoints
-
-def transform_keypoints(volume, keypoints, volume_path, config, augmentations):
-    volume_old_shape = volume.shape
-
-    # If some keypoints are outside of FoV of OCT vol, translate them into vol
-    # (added by Erik, remove if this causes issues)
-    keypoints = ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
-
-    # If the data is synthetic, apply the following preprocessing to make it more realistic
-    # volume = synthetic_to_real(
-    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    # )
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
-
-    # Downsample the volume
-    if config.random_downsample_offset:
-        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
-    else:
-        xo, yo, zo = 0, 0, 0
-
-    if config.slices28 and config.is_data_real:
-        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
-        # volume = volume[:28, :, :]
-
-    keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-    # Apply augmentations
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
-
-    # V2V Network requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    volume_size = volume.shape[-3:]
-    coordinate_adjuster = CoordinateAdjuster(volume_size, config.coordinate_adjuster_scale_factor)
-    if config.one_hot_heatmap:
-        heatmap = generate_heatmap_onehot(keypoints, volume_size, coordinate_adjuster)
-    else:
-        heatmap = generate_heatmap(keypoints, volume_size, coordinate_adjuster, std=1.7)
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    if config.mixed_loss:
-        # TensorDict extends built-in dict to add .to(device, type) function which is called in the training loop
-        target = TensorDict({
-            "heatmap": torch.from_numpy(heatmap),
-            "keypoints": torch.from_numpy(keypoints),
-            "position": torch.from_numpy(position),
-            "orientation": torch.from_numpy(orientation),
-            "theta1": torch.from_numpy(np.array(theta1)),
-            "theta2": torch.from_numpy(np.array(theta2)),
-        })
-    else:
-        target = torch.from_numpy(heatmap)
-
-    return torch.from_numpy(volume), target, {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-    }
-
-
-def transform_regression(volume, keypoints, volume_path, config, augmentations):
-    volume_old_shape = volume.shape
-
-    # If the data is synthetic, apply the following preprocessing to make it more realistic
-    # volume = synthetic_to_real(
-    #     volume, config.remove_bright_voxels, config.signal_loss_depthwise, config.gaussian_noise, config.speckle_noise,
-    #     config.rescale_to_oct, rescale_target_resolution=config.rescale_target_resolution,
-    #     cache_path=os.path.join(config.cache_dir, volume_path) if config.cache_dir else None
-    # )
-    assert volume.shape[0] < volume.shape[1] < volume.shape[2], "Volume shape is NOT (width, height, depth)"
-
-
-    # Downsample the volume
-    if config.random_downsample_offset:
-        xo, yo, zo = np.random.randint(0, config.downsample_factor, size=3)
-    else:
-        xo, yo, zo = 0, 0, 0
-
-    #print(volume.shape)
-    if config.slices28:
-        # volume = volume[::int(volume.shape[0] / 28), yo::config.downsample_factor, zo::config.downsample_factor]
-        volume = volume[:, yo::config.downsample_factor, zo::config.downsample_factor]
-        #print(volume.shape)
-    else:
-        volume = volume[xo::config.downsample_factor, yo::config.downsample_factor, zo::config.downsample_factor]
-
-    # This is direct regression with no heatmap, the keypoints do not need to be scaled to volume
-    # keypoints = rescale_keypoints(keypoints, np.array((0, 0, 0)), volume_old_shape, volume.shape)
-
-
-    # Apply augmentations
-    for augmentation in augmentations:
-        volume, keypoints = augmentation(volume, keypoints)
-
-    # V2V/Inception/ResNeXt requires the input volume size to be divisible by 8
-    volume = pad_volume_until_divisible_by(volume, 8)
-    volume = volume[np.newaxis, :]
-
-    #print(volume.shape)
-
-    position, orientation, theta1, theta2 = calc_targets_np(keypoints)
-
-    target = np.zeros(8, dtype=np.float64)
-    target[:3] = position / volume.shape[-3:]  # normalized [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
-    target[3:6] = orientation  # already normalized unit vector
-    target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
-    target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
-
-    return torch.from_numpy(volume), target, {
-        "keypoints": keypoints,
-        "position": position,
-        "orientation": orientation,
-        "theta1": theta1,
-        "theta2": theta2,
-        "volume_size": volume.shape[-3:],
-    }
-
 
 def resize_image(image, new_shape=(224, 224)):
     zoom_factors = (new_shape[0] / image.shape[0], new_shape[1] / image.shape[1])
@@ -692,4 +655,129 @@ def transform_MultiViewMIP(volume, labels, volume_path, config, augmentations=No
                 "orientation": orientation,
                 'trans_pad' : np.array([0, 0, 0]),
                 }   
+        }
+        
+def transform_MultiViewMIPDepth(volume, labels, volume_path, config, augmentations=None):
+    """
+    Returns:
+        dict with 'input':  tensor shape (2*num_views, H, W)
+               'target':   (same format as before)
+               plus metrics_dict …
+    """
+    vol_shape_orig = volume.shape
+    volume_orig    = volume.copy()
+    # ─── 1. basic clean‑up & threshold ───
+    volume[:, -100//config.downsample_factor[2]:, :] = 0
+    volume = adjust_black_white_levels_numpy(volume*255, 130, 160)
+    if volume.max() == 0:
+        volume = volume_orig*255                        # fall‑back
+    # make memory contiguous & reorder to (D,H,W)
+    volume = np.ascontiguousarray(np.transpose(volume, (2,0,1)))  # W,D,H → D,W,H
+    volume = np.transpose(volume, (1,0,2))                         # → D,H,W   (same as before)
+    oct_volume = volume.copy()
+    # ─── 2. describe voxel size & camera grid ───
+    scaling      = (15.876*39, 13.481*config.downsample_factor[1], 9.375*config.downsample_factor[2])
+    imsize       = (config.image_size, config.image_size)
+    f            = float(config.image_size*1.5)
+    cx, cy       = imsize[1]/2, imsize[0]/2
+    C0           = np.array([0.,0.,-40000.],np.float64)
+    box_min = np.array([-(oct_volume.shape[0]/2)*scaling[0],
+                        -(oct_volume.shape[1]/2)*scaling[1],
+                        -(oct_volume.shape[2]/2)*scaling[2]], dtype=np.float64)
+    box_max = -box_min
+    vp_pitch = round(math.sqrt(config.num_views))
+    vp_yaw   = round(math.sqrt(config.num_views))
+    vps      = generate_hemisphere_viewpoints(vp_pitch, vp_yaw)
+    R_mats, C_list = [], []
+    for vp in vps:
+        R = euler_angles_to_rotation_matrix(vp['yaw'], vp['pitch'], vp['roll'])
+        R_mats.append(R)
+        C_list.append(-(R @ -C0))
+    R_mats = np.array(R_mats);   C_list = np.array(C_list)
+    num_views = len(R_mats)
+    # ─── 3. allocate & launch CUDA ───
+    volume_gpu       = cuda.to_device(oct_volume)
+    R_gpu            = cuda.to_device(R_mats)
+    C_gpu            = cuda.to_device(C_list)
+    inv_cam_gpu      = cuda.to_device(np.linalg.inv(create_camera_matrix(f,cx,cy)))
+    box_min_gpu      = cuda.to_device(box_min)
+    box_max_gpu      = cuda.to_device(box_max)
+    all_mip_gpu      = cuda.device_array((num_views, imsize[0], imsize[1]), dtype=np.uint8)
+    all_depth_gpu    = cuda.device_array((num_views, imsize[0], imsize[1]), dtype=np.float32)
+    threads = (16,16,1)
+    blocks  = (math.ceil(imsize[1]/threads[0]),
+               math.ceil(imsize[0]/threads[1]),
+               num_views)
+    generate_all_mip_and_depth_views_cuda[blocks,threads](
+        volume_gpu, scaling, R_gpu, inv_cam_gpu,
+        C_gpu, box_min_gpu, box_max_gpu,
+        all_mip_gpu, all_depth_gpu)
+    cuda.synchronize()
+    # ─── 4. bring back to host & normalise ───
+    mip   = all_mip_gpu.copy_to_host().astype(np.float32) / 255.0
+    depth = all_depth_gpu.copy_to_host()                  # already 0…1 (or −1)
+    # optional: map depth==‑1 to 0
+    depth[depth < 0.] = 0.
+    # stack: (V,2,H,W) → (2V,H,W)   ← channels‑first for CNN
+    all_mip_images = np.stack([mip, depth], axis=1).reshape(num_views*2, imsize[0], imsize[1])
+    # ─── 5. keypoints & targets exactly as in your old function ───
+    # If we use additional keypoints to get the euler angles, calculate these here
+    if config.estimate_euler_angles:
+        keypoints = labels['keypoints']
+        vol_shape_label = labels['vol_shape_label']
+        euler_kps, R = util.get_euler_keypoints2(keypoints, labels)
+        keypoints = np.concatenate((keypoints, euler_kps), axis=0) / vol_shape_label * vol_shape_orig
+        orientation = R
+        keypoints[:6, :] = util.ensure_keypoints_within_OCT_vol(keypoints[:6, :], vol_shape_orig, stepsize=1)
+        keypoints[6:, :] = util.ensure_euler_keypoints_within_OCT_vol2(keypoints[2, :], keypoints[6:, :], vol_shape_orig, stepsize=1)
+    else:
+        keypoints = labels
+        orientation = None # We won't need GT euler angles in this case
+        ### Moves keypoints that are outside the field of view
+        keypoints = util.ensure_keypoints_within_OCT_vol(keypoints, volume.shape, stepsize=1)
+    volume_orig, pad_width = util.pad_volume_until_divisible_by(volume_orig, 8)
+    final_vol_shape = volume_orig.shape
+    volume_orig = np.expand_dims(volume_orig, axis=0) # Add channel dim
+    # Transform keypoints to match the new volumes shape
+    ratio = np.divide(final_vol_shape, vol_shape_orig)
+    keypoints_vox = keypoints * ratio[None, :]
+    keypoints_norm = keypoints_vox / final_vol_shape
+    if config.mip_regression:
+        rx, ry, rz = rotation_matrix_to_euler(R)
+        position, _, theta1, theta2 = calc_targets_np(keypoints_norm)
+        target = np.zeros(8, dtype=np.float64)
+        target[:3] = position
+        target[3] = rx / 180.0
+        target[4] = ry / 90.0
+        target[5] = rz / 180.0
+        target[6] = theta1 / 90.0  # normalized [-1.0, 1.0]
+        target[7] = theta2 / 90.0  # normalized [0.0, 1.0]
+        return {
+            'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(target, dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                "vox2mm_ratio" : config.size_mm,
+                "orientation": orientation,
+                "position_gt": position * config.size_mm,
+                "angles_gt" : np.array([rx, ry, rz, theta1, theta2])
+                }
+        }
+    else:
+        return {
+            'input' : torch.tensor(all_mip_images, dtype=torch.float32).to(config.device),
+            'target' : torch.tensor(keypoints_norm.flatten(), dtype=torch.float32).to(config.device),
+            'vol_path' : volume_path,
+            'metrics_dict' : {
+                'keypoints_vox' : keypoints_vox,
+                'keypoints_mm' : keypoints_norm * config.size_mm,
+                'vol_path' : volume_path,
+                'trans_pad' : np.array([0, 0, 0]),
+                "vox2mm_ratio" : config.size_mm,
+                "sigma" : config.sigma,
+                "orientation": orientation
+                }
         }
