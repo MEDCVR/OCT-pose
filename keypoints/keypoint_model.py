@@ -87,33 +87,52 @@ def get_keypoints(theta1, theta2):
 
     # Relative keypoint orientations (start data, this is true for every pose)
     KP0_a = np.array([0,0,0])
-    KP1_a = np.array([0,0,4.65])
+    KP1_a = np.array([0,0,5.06]) #
     KP2_b = np.array([0,0,0])
-    KP3_b = np.array([0,0,14.1])#13.8
+    KP3_b = np.array([0,0,13.86])#13.8
     KP4_c = np.array([0,0,0])
-    KP5_c = np.array([0,0,7.2])  #6.82
-    KP6_b = np.array([0,-0.26,4.79])
+    KP5_c = np.array([0,0,7.32])  #6.82
+    KPx_b = np.array([0,-0.26,4.79])
+
+    ### Extra keypoints for euler angles
+    w = 4.53 / 2
+    h = 3.84 / 2
+    d = 13.86 /2
+    KP6_b = np.array([-w, 0, 0])
+    KP7_b = np.array([w, 0, 0])
+    KP8_b = np.array([-w, 0, d])
+    KP9_b = np.array([w, 0, d])
+    KP10_b = np.array([0, -h, 0])
 
     # Perform calcs and check if it matches CAD data
     tba = t_ba(theta1, KP1_a, l1)
     Rba = R_ba(theta1)
 
-    tcb = t_cb(theta2, KP6_b, l2)
+    tcb = t_cb(theta2, KPx_b, l2)
     Rcb = R_cb(theta2)
 
     KP2_a = Rba@KP2_b + tba
     KP3_a = Rba@KP3_b + tba
+
+    # Transform extra keypoints for euler angles
+    KP6_a = Rba@KP6_b + tba
+    KP7_a = Rba@KP7_b + tba
+    KP8_a = Rba@KP8_b + tba
+    KP9_a = Rba@KP9_b + tba
+    KP10_a = Rba@KP10_b + tba
+    # Concatenate extra keypoints
+    extra_kps = np.concatenate((KP6_a, KP7_a, KP8_a, KP9_a, KP10_a), axis=0)
 
     KP4_b = tcb
     KP5_b = Rcb@KP5_c + tcb
     KP4_a = Rba@KP4_b + tba
     KP5_a = Rba@KP5_b + tba
 
-    keypoints_calc = np.concatenate((KP0_a, KP1_a, KP2_a, KP3_a, KP4_a, KP5_a), axis=0)
-    keypoints_calc = np.reshape(keypoints_calc, (6, 3))
+    keypoints_calc = np.concatenate((KP0_a, KP1_a, KP2_a, KP3_a, KP4_a, KP5_a, extra_kps), axis=0)
+    keypoints_calc = np.reshape(keypoints_calc, (-1, 3))
 
     # Rotate by 180 deg around z-axis to adjust to CAD model origin. 
-    R = rpy_to_rotation_matrix(0, 0, -180)
+    R = rpy_to_rotation_matrix(0, 0, 180)
     for i in range(keypoints_calc.shape[0]):
         keypoints_calc[i, :] = R@keypoints_calc[i, :]
 

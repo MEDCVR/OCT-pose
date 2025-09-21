@@ -90,6 +90,6 @@ if __name__ == '__main__':
     vol_vis_shape = vol_vis.shape
     keypoints_est = keypoints_est * vol_vis_shape / vol_shape.squeeze(0).cpu().numpy()
     keypoints_gt = keypoints_gt * vol_vis_shape / vol_shape.squeeze(0).cpu().numpy()
-    visualize_volume(vol_vis, [(keypoints_gt[:, :], (0, 1, 0)), (keypoints_est[:, :], (1, 0, 0))], outline=True)
+    visualize_volume(vol_vis, [(keypoints_gt[:, :], (0, 1, 0)), (keypoints_est[:, :], (1, 0, 0))], outline=False)
 
 

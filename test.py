@@ -140,7 +140,7 @@ def show_average_and_stdev(outputs):
 
 if __name__ == '__main__':
 
-
+    #torch.manual_seed(0)
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
     transform_func = model_cfg['transform_func']
@@ -155,17 +155,18 @@ if __name__ == '__main__':
     
     test_set = RealDataset(config.test_data_root, config, return_boxes=config.estimate_euler_angles)
 
-
     test_set.transform = partial(transform_func, config=config, augmentations=None)
 
     test_loader = DataLoader(test_set, batch_size=1, shuffle=False, num_workers=config.loader_num_workers, collate_fn=model_cfg['collate_func'])
     assert config.load_checkpoint_test is not None, "Please specify a path for model weights in config file"
-    saved_model = torch.load(config.load_checkpoint_test)
+    saved_model = torch.load(config.load_checkpoint_test, weights_only=False)
     model.load_state_dict(saved_model['model_state_dict'])
     model.eval()
     model.to(config.device)
-
+    
     outputs, time_taken = test_voxelnext(model, test_loader, test_set, criterion, metrics_func)
 
     show_average_and_stdev(outputs)
     print('Average time taken per sample:', time_taken, 'seconds')
+
+        

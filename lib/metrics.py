@@ -382,7 +382,7 @@ def get_keypoint_errors(output, target):
 
     
     
-    return pos_err, theta1_err, theta2_err
+    return pos_err, theta1_err, theta2_err, theta1_est, theta2_est, theta1_gt, theta2_gt
 
 def convert_keypoints_vox2mm(keypoints_vox, metrics_dict):
     '''Converts keypoints in voxel format back to mm
@@ -566,7 +566,8 @@ def calc_euler_kp_inference(keypoints):
 
     return rx, ry, rz
 
-
+from lib.registration import kabsch_irls, kabsch
+from keypoints.keypoint_model import get_keypoints, t_cb, t_ba, R_ba
 def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     '''Calculate errors using keypoints'''
     # Detach stuff to numpy
@@ -583,25 +584,40 @@ def calc_errors_from_regr_kps(outputs, metrics_dict, config):
     rz_err = 0
 
     rot_err = 0
+    w = 4.53 / 2
+    h = 3.84 / 2
+    d = 13.86 /2
+    
+
     for i in range(b):
         keypoints_est_vox = outputs[i].reshape((-1, 3))
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm[:6, :], keypoints_gt_mm[i, :6, :])
+        pos_err, theta1_err, theta2_err, theta1_est, theta2_est, theta1_gt, theta2_gt = get_keypoint_errors(keypoints_est_mm[:6, :], keypoints_gt_mm[i, :6, :])
+        pos_err = np.linalg.norm(keypoints_est_mm - keypoints_gt_mm[i], axis=1)
+        pos_err = np.mean(pos_err)
+        
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
         theta2_err_total += theta2_err
 
         if config.estimate_euler_angles:
-            #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
-            ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
+            keypoints_modelled = np.array([
+                                    [0, 0, 0],
+                                    [w, 0, 0],
+                                    [-w, 0, 0],
+                                    [w, 0, d],
+                                    [-w, 0, d],
+                                    [0, h, 0]])
+
+            keypoints_det = np.concatenate((keypoints_est_mm[2:3, :], keypoints_est_mm[6:, :]), axis=0)
+            R_est, _ = kabsch_irls(keypoints_modelled, keypoints_det, iters=30, delta=0.1)
             
             R_gt = metrics_dict['orientation'][i]
-            #R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
-            ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
-            rx_err += angle_between_direction_vecs(ex_gt, ex_est) 
-            ry_err += angle_between_direction_vecs(ey_gt, ey_est) 
-            rz_err += angle_between_direction_vecs(ez_gt, ez_est) 
+
+            euler_angles = util.euler_between(R_gt, R_est)
+            rx_err, ry_err, rz_err = rx_err + abs(deg(euler_angles[0])), ry_err + abs(deg(euler_angles[1])), rz_err + abs(deg(euler_angles[2]))
+            
 
     if config.estimate_euler_angles:
         return pos_err_total/b, rx_err/b, ry_err/b, rz_err/b, theta1_err_total/b, theta2_err_total/b
@@ -623,6 +639,10 @@ def calc_error_from_heatmap(output, metrics_dict, config):
     rx_err = 0
     ry_err = 0
     rz_err = 0
+
+    w = 4.53 / 2
+    h = 3.84 / 2
+    d = 13.86 /2
     for b in range(batch_size):
         keypoints_est_vox = vox_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=sigma)
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
@@ -633,15 +653,21 @@ def calc_error_from_heatmap(output, metrics_dict, config):
         theta2_err_total += theta2_err
 
         if config.estimate_euler_angles:
-            #ex_gt, ey_gt, ez_gt = calc_euler_extra_kps2(keypoints_gt_mm[i, 2, :], keypoints_gt_mm[i, 3, :], keypoints_gt_mm[i, 6:, :])
-            ex_est, ey_est, ez_est = calc_euler_extra_kps2(keypoints_est_mm[2, :], keypoints_est_mm[3, :], keypoints_est_mm[6:, :])
+            keypoints_modelled = np.array([
+                                    [0, 0, 0],
+                                    [w, 0, 0],
+                                    [-w, 0, 0],
+                                    [w, 0, d],
+                                    [-w, 0, d],
+                                    [0, h, 0]])
+
+            keypoints_det = np.concatenate((keypoints_est_mm[2:3, :], keypoints_est_mm[6:, :]), axis=0)
+            R_est, _ = kabsch_irls(keypoints_modelled, keypoints_det, iters=30, delta=0.1)
             
             R_gt = metrics_dict['orientation'][b]
-            #R_gt = util.euler_to_rotation_matrix(rx_gt, ry_gt, rz_gt)
-            ex_gt, ey_gt, ez_gt = R_gt[:, 0], R_gt[:, 1], R_gt[:, 2]
-            rx_err += angle_between_direction_vecs(ex_gt, ex_est) 
-            ry_err += angle_between_direction_vecs(ey_gt, ey_est) 
-            rz_err += angle_between_direction_vecs(ez_gt, ez_est) 
+
+            euler_angles = util.euler_between(R_gt, R_est)
+            rx_err, ry_err, rz_err = rx_err + abs(deg(euler_angles[0])), ry_err + abs(deg(euler_angles[1])), rz_err + abs(deg(euler_angles[2]))
 
     if config.estimate_euler_angles:
         return pos_err_total/batch_size, rx_err/batch_size, ry_err/batch_size, rz_err/batch_size, theta1_err_total/batch_size, theta2_err_total/batch_size

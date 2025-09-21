@@ -340,8 +340,8 @@ if __name__ == "__main__":
     start = time.time()
 
     dir_path = r"F:\PID-setup\data\samples left swing"
-    data_path = os.path.join(dir_path, "scan_63.npy")
-    label_path =  os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
+    data_path = r'C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\pose\Data\all_val_data\July 2\mirror\6_preview.npy' #os.path.join(dir_path, "scan_63.npy")
+    label_path =  r'C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\pose\Data\all_val_labels_all\July 2\mirror\6.json' #os.path.join(dir_path, "bboxes_erik", os.path.basename(data_path).replace(".npy", ".json"))
     #r"C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\pose\Data\gripper-motion\labels_all\elbow-motion\samples_87.json"
     model_path = None #'C:\\Users\\Micro Lab ML\\OneDrive - University of Toronto\\PhD Research\\OCT\\OCT ML Estimation\\Model weights\\ISMR_epoch400.pth'
     visualization = Visualization(data_path, label_path, 

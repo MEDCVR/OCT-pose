@@ -635,3 +635,72 @@ def get_pose_from_boxes(boxes, scaling):
     pose[6:] = theta1, theta2
 
     return pose 
+
+
+import numpy as np
+
+def _is_rotation_matrix(R, atol=1e-8):
+    """Check if R is a proper rotation matrix (orthonormal, det=+1)."""
+    if R.shape != (3, 3):
+        return False
+    should_be_I = R.T @ R
+    I = np.eye(3)
+    return (np.allclose(should_be_I, I, atol=atol) and
+            np.isclose(np.linalg.det(R), 1.0, atol=atol))
+
+def _wrap_to_pi(a):
+    """Wrap angle(s) to (-pi, pi]."""
+    return (a + np.pi) % (2*np.pi) - np.pi
+
+def euler_zyx_from_R(R, *, eps=1e-12):
+    """
+    Extract ZYX (yaw, pitch, roll) Euler angles from a proper rotation matrix R.
+    Returns (yaw_z, pitch_y, roll_x) in radians.
+    """
+    # Numerical guard for asin domain
+    sy = -R[2, 0]
+    sy = np.clip(sy, -1.0, 1.0)
+
+    pitch = np.arcsin(sy)
+
+    # Check for gimbal lock (|cos(pitch)| ~ 0)
+    if abs(np.cos(pitch)) > eps:
+        yaw  = np.arctan2(R[1, 0], R[0, 0])
+        roll = np.arctan2(R[2, 1], R[2, 2])
+    else:
+        # Gimbal lock: infinite solutions; choose yaw=0 convention
+        yaw  = 0.0
+        # roll absorbs the rotation around X+Z combined
+        roll = np.arctan2(-R[0, 1], R[1, 1])
+
+    return _wrap_to_pi(np.array([yaw, pitch, roll]))
+
+def euler_between(R_a, R_b, *, check=True):
+    """
+    Given two rotation matrices R_a and R_b (3x3, right-handed, det=+1),
+    compute the ZYX Euler angles of the relative rotation that takes
+    coordinates from frame A to frame B.
+
+        R_rel = R_b @ R_a.T
+
+    Returns np.array([yaw_z, pitch_y, roll_x]) in radians.
+    """
+    R_a = np.asarray(R_a, dtype=float)
+    R_b = np.asarray(R_b, dtype=float)
+
+    if check:
+        if not _is_rotation_matrix(R_a):
+            raise ValueError("R_a is not a valid rotation matrix.")
+        if not _is_rotation_matrix(R_b):
+            raise ValueError("R_b is not a valid rotation matrix.")
+
+    R_rel = R_b @ R_a.T
+    # (Optional) re-orthogonalize very slightly to tame accumulated noise
+    # via SVD projection to SO(3)
+    U, _, Vt = np.linalg.svd(R_rel)
+    R_rel = U @ Vt
+    if np.linalg.det(R_rel) < 0:  # enforce det=+1
+        U[:, -1] *= -1
+        R_rel = U @ Vt
+
+    return euler_zyx_from_R(R_rel)

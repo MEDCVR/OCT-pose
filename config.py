@@ -26,17 +26,17 @@ class MainConfig():
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
     ### Testing filepaths
-    test_data_root = '/workspaces/pose/Data/gripper-motion/data' # Folder where test data is located
-    load_checkpoint_test = '/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth' # File path model params for testing
+    test_data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\test_data' #'/workspaces/pose/Data/gripper-motion/data' # Folder where test data is located
+    load_checkpoint_test = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT_8BatchMotionCluster_153.pth' #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth' # File path model params for testing
 
 
     ######-------- Wandb Config -------######  
-    wandb = True #Set true if you want to use wandb
+    wandb = False #Set true if you want to use wandb
     project_name = 'Final_Results'
     wandb_tags = ["spconv version"] # list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.SparseResNet
+    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -65,7 +65,7 @@ class MainConfig():
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor: list = field(default_factory=lambda: [0, 4, 6]) #[0, 5, 8] 
+    downsample_factor: list = field(default_factory=lambda: [0, 9, 9]) #[0, 5, 8] 
     slices28 = True
     sigma = 1.7 # MedNeXt and V2V only!! 
     sparse_threshold: float = 0.55 # Sparse models only
