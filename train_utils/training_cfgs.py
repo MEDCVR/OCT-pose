@@ -101,11 +101,11 @@ __resnet_cfg = {
 __mip_cfg = {
     'model' : Inception2D,
     'model_type' : ModelType.MIP,
-    'kwargs' : {'in_channels' : cfg.num_views,
+    'kwargs' : {'in_channels' : 2,
                 'out_channels' : cfg.num_keypoints*3,
                 'inception_config' : InceptionConfig},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
-    'transform_func' : mip_trans.transform_MultiViewMIP,
+    'transform_func' : mip_trans.transform_GessertMIP,
     'criterion' : torch.nn.MSELoss(),
     'collate_func' : None,
     'trainer' : TrainerMIP,
@@ -130,7 +130,7 @@ __multi_view_mip_cfg = {
                 'model_config' : mip_cfg},
     'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
     'transform_func' : mip_trans.transform_MultiViewMIP,
-    'criterion': _mip_loss_map.get(cfg.mip_loss_fn, loss_keypoints),
+    'criterion': torch.nn.MSELoss(), # _mip_loss_map.get(cfg.mip_loss_fn, torch.nn.MSELoss()),
     'collate_func' : None,
     'trainer' : TrainerMIP,
     'savename' : 'MultiViewMIP'
