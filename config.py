@@ -26,17 +26,23 @@ class MainConfig():
     # Specify dir to load model from for resuming training. If None, training will start from scratch.
     load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
     ### Testing filepaths
-    test_data_root = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\Data\\test_data' #'/workspaces/pose/Data/gripper-motion/data' # Folder where test data is located
-    load_checkpoint_test = 'C:\\Users\\Micro Lab ML\\Desktop\\Erik\\OCT Project\\pose\\checkpoints\\VoxelNeXtOCT_8BatchMotionCluster_153.pth' #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth' # File path model params for testing
+    test_data_root = '/mnt/test_data' # Folder where test data is located
+    # load_checkpoint_test = '/mnt/saved_models/test_models/ResNeXt_175.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/V2VPoseNet_69.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/Inception3D_96.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/MedNeXt_35.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/DenseResNet_184.pth' 
+    # load_checkpoint_test = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_125.pth'
 
 
     ######-------- Wandb Config -------######  
-    wandb = False #Set true if you want to use wandb
-    project_name = 'Final_Results'
-    wandb_tags = ["spconv version"] # list = field(default_factory=list)  # Properly typed with default_factory
+    wandb = True #Set true if you want to use wandb
+    project_name = 'Multi View MIP Study'
+    wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
 
     ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
+    model: ModelZoo = ModelZoo.MultiViewMIP
     estimate_euler_angles = True # Set true if you want to estimate euler angles
     regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
     euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
@@ -44,24 +50,31 @@ class MainConfig():
     norm_fn = "Batch norm"
 
     #######------- Training Params -----##########
-    learning_rate = 5e-5
-    batch_size: int = 1
+    learning_rate = 3e-5 if model == ModelZoo.MIP or model == ModelZoo.MultiViewMIP else 5e-5
+    batch_size: int = 8
     val_single_batch: bool = True
-    epochs_num = 201
+    epochs_num = 100
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
     scheduler_gamma = 0.2
 
     # For MIP ONLY
-    lr_initial = 1e-4
-    lr_finetune = 1e-5
+    mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
+    num_views: int = 25 # Number of MIP views. Square root should be integer.
+    image_size: int = 128 # Image size for MIP views (square).
+    k_select: int = 9 # Number of nearest neighbors to select for MIP
+    use_mip_scheduler: bool = True # Set True to use scheduler for MIP
+    backbone = [3, 4, 6, 3]
+    dropout_rate: float = 0.1
+    mip_loss_fn: int = 0 # 0: loss_keypoints, 1: GripperPoseLoss, 2: MSELoss
 
+    
     ######-------- Dataset Configs ------########
     val_split: float = 0.1
     is_data_real = True
     size_mm = np.array([17.42624, 10.8288, 26.136])
-    loader_num_workers = 0
+    loader_num_workers: int = 0
     # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
     # For mednext, erik had: [0, 12, 20]
     #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet

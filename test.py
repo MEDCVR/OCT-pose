@@ -9,9 +9,10 @@ from tqdm import tqdm
 import statistics
 from time import time
 from torch.utils.data import DataLoader
+import json  # new import for saving JSON
 
-def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
-    print('TESTING VOXELNEXT.....')
+def test_dense(model, dataloader, dataset, criterion, metrics_func):
+    print('TESTING Dense Model.....')
     model.eval()
 
     test_losses = []
@@ -25,6 +26,75 @@ def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
     num_samples = len(dataset)
     print('num_samples:', num_samples)
 
+    # Initialize new dictionary for results per volume
+    volume_results = {}
+
+    with torch.no_grad():
+        start = time()
+        num_batches = int(len(dataset)/dataloader.batch_size)
+        with torch.no_grad():
+            for i, data in tqdm(enumerate(dataloader), total=num_batches):
+                
+                input, target, metrics_dict = data['input'], data['target'].to("cuda"), \
+                                                data["metrics_dict"]
+                volume_path = data['vol_path'][0]
+                print("Volume path:", volume_path)
+                    
+                #print('Input:', input)
+                outputs = model(input)
+
+                loss = criterion(outputs, target)
+                test_losses.append(loss.detach().item())
+        
+                if config.estimate_euler_angles == EulerEstimation.Off:
+                    d_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
+                    
+                    # Save the current sample results for the volume using volume_key
+                    volume_results[volume_path] = [d_err, theta1_err, theta2_err]
+                else:
+                    d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
+                    distances.append(d_err)
+                    rx.append(rx_err)
+                    ry.append(ry_err)
+                    rz.append(rz_err)
+                    wrist_angles.append(theta1_err)
+                    finger_angles.append(theta2_err)
+                    
+                    # Save the current sample results for the volume using volume_key
+                    print([d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err])
+                    volume_results[volume_path] = [d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err]
+
+        stop = time()
+    average_time = (stop - start)/num_samples    
+
+    if config.estimate_euler_angles == EulerEstimation.Off:
+        return {'loss': test_losses, 'distance error': distances, 'theta1 error': wrist_angles, ' theta2 error': finger_angles, 'volume results': volume_results}, average_time
+    else:
+        return {'loss': test_losses, 'distance error': distances, 'rx error': rx, 
+                'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles, 'volume results': volume_results}, average_time
+    
+
+def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
+    print('TESTING.....')
+    model.eval()
+
+    test_losses = []
+    distances = []
+    rx = []
+    ry = []
+    rz = []
+    wrist_angles = []
+    finger_angles = []
+
+    num_samples = len(dataset)
+    print('num_samples:', num_samples)
+
+    # Initialize new dictionary for results per volume
+    volume_results = {}
+
     with torch.no_grad():
         start = time()
         num_batches = int(len(dataset)/dataloader.batch_size)
@@ -33,9 +103,11 @@ def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
             
                 input, target, metrics_dict, vol_shape = data['input'], data['target_keypoints'].to("cuda"), \
                                                 data["metrics_dict"], data['vol_shape']
-                #volume_path = data['vol_path']
-                #print('Volume path:', volume_path)
-                
+
+                volume_path = data['vol_path'][0]
+                print("Volume path:", volume_path)
+
+                #print('input shape:', input.shape)
                 # Ensure vol_shape is 2D by unsqueezing if necessary
                 if len(vol_shape.size()) == 1:  # Check if vol_shape is 1D
                     vol_shape = vol_shape.unsqueeze(0)  # Add a batch dimension
@@ -46,12 +118,15 @@ def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
 
                 loss, hm_loss, reg_loss = criterion(pred_hm, pred_reg, target_hm, target_reg)
                 test_losses.append(loss.detach().item())
-                
+                                
                 if config.estimate_euler_angles == EulerEstimation.Off:
                     d_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
                     distances.append(d_err)
                     wrist_angles.append(theta1_err)
                     finger_angles.append(theta2_err)
+                    
+                    # Save the current sample results for the volume using volume_key
+                    volume_results[volume_path] = [d_err, theta1_err, theta2_err]
                 else:
                     d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err = metrics_func(outputs, metrics_dict, config)
                     distances.append(d_err)
@@ -60,15 +135,19 @@ def test_voxelnext(model, dataloader, dataset, criterion, metrics_func):
                     rz.append(rz_err)
                     wrist_angles.append(theta1_err)
                     finger_angles.append(theta2_err)
+                    
+                    # Save the current sample results for the volume using volume_key
+                    print([d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err])
+                    volume_results[volume_path] = [d_err, rx_err, ry_err, rz_err, theta1_err, theta2_err]
 
         stop = time()
     average_time = (stop - start)/num_samples    
 
     if config.estimate_euler_angles == EulerEstimation.Off:
-        return {'loss': test_losses, 'distance error': distances, 'theta1 error': wrist_angles, ' theta2 error': finger_angles}, average_time
+        return {'loss': test_losses, 'distance error': distances, 'theta1 error': wrist_angles, ' theta2 error': finger_angles, 'volume results': volume_results}, average_time
     else:
         return {'loss': test_losses, 'distance error': distances, 'rx error': rx, 
-                'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles}, average_time
+                'ry error': ry, 'rz error': rz, 'theta1 error': wrist_angles, 'theta2 error': finger_angles, 'volume results': volume_results}, average_time
     
 
 def test(model, dataloader, dataset, criterion, metrics_func):
@@ -129,7 +208,10 @@ def get_var_name(var):
 
 def show_average_and_stdev(outputs):
 
+    #print(outputs["volume results"])
     for key in outputs.keys():
+        if key == "volume results":
+            continue
         var = outputs[key]
         name = key
         print('----', name, '----')
@@ -165,7 +247,13 @@ if __name__ == '__main__':
     model.to(config.device)
     
     outputs, time_taken = test_voxelnext(model, test_loader, test_set, criterion, metrics_func)
+    #outputs, time_taken = test_dense(model, test_loader, test_set, criterion, metrics_func)
 
+    # Save the volume_results dictionary to a JSON file, convert keys to string
+    with open('/mnt/pose_results/voxelnext.json', 'w') as f:
+        json.dump({str(k): v for k, v in outputs['volume results'].items()}, f)
+    print('Volume results saved to voxelnext_results.json')
+    
     show_average_and_stdev(outputs)
     print('Average time taken per sample:', time_taken, 'seconds')
 

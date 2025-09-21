@@ -16,9 +16,11 @@ from dataclasses import asdict, replace
 from utils.napari_visualization_test import visualize_in_napari
 from train_utils.trainer import Trainer
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
-from utils.visualize_mip import visualize_channels, visualize_mip_views
+from utils.visualize_mip import visualize_multi_mip_views, visualize_mip_views
 import argparse
 from config_utils import ModelZoo
+import lib.metrics as metr # Ensure metr is imported
+from models.loss_funcs import loss_keypoints, loss_pose_vector, GripperPoseLoss
 
 def config_to_dict(config):
     """Convert config to a dictionary that wandb can handle"""
@@ -86,7 +88,16 @@ if __name__ == '__main__':
                         help="Optional: Override downsample_factor parameter as comma-separated values (e.g., '0,5,8')")
     parser.add_argument("--gaussian_radius", type=int, default=None,
                         help="Optional: Override gaussian_radius parameter for VoxelNeXt models (default is 20)")
-    
+    parser.add_argument("--num_views", type=int, default=None,
+                        help="Optional: Override num_views parameter for Multi-View MIP models (default is 4)")
+    parser.add_argument("--image_size", type=int, default=None,
+                        help="Optional: Override image_size parameter for Multi-View MIP models (default is 128)")
+    parser.add_argument("--k_select", type=int, default=None,
+                        help="Optional: Override k_select parameter for Multi-View MIP models (default is 8)")
+    parser.add_argument("--mip_loss_fn", type=int, default=None,
+                        help="Optional: Override mip_loss_fn parameter for Multi-View MIP models (default is 0=loss_keypoints, 1=GripperPoseLoss)")
+    parser.add_argument("--loader_num_workers", type=int, default=None,
+                        help="Optional: Override loader_num_workers parameter for Multi-View MIP and MIP models (default is 0)")
     parser.add_argument(
         "--scale_coords",
         type=str2bool,
@@ -103,6 +114,15 @@ if __name__ == '__main__':
         const=True,
         default=None,
         help="Override val_single_batch (default: True)"
+    )
+    
+    parser.add_argument(
+        "--mip_regression",
+        type=str2bool,
+        nargs="?",
+        const=True,
+        default=None,
+        help="Override mip_regression (default: False)"
     )
     
     args = parser.parse_args()
@@ -132,6 +152,30 @@ if __name__ == '__main__':
         config = replace(config, val_single_batch=args.val_single_batch)
         print(f"Overriding config.val_single_batch to: {config.val_single_batch}")
 
+    if args.image_size is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, image_size=args.image_size)
+        print(f"Overriding config.image_size to: {config.image_size}")
+    
+    if args.num_views is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, num_views=args.num_views)
+        print(f"Overriding config.num_views to: {config.num_views}")
+    
+    if args.mip_regression is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, mip_regression=args.mip_regression)
+        print(f"Overriding config.mip_regression to: {config.mip_regression}")
+    
+    if args.k_select is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, k_select=args.k_select)
+        print(f"Overriding config.k_select to: {config.k_select}")
+    
+    if args.mip_loss_fn is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, mip_loss_fn=args.mip_loss_fn)
+        print(f"Overriding config.mip_loss_fn to: {config.mip_loss_fn}")
+        
+    if args.loader_num_workers is not None:  # Use is not None because 0 is a valid value
+        config = replace(config, loader_num_workers=args.loader_num_workers)
+        print(f"Overriding config.mip_loss_fn to: {config.loader_num_workers}")
+        
     # Handle downsample_factor override
     if args.downsample_factor:
         try:
@@ -163,8 +207,34 @@ if __name__ == '__main__':
         
     ####### ----- Load approprate model, transform function and metrics function ---- ####
     model_cfg = training_cfg_list[config.model.value]
+    
+    # Update model kwargs AND metrics_func based on potentially overridden config values
+    if config.model == ModelZoo.MultiViewMIP or config.model == ModelZoo.MIP:
+        model_cfg['kwargs']['num_views'] = config.num_views
+        model_cfg['kwargs']['k_select'] = config.k_select
+
+        # Update out_channels based on mip_regression override
+        model_cfg['kwargs']['out_channels'] = 8 if config.mip_regression else config.num_keypoints * 3
+        
+        _mip_loss_map = {
+            0: loss_keypoints,
+            1: GripperPoseLoss(),
+            2: torch.nn.MSELoss(),
+        }
+        print("Select MIP loss function based on mip_loss_fn=", _mip_loss_map.get(config.mip_loss_fn, loss_keypoints))
+        model_cfg['kwargs']['mip_loss_fn'] = _mip_loss_map.get(config.mip_loss_fn, loss_keypoints)
+        print(f"Updated MIP loss function based on mip_loss_fn={config.mip_loss_fn}")
+        
+        # Update metrics_func based on mip_regression override
+        model_cfg['metrics_func'] = metr.calc_errors_from_regr_mip if config.mip_regression else metr.calc_errors_from_regr_kps
+        print(f"Updated MIP kwargs: in_channels={model_cfg['kwargs']['num_views']}, out_channels={model_cfg['kwargs']['out_channels']}")
+        print(f"Updated MIP kwargs: k_select={model_cfg['kwargs']['k_select']}")
+
+        print(f"Updated MIP metrics_func based on mip_regression={config.mip_regression}")
+
+
     transform_func = model_cfg['transform_func']
-    metrics_func = model_cfg['metrics_func']
+    metrics_func = model_cfg['metrics_func'] # This will now use the potentially updated function
     collate_func = model_cfg['collate_func']
     model = model_cfg['model'](**model_cfg['kwargs'])
     model_name = model_cfg['savename']
@@ -216,7 +286,7 @@ if __name__ == '__main__':
     #                                      augmentations=None)
     
     # Visualize an example as sanity check
-    sample = train_set[100]
+    sample = train_set[2]
     if config.visualize:
         import utils.vis_util as vis
         if model_type == ModelType.Dense:
@@ -229,9 +299,14 @@ if __name__ == '__main__':
             scale_factor = np.multiply(np.array([15.876 * 39, 13.481, 9.375]), volume.shape)
             #vis.visualize_volume(volume.detach().cpu().numpy(), keypoints)
             visualize_in_napari(volume_data=volume*255, keypoints=keypoints, scale_factors=scale_factor)
-        elif model_type == ModelType.MIP:
+        elif model_name == "MIP":
             image_stack = sample['input']
+            print('Image stack shape:', image_stack.shape)
             visualize_mip_views(image_stack)
+        elif model_name == "MultiViewMIP":
+            image_stack = sample['input']
+            print('Image stack shape:', image_stack.shape)
+            visualize_multi_mip_views(image_stack)
 
         print('Visualized volume path:', sample['vol_path'])
 
@@ -272,12 +347,26 @@ if __name__ == '__main__':
     # Train the network...
     optimizer = optim.Adam(params=model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     criterion = model_cfg['criterion']
-    if not config.model == ModelZoo.AdaptedVoxelNeXt:
+    if not config.model == ModelZoo.AdaptedVoxelNeXt and not config.model == ModelZoo.MultiViewMIP:
+        print('Sample Target:', sample['target'].shape)
         print('Sample Loss:', criterion(sample['target'], torch.zeros(sample['target'].shape).cuda()))
     if config.use_scheduler:
         scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, config.scheduler_milstones, gamma=config.scheduler_gamma)
     else:
         scheduler = None
     
+    if config.use_mip_scheduler and (config.model == ModelZoo.MIP or config.model == ModelZoo.MultiViewMIP):
+        print('Using MIP scheduler')
+        optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
+        scheduler = torch.optim.lr_scheduler.OneCycleLR(
+                    optimizer,
+                    max_lr=3e-4,
+                    steps_per_epoch=len(train_loader),
+                    epochs=config.epochs_num,
+                    pct_start=0.1)
+        print("Total steps =", scheduler.total_steps)   # should equal epochs*steps_per_epoch
+
+        #scheduler = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.95)
+
     trainer = model_cfg['trainer'](config, model, optimizer, criterion, metrics_func=metrics_func, scheduler=scheduler, wandb_run=run)
     trainer.train(train_loader, train_set, val_loader, val_set, model_cfg['savename'])

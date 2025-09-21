@@ -214,3 +214,113 @@ class MultiViewPoseLoss(nn.Module):
 
     def forward(self, pred_pose, target_pose):
         return self.loss_fn(pred_pose, target_pose)
+
+# ──────────────────────────────────────────────────────────────
+# 1. Loss helper
+#    (handles both key-point regression and direct 8-vector pose)
+# ──────────────────────────────────────────────────────────────
+import torch.nn.functional as F
+import torch
+
+def loss_keypoints(pred, tgt,
+                   beta_xyz: float = 0.05,
+                   vis_mask: torch.Tensor | None = None):
+    """
+    pred, tgt : [B, 3K]
+
+    Parameters
+    ----------
+    vis_mask : optional boolean tensor [B, K]
+        If provided, only visible key-points contribute.
+    """
+    if vis_mask is not None:
+        B, _ = pred.shape
+        K    = vis_mask.shape[1]
+        vis_mask = vis_mask.unsqueeze(-1).expand(-1, -1, 3)   # [B, K, 3]
+        pred = pred.view(B, K, 3)  [vis_mask].view(-1, 3)
+        tgt  = tgt .view(B, K, 3)  [vis_mask].view(-1, 3)
+    return F.smooth_l1_loss(pred, tgt, beta=beta_xyz)
+
+
+def loss_pose_vector(pred, tgt,
+                     beta_pos: float = 0.05,
+                     beta_rot: float = 0.05,
+                     lambda_rot: float = 10.0):
+    """
+    pred, tgt : [B, 8]  →  (x,y,z,  qx,qy,qz,qw,  gripper)
+
+    Returns
+    -------
+    scalar loss  =  pos + λ·rot + grip
+    """
+    pos = F.smooth_l1_loss(pred[:, :3],  tgt[:, :3],  beta=beta_pos)
+    rot = F.smooth_l1_loss(pred[:, 3:7], tgt[:, 3:7], beta=beta_rot)
+    gri = F.smooth_l1_loss(pred[:, 7:],  tgt[:, 7:],  beta=beta_pos)
+    return pos + lambda_rot * rot + gri
+
+# file: losses/gripper_pose_loss.py
+import torch, torch.nn as nn
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class GripperPoseLoss(nn.Module):
+    """
+    ──────────────────────────────────────────────────────────────
+    key-point layout  (indices)
+      0 1   link-1 Cartesian
+      2 3   link-2 Cartesian
+      4 5   link-3 Cartesian          ← positional branch
+      6 7 8 9 10  rotational markers ← orientation branch
+
+    Loss =  wc * SmoothL1(kp0…5)
+          + wb * SmoothL1(bone-lengths (0-1,2-3,4-5))
+          + wm * SmoothL1(centre of kp0…5)
+          + wr * SmoothL1(kp6…10)      ← **simple orientation term**
+    ──────────────────────────────────────────────────────────────
+    Network output stays 11×3 = 33, nothing else in your code
+    needs to change – just swap the loss object.
+    """
+    def __init__(self,
+                 beta : float = 0.05,
+                 wc   : float = 1.0,
+                 wb   : float = 0.8,
+                 wm   : float = 0.1,
+                 wr   : float = 0.4):
+        super().__init__()
+        self.wc, self.wb, self.wm, self.wr = wc, wb, wm, wr
+        self.huber = nn.SmoothL1Loss(beta=beta)
+        # fixed bones among positional kp
+        self.bones = torch.tensor([(0,1), (2,3), (4,5)], dtype=torch.long)
+
+    # --------------------------------------------------------------
+    def forward(self, pred_flat, tgt_flat):
+        """
+        pred_flat, tgt_flat : [B, 33]
+        """
+        B = pred_flat.size(0)
+
+        # ──── 1) positional branch ────────────────────────────────
+        pos_pred = pred_flat[:, :18].view(B, 6, 3)   # kp 0-5
+        pos_tgt  = tgt_flat[:,  :18].view(B, 6, 3)
+
+        L_coord  = self.huber(pos_pred, pos_tgt)     # kp coordinates
+
+        bp   = self.bones.to(pred_flat.device)
+        len_pred = (pos_pred[:, bp[:,0]] - pos_pred[:, bp[:,1]]).norm(dim=-1)
+        len_tgt  = ( pos_tgt[:, bp[:,0]] -  pos_tgt[:, bp[:,1]]).norm(dim=-1)
+        L_bone   = self.huber(len_pred, len_tgt)     # bone lengths
+
+        L_center = self.huber(pos_pred.mean(1), pos_tgt.mean(1))  # CoM
+
+        # ──── 2) orientation branch (plain Smooth-L1) ─────────────
+        rot_pred = pred_flat[:, 18:33]               # kp 6-10, still flat
+        rot_tgt  = tgt_flat[:, 18:33]
+        L_rot    = self.huber(rot_pred, rot_tgt)
+
+        # ──── total ───────────────────────────────────────────────
+        return ( self.wc * L_coord
+               + self.wb * L_bone
+               + self.wm * L_center
+               + self.wr * L_rot )

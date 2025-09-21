@@ -1,6 +1,8 @@
 import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
+import torch
+import math
 
 
 def visualize_mip_views(mip_stack):
@@ -11,9 +13,9 @@ def visualize_mip_views(mip_stack):
     # Convert torch tensor to numpy array on the CPU
     mip_stack = mip_stack.cpu().numpy()
     print(mip_stack.shape)
-    mip_top_view_resized = mip_stack[:, :, 0]
-    mip_side_view_resized = mip_stack[:, :, 1]
-    mip_front_view_resized = mip_stack[:, :, 2]
+    mip_top_view_resized = mip_stack[0, :, :]
+    mip_side_view_resized = mip_stack[1, :, :]
+    mip_front_view_resized = mip_stack[2, :, :]
 
     plt.subplot(1, 3, 1)
     plt.imshow(mip_top_view_resized, cmap='gray')
@@ -30,6 +32,51 @@ def visualize_mip_views(mip_stack):
     plt.title('Front View (XZ)')
     plt.axis('off')
 
+    plt.show()
+
+def visualize_multi_mip_views(mip_stack):
+    """
+    Visualizes an arbitrary number of MIP views stacked along the first dimension.
+
+    Args:
+        mip_stack (torch.Tensor or np.ndarray): A tensor or array of shape (C, H, W),
+                                                 where C is the number of views.
+    """
+    if isinstance(mip_stack, torch.Tensor):
+        mip_stack = mip_stack.detach().cpu().numpy()
+
+    if mip_stack.ndim != 3:
+        raise ValueError(f"Input mip_stack must have 3 dimensions (C, H, W), but got shape {mip_stack.shape}")
+
+    num_views = mip_stack.shape[0]
+    if num_views == 0:
+        print("Warning: mip_stack has 0 views to visualize.")
+        return
+
+    # Determine grid size for subplots
+    grid_cols = math.ceil(math.sqrt(num_views))
+    grid_rows = math.ceil(num_views / grid_cols)
+
+    fig, axes = plt.subplots(grid_rows, grid_cols, figsize=(grid_cols * 4, grid_rows * 4))
+    fig.suptitle(f'{num_views} MIP Views')
+
+    # Flatten axes array for easy iteration, handle single row/col cases
+    if isinstance(axes, plt.Axes): # Single subplot case
+        axes = np.array([axes])
+    axes = axes.flatten()
+
+    for i in range(num_views):
+        view = mip_stack[i, :, :]
+        ax = axes[i]
+        ax.imshow(view, cmap='gray')
+        ax.set_title(f'View {i}')
+        ax.axis('off')
+
+    # Turn off axes for any unused subplots
+    for j in range(num_views, len(axes)):
+        axes[j].axis('off')
+
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95]) # Adjust layout to prevent title overlap
     plt.show()
 
 def visualize_channels(npy_file_path, num_channels_to_show=24):

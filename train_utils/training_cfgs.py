@@ -3,7 +3,8 @@ from models.dense_models.resnext3d import ResNeXt3D, ResNeXtConfig
 from models.dense_models.mednextv1.MedNeXtV1 import create_mednext_v1
 from models.dense_models.v2v import V2VModel
 import models.dense_models.resnet as dense_resnet
-from models.mip.efficientnetB0 import EfficientNetB0Regression
+from models.mip.efficientnetB0 import SelectiveMultiViewPoseNet
+from models.mip.standard_mip import Inception2D
 from config import main_cfg as cfg
 from config_utils import ModelType, TrainerType, ModelZoo
 import lib.metrics as metr
@@ -16,7 +17,7 @@ from train_utils.trainer import Trainer
 from train_utils.trainer_mip import TrainerMIP
 from train_utils.trainer_voxelnext import Trainer as TrainerVoxelNeXt
 import models.loss_funcs as lf
-from models.loss_funcs import MultiViewPoseLoss
+from models.loss_funcs import loss_keypoints, loss_pose_vector, GripperPoseLoss
 
 
 __inception3d_cfg = {
@@ -96,39 +97,44 @@ __resnet_cfg = {
     'savename' : 'Dense ResNet'
 }
 
-__mip_cfg = {}
-__multi_view_mip_cfg = {}
-if cfg.model == ModelZoo.MIP or cfg.model == ModelZoo.MultiViewMIP:
-    import lib.data_transforms_MIP as mip_trans
-    from lib.data_transforms_MIP import transform_MultiViewMIP, transform_StandardMIP
-    __mip_cfg = {
-        'model' : EfficientNetB0Regression,
-        'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 3,
-                    'out_channels' : cfg.num_keypoints*3,
-                    'model_config' : mip_cfg},
-        'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : mip_trans.transform_StandardMIP,
-        'criterion' : torch.nn.MSELoss(),
-        'collate_func' : None,
-        'trainer' : TrainerMIP,
-        'savename' : 'MIP'
-    }
 
-    __multi_view_mip_cfg = {
-        'model' : EfficientNetB0Regression,
-        'model_type' : ModelType.MIP,
-        'kwargs' : {'in_channels' : 100,
-                    'out_channels' : cfg.num_keypoints*3,
-                    'model_config' : mip_cfg,
-                    'num_views': 50},
-        'metrics_func' : metr.calc_errors_from_regr_kps,
-        'transform_func' : mip_trans.transform_MultiViewMIP,
-        'criterion' : MultiViewPoseLoss(beta=0.05),
-        'collate_func' : None,
-        'trainer' : TrainerMIP,
-        'savename' : 'MultiViewMIP'
-    }
+__mip_cfg = {
+    'model' : Inception2D,
+    'model_type' : ModelType.MIP,
+    'kwargs' : {'in_channels' : cfg.num_views,
+                'out_channels' : cfg.num_keypoints*3,
+                'inception_config' : InceptionConfig},
+    'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
+    'transform_func' : mip_trans.transform_MultiViewMIP,
+    'criterion' : torch.nn.MSELoss(),
+    'collate_func' : None,
+    'trainer' : TrainerMIP,
+    'savename' : 'MIP'
+}
+
+_mip_loss_map = {
+    0: loss_keypoints,
+    1: GripperPoseLoss(),
+    2: torch.nn.MSELoss(),
+}
+
+__multi_view_mip_cfg = {
+    'model' : SelectiveMultiViewPoseNet,
+    'model_type' : ModelType.MIP,
+    'kwargs' : {'num_views' : cfg.num_views,
+                'out_channels' : 8 if cfg.mip_regression else cfg.num_keypoints*3,
+                'k_select' : cfg.k_select, # ADD this line with the desired value
+                'backbone' : cfg.backbone,
+                'dropout_rate' : cfg.dropout_rate,
+                'use_soft_selection': False,
+                'model_config' : mip_cfg},
+    'metrics_func' : metr.calc_errors_from_regr_mip if cfg.mip_regression else metr.calc_errors_from_regr_kps,
+    'transform_func' : mip_trans.transform_MultiViewMIP,
+    'criterion': _mip_loss_map.get(cfg.mip_loss_fn, loss_keypoints),
+    'collate_func' : None,
+    'trainer' : TrainerMIP,
+    'savename' : 'MultiViewMIP'
+}
 
 __sparse_resnet_cfg = {}
 __adapted_voxelnext_cfg = {}
