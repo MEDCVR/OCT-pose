@@ -241,18 +241,27 @@ if __name__ == '__main__':
 
     test_loader = DataLoader(test_set, batch_size=1, shuffle=False, num_workers=config.loader_num_workers, collate_fn=model_cfg['collate_func'])
     assert config.load_checkpoint_test is not None, "Please specify a path for model weights in config file"
-    saved_model = torch.load(config.load_checkpoint_test, weights_only=False)
-    model.load_state_dict(saved_model['model_state_dict'])
+    saved_model = torch.load(config.load_checkpoint_test, map_location="cpu")
+    saved_model = saved_model['model_state_dict']
+
+    for k in ('backbone.softarg._xs', 'backbone.softarg._ys'):
+        saved_model.pop(k, None)                 # delete if present
+
+    model.load_state_dict(saved_model, strict=False)
+
+
+    #model.load_state_dict(saved_model['model_state_dict'])
     model.eval()
     model.to(config.device)
-    
-    outputs, time_taken = test_voxelnext(model, test_loader, test_set, criterion, metrics_func)
-    #outputs, time_taken = test_dense(model, test_loader, test_set, criterion, metrics_func)
 
+    #outputs, time_taken = test_voxelnext(model, test_loader, test_set, criterion, metrics_func)
+    outputs, time_taken = test_dense(model, test_loader, test_set, criterion, metrics_func)
+
+    save_filename = "/mnt/pose_results/MultiViewMIP_k=3_epoch=185.json"
     # Save the volume_results dictionary to a JSON file, convert keys to string
-    with open('/mnt/pose_results/voxelnext.json', 'w') as f:
+    with open(save_filename, 'w') as f:
         json.dump({str(k): v for k, v in outputs['volume results'].items()}, f)
-    print('Volume results saved to voxelnext_results.json')
+    print('Volume results saved json')
     
     show_average_and_stdev(outputs)
     print('Average time taken per sample:', time_taken, 'seconds')

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # Load test results from JSON
-json_path = r"e:\Github\pose\datasets\inception3D.json"
+json_path = r"e:\Github\pose\datasets\statistics\voxelnext2.json"
 with open(json_path, 'r') as f:
     results = json.load(f)
 
