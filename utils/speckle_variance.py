@@ -14,7 +14,7 @@ from itertools import product
 
 # ──────────── user settings ─────────
 ROOT_DIR        = r"/mnt/speckle_variance"   # raw .npy folder
-NUM_FILES       = 10                                     # 1.npy … 2.npy
+NUM_FILES       = 5                                     # 1.npy … 2.npy
 BLACK, WHITE    = 120, 255
 CHUNKS          = (64, 256, 256)                        # memory-friendly
 ZARR_OUT        = "speckle_variance.zarr"
