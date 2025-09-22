@@ -701,7 +701,7 @@ def calc_error_from_heatmap(output, metrics_dict, config):
     for b in range(batch_size):
         keypoints_est_vox = vox_util.heatmaps_to_keypoints(output[b, :, :, :, :], kps, sigma=sigma)
         keypoints_est_mm = convert_keypoints_vox2mm(keypoints_est_vox, metrics_dict)
-        pos_err, theta1_err, theta2_err = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[b, :, :])
+        pos_err, theta1_err, theta2_err, _, _, _, _ = get_keypoint_errors(keypoints_est_mm, keypoints_gt_mm[b, :, :])
         # add to running total
         pos_err_total += pos_err
         theta1_err_total += theta1_err
