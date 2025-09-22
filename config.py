@@ -12,10 +12,17 @@ from functools import partial
 @dataclass(frozen=True)
 class MainConfig():
     #######------- File Paths---------######## 
-    train_root = '/workspaces/pose/Data/aug_train_data' #'/mnt/aug_train_data' 
-    val_root = '/workspaces/pose/Data/all_val_data' #'/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/workspaces/pose/Data/aug_train_labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
-    val_label_path = '/workspaces/pose/Data/all_val_labels_all' #'/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+
+    # train_root = '/workspaces/pose/Data/aug_train_data' #'/mnt/aug_train_data' 
+    # val_root = '/workspaces/pose/Data/all_val_data' #'/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
+    # train_label_path = '/workspaces/pose/Data/aug_train_labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
+    # val_label_path = '/workspaces/pose/Data/all_val_labels_all' #'/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+
+    train_root = '/mnt/train_data' 
+    val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
+    train_label_path = '/mnt/train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
+    val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
+
     
     save_checkpoint: bool = True # Set true to save model
     checkpoint_interval: int = 1 # Save models after every ith epoch
@@ -33,13 +40,26 @@ class MainConfig():
     # load_checkpoint_test = '/mnt/saved_models/test_models/MedNeXt_35.pth' 
     # load_checkpoint_test = '/mnt/saved_models/test_models/DenseResNet_184.pth' 
     # load_checkpoint_test = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_125.pth'
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_125.pth' # num_views=25, k=15
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_131_k=21.pth' # num_views=25, k=21
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_143_k=21.pth' # num_views=25, k=21
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_94_k=21.pth' # num_views=25, k=21
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_119_k=18.pth' # num_views=25, k=18
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_136_k=18.pth' # num_views=25, k=18
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_119_k=12.pth' # num_views=25, k=12
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_162_k=6.pth' # num_views=25, k=6
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_156_k=9.pth' # num_views=25, k=9
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_164_k=9.pth' # num_views=25, k=9
+    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_185_k=3.pth' # num_views=25, k=3
+    # load_checkpoint_test = '/mnt/saved_models/test_models/MIP_130.pth'
+
 
 
     ######-------- Wandb Config -------######  
-    wandb = True #Set true if you want to use wandb
-    project_name = 'Multi View MIP Study'
-    wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
+    wandb = False #Set true if you want to use wandb
+    project_name = 'Final_Results'
+    # wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
+    wandb_tags: list = field(default_factory=lambda: ["k=15"])
 
     ########------ Pose Estimation Configs -----##########
     model: ModelZoo = ModelZoo.MultiViewMIP
@@ -53,7 +73,7 @@ class MainConfig():
     learning_rate = 3e-5 if model == ModelZoo.MIP or model == ModelZoo.MultiViewMIP else 5e-5
     batch_size: int = 8
     val_single_batch: bool = True
-    epochs_num = 100
+    epochs_num = 200
     weight_decay = 0
     use_scheduler = True
     scheduler_milstones = [130]
@@ -63,7 +83,7 @@ class MainConfig():
     mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
     num_views: int = 25 # Number of MIP views. Square root should be integer.
     image_size: int = 128 # Image size for MIP views (square).
-    k_select: int = 9 # Number of nearest neighbors to select for MIP
+    k_select: int = 3 # Number of nearest neighbors to select for MIP
     use_mip_scheduler: bool = True # Set True to use scheduler for MIP
     backbone = [3, 4, 6, 3]
     dropout_rate: float = 0.1
