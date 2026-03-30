@@ -1,2 +1,0 @@
-'/workspaces/pose/Data/aug_train_data/June 18/occlusion+other_objects/aug_0_4_preview.npy'
-C:\Users\Micro Lab ML\Desktop\Erik\OCT Project\pose\Data\aug_train_data\Mar 14\elbow_movement\aug_2_9_preview.npy

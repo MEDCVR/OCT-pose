@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from model_configs import ResNeXtConfig
+from config import ResNeXtConfig
 from models.dense_models.common import initial_layer, truncated_normal_
 
 

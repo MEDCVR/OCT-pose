@@ -1,3 +1,9 @@
+"""
+Configuration file for pose estimation models.
+
+This file contains all configuration dataclasses for training and model settings.
+Edit MainConfig to adjust training parameters, paths, and model selection.
+"""
 import models
 from easydict import EasyDict
 from dataclasses import dataclass, field
@@ -9,151 +15,156 @@ import models.loss_funcs as lf
 import torch.nn as nn
 from functools import partial
 
+
+# =============================================================================
+# MAIN CONFIGURATION
+# =============================================================================
+
 @dataclass(frozen=True)
 class MainConfig():
-    #######------- File Paths---------######## 
-
-    # train_root = '/workspaces/pose/Data/aug_train_data' #'/mnt/aug_train_data' 
-    # val_root = '/workspaces/pose/Data/all_val_data' #'/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    # train_label_path = '/workspaces/pose/Data/aug_train_labels_all' #'/mnt/aug_train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
-    # val_label_path = '/workspaces/pose/Data/all_val_labels_all' #'/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
-
-    train_root = '/mnt/train_data' 
-    val_root = '/mnt/val_data' #'E:\\pose-estimation\\samples\\val_data'
-    train_label_path = '/mnt/train_labels_all' #'E:\\pose-estimation\\samples\\aug_train_labels_all' # 
-    val_label_path = '/mnt/val_labels_all' #'E:\\pose-estimation\\samples\\val_labels'
-
+    """Main configuration for training and evaluation."""
     
-    save_checkpoint: bool = True # Set true to save model
-    checkpoint_interval: int = 1 # Save models after every ith epoch
-    # Set directory to save model in below
-    checkpoint_dir: str = '/workspaces/pose/checkpoints' 
-    # Set directory to save graphs and results in below
-    output_dir: str = '/workspaces/pose/checkpoints' # 
-    # Specify dir to load model from for resuming training. If None, training will start from scratch.
-    load_checkpoint: str = None #'/workspaces/pose/checkpoints/VoxelNeXtOCT/VoxelNeXtOCT_8BatchCluster_134.pth'
-    ### Testing filepaths
-    test_data_root = '/mnt/test_data' # Folder where test data is located
-    # load_checkpoint_test = '/mnt/saved_models/test_models/ResNeXt_175.pth' 
-    # load_checkpoint_test = '/mnt/saved_models/test_models/V2VPoseNet_69.pth' 
-    # load_checkpoint_test = '/mnt/saved_models/test_models/Inception3D_96.pth' 
-    # load_checkpoint_test = '/mnt/saved_models/test_models/MedNeXt_35.pth' 
-    # load_checkpoint_test = '/mnt/saved_models/test_models/DenseResNet_184.pth' 
-    # load_checkpoint_test = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_125.pth' # num_views=25, k=15
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_131_k=21.pth' # num_views=25, k=21
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_143_k=21.pth' # num_views=25, k=21
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_94_k=21.pth' # num_views=25, k=21
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_119_k=18.pth' # num_views=25, k=18
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_136_k=18.pth' # num_views=25, k=18
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_119_k=12.pth' # num_views=25, k=12
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_162_k=6.pth' # num_views=25, k=6
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_156_k=9.pth' # num_views=25, k=9
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_164_k=9.pth' # num_views=25, k=9
-    load_checkpoint_test = '/mnt/saved_models/test_models/MultiViewMIP_185_k=3.pth' # num_views=25, k=3
-    # load_checkpoint_test = '/mnt/saved_models/test_models/MIP_130.pth'
+    # -------------------------------------------------------------------------
+    # File Paths
+    # -------------------------------------------------------------------------
+    train_root: str = '/mnt/train_data'
+    val_root: str = '/mnt/val_data'
+    train_label_path: str = '/mnt/train_labels_all'
+    val_label_path: str = '/mnt/val_labels_all'
+    test_data_root: str = '/mnt/test_data'
+    
+    # Checkpointing
+    save_checkpoint: bool = True
+    checkpoint_interval: int = 1  # Save model every N epochs
+    checkpoint_dir: str = '/mnt/saved_models'
+    output_dir: str = '/mnt/saved_models/output_dir'
+    load_checkpoint: str = None  # Set path to resume training from checkpoint
+    
+    # Testing - set path to model checkpoint for evaluation
+    load_checkpoint_test: str = '/mnt/saved_models/test_models/VoxelNeXtOCT_200.pth'
 
+    # -------------------------------------------------------------------------
+    # Weights & Biases Logging
+    # -------------------------------------------------------------------------
+    wandb: bool = False  # Set True to enable W&B logging
+    project_name: str = 'Pose_Estimation'
+    wandb_tags: list = field(default_factory=lambda: [])
 
+    # -------------------------------------------------------------------------
+    # Model Selection (checkpoint should match model)
+    # -------------------------------------------------------------------------
+    # Available models: Inception3D, MedNeXt, ResNet, ResNeXt, V2VPoseNet, 
+    #                   MIP, MultiViewMIP, SparseResNet, AdaptedVoxelNeXt
+    model: ModelZoo = ModelZoo.AdaptedVoxelNeXt
+    
+    # Pose estimation settings
+    estimate_euler_angles: bool = True
+    regress_rot: bool = False  # VoxelNeXt only: True = regress rotation, False = use euler keypoints
+    euler_kp_dist = None  # In voxels. None = helper keypoints at link edges
+    num_keypoints: int = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
+    norm_fn: str = "Batch norm"
 
-    ######-------- Wandb Config -------######  
-    wandb = False #Set true if you want to use wandb
-    project_name = 'Final_Results'
-    # wandb_tags: list = field(default_factory=list)  # Properly typed with default_factory
-    wandb_tags: list = field(default_factory=lambda: ["k=15"])
-
-    ########------ Pose Estimation Configs -----##########
-    model: ModelZoo = ModelZoo.MultiViewMIP
-    estimate_euler_angles = True # Set true if you want to estimate euler angles
-    regress_rot = False # Relevant for VoxelNeXt only. If True, rotation is regressed directly. If False, euler keypoints are used
-    euler_kp_dist = None # in voxels. Set to None if helper keypoints should be at link edges
-    num_keypoints = 11 if estimate_euler_angles and not (model == ModelZoo.AdaptedVoxelNeXt and regress_rot) else 6
-    norm_fn = "Batch norm"
-
-    #######------- Training Params -----##########
-    learning_rate = 3e-5 if model == ModelZoo.MIP or model == ModelZoo.MultiViewMIP else 5e-5
+    # -------------------------------------------------------------------------
+    # Training Parameters
+    # -------------------------------------------------------------------------
+    learning_rate: float = 3e-5 if model == ModelZoo.MIP or model == ModelZoo.MultiViewMIP else 5e-5
     batch_size: int = 8
     val_single_batch: bool = True
-    epochs_num = 200
-    weight_decay = 0
-    use_scheduler = True
-    scheduler_milstones = [130]
-    scheduler_gamma = 0.2
-
-    # For MIP ONLY
-    mip_regression: bool = False # Set True for direct regression of pose vector, False for keypoint regression
-    num_views: int = 25 # Number of MIP views. Square root should be integer.
-    image_size: int = 128 # Image size for MIP views (square).
-    k_select: int = 3 # Number of nearest neighbors to select for MIP
-    use_mip_scheduler: bool = True # Set True to use scheduler for MIP
-    backbone = [3, 4, 6, 3]
-    dropout_rate: float = 0.1
-    mip_loss_fn: int = 0 # 0: loss_keypoints, 1: GripperPoseLoss, 2: MSELoss
-
+    epochs_num: int = 200
+    weight_decay: float = 0
     
-    ######-------- Dataset Configs ------########
+    # Learning rate scheduler
+    use_scheduler: bool = True
+    scheduler_milstones: list = field(default_factory=lambda: [130])
+    scheduler_gamma: float = 0.2
+
+    # -------------------------------------------------------------------------
+    # MIP Model Settings (only applies to MIP and MultiViewMIP)
+    # -------------------------------------------------------------------------
+    mip_regression: bool = False  # True = direct pose regression, False = keypoint regression
+    num_views: int = 25  # Number of MIP views (sqrt should be integer)
+    image_size: int = 128  # MIP image size (square)
+    k_select: int = 9  # Number of views to select
+    use_mip_scheduler: bool = True
+    backbone: list = field(default_factory=lambda: [3, 4, 6, 3])
+    dropout_rate: float = 0.1
+    mip_loss_fn: int = 0  # 0: loss_keypoints, 1: GripperPoseLoss, 2: MSELoss
+
+    # -------------------------------------------------------------------------
+    # Dataset Configuration
+    # -------------------------------------------------------------------------
     val_split: float = 0.1
-    is_data_real = True
-    size_mm = np.array([17.42624, 10.8288, 26.136])
+    is_data_real: bool = True
+    size_mm: np.ndarray = field(default_factory=lambda: np.array([17.42624, 10.8288, 26.136]))
     loader_num_workers: int = 0
-    # For control code: [0, 5, 8] (sparse and normal resnet and VoxelNeXt)
-    # For mednext, erik had: [0, 12, 20]
-    #downsample_factor = [0, 4, 6] # Choose as desired [0, 4, 6] is for sparse resnet
-    downsample_factor: list = field(default_factory=lambda: [0, 9, 9]) #[0, 5, 8] 
-    slices28 = True
-    sigma = 1.7 # MedNeXt and V2V only!! 
-    sparse_threshold: float = 0.55 # Sparse models only
-    scale_coords: bool = True # For sparse models only
+    
+    # Downsample factor [depth, height, width] - model-specific recommendations:
+    #   Sparse ResNet, VoxelNeXt: [0, 5, 8]
+    #   MedNeXt:                  [0, 12, 20]
+    #   ResNeXt3D:                [0, 5, 8]
+    #   V2V-PoseNet:              [0, 5, 8]
+    #   MIP (k=15):               [0, 9, 9]
+    downsample_factor: list = field(default_factory=lambda: [0, 5, 8])
+    
+    slices28: bool = True  # Use 28-slice preview volumes
+    sigma: float = 1.7  # Heatmap sigma (MedNeXt and V2V only)
+    sparse_threshold: float = 0.55  # Sparsification threshold (sparse models only)
+    scale_coords: bool = True  # Normalize coordinates (sparse models only)
 
-    ######--------- Miscellaneous Configs ---------#############
-    visualize = False
-    device: torch.device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    dtype: torch.dtype = torch.float32
-    date_time: str = datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
-
-    #####---------- Data Augmentation ----------############
-    random_flip: bool = False # True
+    # -------------------------------------------------------------------------
+    # Data Augmentation
+    # -------------------------------------------------------------------------
+    random_flip: bool = False
     random_shift: bool = False
     random_intensity: bool = False
-    random_contrast: bool = False # True
-    random_occlusion: bool = False # True
-    random_downsample_offset: bool = False #True
+    random_contrast: bool = False
+    random_occlusion: bool = False
+    random_downsample_offset: bool = False
+
+    # -------------------------------------------------------------------------
+    # Runtime Settings
+    # -------------------------------------------------------------------------
+    visualize: bool = False
+    device: torch.device = field(default_factory=lambda: torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu'))
+    dtype: torch.dtype = torch.float32
+    date_time: str = field(default_factory=lambda: datetime.datetime.now().strftime("%d-%m-%Y_%H-%M-%S"))
 
 
+# =============================================================================
+# MODEL-SPECIFIC CONFIGURATIONS
+# =============================================================================
 
 @dataclass(frozen=True)
 class InceptionConfig:
-    # Number of normal inception blocks per module
-    num_inception_blocks: np.ndarray = np.array([3, 4])
-    # Parameters for the initial inception reduction block
-    inception_dims: np.ndarray = np.array([[30, 64, 64, 64, 64], [40, 86, 86, 86, 86]])
-    # Scale parameter for residual connection inside inception block
-    inception_block_scale: float = 0.8
-    # Scale parameter for long-range residual connection
-    module_scale: float = 0.5
+    """Configuration for Inception3D model."""
+    num_inception_blocks: np.ndarray = field(default_factory=lambda: np.array([3, 4]))
+    inception_dims: np.ndarray = field(default_factory=lambda: np.array([[30, 64, 64, 64, 64], [40, 86, 86, 86, 86]]))
+    inception_block_scale: float = 0.8  # Residual connection scale inside inception block
+    module_scale: float = 0.5  # Long-range residual connection scale
+
 
 @dataclass(frozen=True)
 class ResNeXtConfig:
-    # Defines number of modules and blocks per module
-    ResNeXt3D_Size: np.ndarray = np.array([4, 5])
-    # Defines the stride that is used at the beginning of each module
-    ResNeXt3D_Stride: np.ndarray = np.array([2, 2])
-    # Defines the base number of feature maps
-    ResNeXt3D_FM: int = 64
-    # Defines the base number of feature maps for the bottleneck
-    ResNeXt3D_Red_FM: int = 12
-    # Cardinality, see paper for details
+    """Configuration for ResNeXt3D model."""
+    ResNeXt3D_Size: np.ndarray = field(default_factory=lambda: np.array([4, 5]))  # Modules and blocks per module
+    ResNeXt3D_Stride: np.ndarray = field(default_factory=lambda: np.array([2, 2]))  # Stride at beginning of each module
+    ResNeXt3D_FM: int = 64  # Base number of feature maps
+    ResNeXt3D_Red_FM: int = 12  # Bottleneck feature maps
     cardinality: int = 16
-    # Whether to use group convolutions
     use_group_conv: bool = True
+
 
 @dataclass(frozen=True)
 class MedNeXtConfig:
-    model_size = 'M'
-    kernel_size = 3
-    deep_supervision = False
+    """Configuration for MedNeXt model."""
+    model_size: str = 'M'  # Model size variant
+    kernel_size: int = 3
+    deep_supervision: bool = False
+
 
 @dataclass(frozen=True)
 class MIPConfig:
+    """Configuration for MIP model training schedule."""
     initial_freeze_epochs: int = 5
     gradual_unfreeze_epochs: int = 3
     stages_to_unfreeze: int = 3
@@ -162,25 +173,32 @@ class MIPConfig:
     lr_initial: float = 1e-4
     lr_finetune: float = 1e-5
 
+
 @dataclass(frozen=True)
 class DenseResNetConfig:
-    # Choose from ResNet14, 18, 34, 50, 101. Spelling must follow format: ResNetXX
-    resnet_type = 'ResNet50'
+    """Configuration for Dense ResNet model."""
+    # Options: ResNet14, ResNet18, ResNet34, ResNet50, ResNet101
+    resnet_type: str = 'ResNet50'
+
 
 @dataclass(frozen=True)
 class SparseResNetConfig:
-    # Choose from ResNet14, 18, 34, 50, 101. Spelling must follow format: ResNetXX
-    resnet_type = 'ResNet50'
-    normalize_target = True # Set to True if you want to normalize the target keypoints to [0, 1] range.
+    """Configuration for Sparse ResNet model."""
+    # Options: ResNet14, ResNet18, ResNet34, ResNet50, ResNet101
+    resnet_type: str = 'ResNet50'
+    normalize_target: bool = True  # Normalize target keypoints to [0, 1] range
+
 
 @dataclass(frozen=True)
 class VoxelNeXtOCTConfig:
-    # Norm function
+    """Configuration for VoxelNeXt OCT model."""
     
+    # Normalization function
     norm_fn = partial(nn.BatchNorm1d, eps=1e-5, momentum=0.1)
-    #norm_fn = staticmethod(lambda num_channels, *args, **kwargs: nn.GroupNorm(num_groups=8, num_channels=num_channels))
+    
     @staticmethod
     def instance_norm_wrapper(num_channels, *args, **kwargs):
+        """Alternative instance normalization wrapper."""
         instance_norm = nn.InstanceNorm1d(num_channels, eps=1e-5, momentum=0.1, affine=True)
         
         class CustomInstanceNorm(nn.Module):
@@ -189,36 +207,34 @@ class VoxelNeXtOCTConfig:
                 self.norm = instance_norm
                 
             def forward(self, x):
-                # Transpose to [C, N]
                 x_t = x.transpose(0, 1)
-                # Apply instance norm
                 normalized = self.norm(x_t)
-                # Transpose back to [N, C]
                 return normalized.transpose(0, 1)
                 
         return CustomInstanceNorm()
-        
-    #norm_fn = instance_norm_wrapper
 
-
-    # Other settings
-    hm_layers = 2
-    reg_layers = 2
-    k = 20
+    # Architecture settings
+    hm_layers: int = 2  # Heatmap prediction layers
+    reg_layers: int = 2  # Regression layers
+    k: int = 20  # Top-k predictions
     gaussian_radius: int = 20
-    use_kp_as_hm_center = True
-    use_bev = False 
-    # Set to None if you don't want dropout. If you want dropout, set to dropout probability (e.g., 0.5)
-    dropout = None
-    ### ------ Loss params -------
-    # For HM Loss, chose between KLDivLoss, FocalMSELoss and FocalLossSparse. 
+    use_kp_as_hm_center: bool = True
+    use_bev: bool = False
+    dropout = None  # Set to float (e.g., 0.5) to enable dropout
+    
+    # Loss configuration
+    # Heatmap loss options: KLDivLoss, FocalMSELoss, FocalLossSparse
     hm_loss = lf.KLDivLoss()
-    # Use eihter L1, SmoothL1 or MSELoss for reg_loss. I've always used SmoothL1 (so do VoxelNeXt authors) 
+    # Regression loss options: L1, SmoothL1, MSELoss
     reg_loss = nn.SmoothL1Loss(beta=0.01)
-    hm_weight = 2
-    reg_weight = 1
+    hm_weight: int = 2
+    reg_weight: int = 1
 
-        
+
+# =============================================================================
+# INSTANTIATE CONFIGURATIONS
+# =============================================================================
+
 main_cfg = MainConfig()
 
 voxelnext_cfg = VoxelNeXtOCTConfig()

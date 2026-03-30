@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import MinkowskiEngine as ME
 from MinkowskiEngine import SparseTensor
 
-from model_configs import ResNeXtConfig
+from config import ResNeXtConfig
 from models.dense_models.common import initial_layer, truncated_normal_
 
 

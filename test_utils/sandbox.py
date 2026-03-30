@@ -3,7 +3,7 @@ import numpy as np
 import torch
 import utils.sparse_util as sp_util
 from models.sparse_models.voxelnextOCT import VoxelNeXtOCT
-from model_configs import VoxelNeXtOCTConfig
+from config import VoxelNeXtOCTConfig
 import torch.backends.cudnn as cudnn
 import time 
 
