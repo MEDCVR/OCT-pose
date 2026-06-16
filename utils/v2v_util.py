@@ -150,7 +150,7 @@ class TensorDict(dict):
 if __name__ == '__main__':
     from utils.vis_util import visualize_volume
     from datasets.stl_keypoints_dataset_v3 import STLKeypointsDatasetV3
-    from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+    from utils.coordinate_adjuster import CoordinateAdjuster
 
     input_size = 88
 

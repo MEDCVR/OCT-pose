@@ -5,7 +5,7 @@ from datasets.util import farthest_point_sample, pc_normalize
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real
 import utils.util as util
-from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
+from utils.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 import utils.vox_util as vox_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.preprocessing import adjust_black_white_levels

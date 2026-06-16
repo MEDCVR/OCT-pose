@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from keypoints.keypoint_calculations import calc_targets_np
-from v2v_pose_net.src.v2v_util import extract_coord_from_output
+from utils.v2v_util import extract_coord_from_output
 from math import acos, degrees
 #from utils.labels_util import convert_box_params_to_mm
 #from lib.data_transforms import pose_from_6Dangle_reg2

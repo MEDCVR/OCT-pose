@@ -6,8 +6,8 @@ from datasets.util import farthest_point_sample, pc_normalize
 from keypoints.keypoint_calculations import calc_targets_np
 from utils.preprocessing import synthetic_to_real
 from utils.util import pad_volume_until_divisible_by, rescale_keypoints
-from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
-from v2v_pose_net.src.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
+from utils.coordinate_adjuster import CoordinateAdjuster
+from utils.v2v_util import generate_heatmap, generate_heatmap_onehot, TensorDict
 #import pointcloud.pcloud_util as pc_util
 from utils.preprocessing import synthetic_to_real, flip_volume_and_keypoints
 from utils.util import ensure_keypoints_within_OCT_vol, rotation_matrix_to_euler

@@ -4,7 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from keypoints.keypoint_calculations import calc_targets
-from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+from utils.coordinate_adjuster import CoordinateAdjuster
 
 
 class SoftArgMax(nn.Module):
@@ -85,8 +85,8 @@ class SoftArgMaxHead(nn.Module):
 
 
 if __name__ == "__main__":
-    from v2v_pose_net.src.v2v_util import generate_heatmap
-    from v2v_pose_net.src.coordinate_adjuster import CoordinateAdjuster
+    from utils.v2v_util import generate_heatmap
+    from utils.coordinate_adjuster import CoordinateAdjuster
     
     adjuster = CoordinateAdjuster(44, 1.0)
 
